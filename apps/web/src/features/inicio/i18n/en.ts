@@ -18,6 +18,8 @@ export default {
   'kpi.ingresos': 'Income',
   'kpi.gastos': 'Net spending',
   'kpi.patrimonioAyuda': 'Compares your net worth on {fecha} with {anterior}. It is not the month’s balance: the balance only counts income and spending since day 1, and net worth also changes with adjustments and investment revaluation.',
+  'kpi.patrimonioAyudaSinBase': 'Your net worth at the close of {fecha}. There is no net worth on the date it would be compared with, so there is no comparison. It is not the month’s balance: net worth also changes with adjustments and investment revaluation.',
+  'kpi.patrimonioFechas': '{fecha} compared with {base}',
   'kpi.sinAnterior': 'No data for the previous month',
   'kpi.sinValor': '—',
   'kpi.cuentas': 'Net worth by account',

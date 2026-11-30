@@ -83,7 +83,7 @@ describe('TarjetasKpi', () => {
     expect(gastos.parentElement).toHaveClass('text-positivo');
   });
 
-  it('mes cerrado: patrimonio al último día vs d′ y mes completo vs mes anterior completo', () => {
+  it('mes cerrado: patrimonio al último día vs el último día del mes anterior y mes completo vs mes anterior completo', () => {
     renderConApp(
       <TarjetasKpi
         hoy="2026-10-19"
@@ -98,7 +98,9 @@ describe('TarjetasKpi', () => {
     expect(patrimonio.textContent).not.toMatch(/vs/);
     expect(within(patrimonio).getByText(/^\+327,44\s€ \(\+16,4\s%\)$/)).toBeInTheDocument();
     // El (i) explica por qué esta cifra no es el balance del mes (auditoría F10).
-    expect(within(patrimonio).getByRole('tooltip')).toHaveTextContent('Compara tu patrimonio del 30/09/2026 con el del 30/08/2026.');
+    // Sección 7: en un mes cerrado la base es el cierre del mes anterior (31/08), no d′ (30/08).
+    expect(within(patrimonio).getByRole('tooltip')).toHaveTextContent('Compara tu patrimonio del 30/09/2026 con el del 31/08/2026.');
+    expect(within(patrimonio).getByText('30/09/2026 frente a 31/08/2026')).toBeInTheDocument();
     expect(within(patrimonio).getByRole('button', { name: 'Qué significa esta cifra' })).toBeInTheDocument();
     expect(within(tarjeta('Ingresos')).getByText('+7,7 %')).toBeInTheDocument();
     expect(within(tarjeta('Gastos netos')).getByText('+16,8 %')).toBeInTheDocument();
@@ -130,6 +132,50 @@ describe('TarjetasKpi', () => {
       />,
     );
     expect(within(tarjeta('Patrimonio a 19/10/2026')).getByText('Sin datos del mes anterior')).toBeInTheDocument();
+  });
+});
+
+describe('TarjetasKpi · patrimonio con la cuenta demo (sección 7, tarjeta de patrimonio de Inicio)', () => {
+  const RESUMEN = { ingresos: '0.00', gastos_netos: '0.00', balance: '0.00', ahorro_pct: null };
+
+  it.each([
+    ['septiembre (cerrado)', '2026-09-01', '19510.96', '17581.42', 'Patrimonio a 30/09/2026', /^\+1\.929,54\s€ \(\+11,0\s%\)$/, '30/09/2026 frente a 31/08/2026'],
+    ['octubre (cerrado)', '2026-10-01', '17924.84', '19510.96', 'Patrimonio a 31/10/2026', /^-1\.586,12\s€ \(-8,1\s%\)$/, '31/10/2026 frente a 30/09/2026'],
+    ['noviembre (en curso, hoy 30/11)', '2026-11-01', '18527.18', '17897.40', 'Patrimonio a 30/11/2026', /^\+629,78\s€ \(\+3,5\s%\)$/, '30/11/2026 frente a 30/10/2026'],
+  ])('%s: diferencia exacta y las dos fechas comparadas', (_caso, mes, actual, anterior, titulo, diferencia, fechas) => {
+    renderConApp(
+      <TarjetasKpi hoy="2026-11-30" mes={mes} patrimonioHoy={actual} patrimonioAnterior={anterior} resumenActual={RESUMEN} resumenAnterior={null} />,
+    );
+    const patrimonio = tarjeta(titulo);
+    expect(within(patrimonio).getByText(diferencia)).toBeInTheDocument();
+    expect(within(patrimonio).getByText(fechas)).toBeInTheDocument();
+  });
+
+  it('marzo en curso tras febrero: 31/03 frente a 28/02', () => {
+    renderConApp(
+      <TarjetasKpi hoy="2027-03-31" patrimonioHoy="1250.50" patrimonioAnterior="1000.00" resumenActual={RESUMEN} resumenAnterior={null} />,
+    );
+    expect(within(tarjeta('Patrimonio a 31/03/2027')).getByText('31/03/2027 frente a 28/02/2027')).toBeInTheDocument();
+  });
+
+  it('junio (primer mes, sin patrimonio a 31/05): sin comparación y sin citar una fecha sin datos (B-04)', () => {
+    renderConApp(
+      <TarjetasKpi hoy="2026-11-30" mes="2026-06-01" patrimonioHoy="18290.60" patrimonioAnterior={null} resumenActual={RESUMEN} resumenAnterior={null} />,
+    );
+    const patrimonio = tarjeta('Patrimonio a 30/06/2026');
+    expect(within(patrimonio).getByText('Sin datos del mes anterior')).toBeInTheDocument();
+    expect(patrimonio.textContent).not.toContain('frente a');
+    expect(patrimonio.textContent).not.toContain('/05/2026');
+    expect(within(patrimonio).getByRole('tooltip')).toHaveTextContent('Tu patrimonio al cierre del 30/06/2026.');
+  });
+
+  it('en inglés y en catalán también dice las dos fechas', () => {
+    const props = { hoy: '2026-11-30', mes: '2026-09-01', patrimonioHoy: '19510.96', patrimonioAnterior: '17581.42', resumenActual: RESUMEN, resumenAnterior: null };
+    const { unmount } = renderConApp(<TarjetasKpi {...props} />, { idioma: 'en' });
+    expect(screen.getByText('30/09/2026 compared with 31/08/2026')).toBeInTheDocument();
+    unmount();
+    renderConApp(<TarjetasKpi {...props} />, { idioma: 'ca' });
+    expect(screen.getByText('30/09/2026 respecte al 31/08/2026')).toBeInTheDocument();
   });
 });
 

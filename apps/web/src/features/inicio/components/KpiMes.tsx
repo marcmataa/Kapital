@@ -108,7 +108,7 @@ export function KpiMes({
             <Flecha aria-hidden="true" className="size-3.5" />
             <span className="cifras">{variacion.texto}</span>
           </span>
-          {/* Inicio no pasa contexto: el periodo comparado se dice una sola vez, en la cabecera. */}
+          {/* Solo el patrimonio lleva contexto (sus dos fechas); el resto lo dice la cabecera una vez. */}
           {variacion.contexto !== undefined && <span className="text-apagado">{variacion.contexto}</span>}
         </p>
       ) : (
