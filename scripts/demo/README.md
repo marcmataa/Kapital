@@ -49,7 +49,7 @@ Opciones: `--meses N` (3–24), `--movimientos N` (100–3000, aproximado), `--s
 ### Ver la demo en la web (local)
 
 1. Ejecuta `npx supabase status` y copia la `API URL` y la `anon key` locales.
-2. Crea `apps/web/.env.local` con `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. Lo escribes tú: los valores no pasan por la conversación.
+2. Crea `.env.local` **en la raíz del repo** (Vite lee los `.env` de la raíz: `envDir` en `apps/web/vite.config.ts`) con `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` (la clave *Publishable*, nunca la *Secret*). Tiene prioridad sobre `.env`; bórralo al terminar para volver a producción.
 3. Ejecuta `npm run dev` e inicia sesión con el email y la contraseña de `.env.demo`.
 
 ## Producción: solo con confirmación explícita
