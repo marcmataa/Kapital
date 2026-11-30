@@ -305,10 +305,11 @@ async function verificarLocal(entorno: EntornoLocal, ds: Dataset): Promise<Compr
     const v = filas(await rpc('serie_patrimonio', { p_desde: ds.desde, p_hasta: hoy, p_hoy: hoy }));
     return [v.length >= 150, `${v.length} puntos`];
   });
-  await comprobar('Inicio: objetivos del mes (8 activos, 1 superado)', async () => {
+  const activos = ds.objetivos.filter((o) => o.activo).length;
+  await comprobar(`Inicio: objetivos del mes (${activos} activos, 1 superado)`, async () => {
     const v = filas(await rpc('progreso_objetivos', { p_hoy: hoy }));
     const excedidos = v.filter((o) => o['exceso'] !== null).length;
-    return [v.length === 8 && excedidos === 1, `${v.length} objetivos, ${excedidos} superado`];
+    return [v.length === activos && excedidos === 1, `${v.length} objetivos, ${excedidos} superado`];
   });
   await comprobar('Estadísticas: balance mensual con meses positivos y negativos', async () => {
     const v = filas(await rpc('resumen_mensual', { p_desde: ds.desde, p_hasta: hoy }));
@@ -334,12 +335,12 @@ async function verificarLocal(entorno: EntornoLocal, ds: Dataset): Promise<Compr
   });
   await comprobar('Movimientos: filtros por tipo, cuenta, texto y fechas', async () => {
     const traspasos = await get('movimientos?select=id&tipo=eq.traspaso&limit=1');
-    const revolut = await get(`movimientos?select=id&or=(cuenta_id.eq.${id('revolut')},cuenta_destino_id.eq.${id('revolut')})&limit=1`);
+    const efectivo = await get(`movimientos?select=id&or=(cuenta_id.eq.${id('efectivo')},cuenta_destino_id.eq.${id('efectivo')})&limit=1`);
     const texto = await get('movimientos?select=id&concepto=ilike.*Londres*&limit=1');
     const mes = await get(`movimientos?select=id&fecha=gte.${mesActual.inicio}&fecha=lte.${hoy}&limit=1`);
     const esperado = ds.movimientos.filter((m) => m.tipo === 'traspaso').length;
-    const ok = traspasos.total === esperado && revolut.total > 10 && texto.total >= 2 && mes.total > 30;
-    return [ok, `traspasos ${traspasos.total}, Revolut ${revolut.total}, «Londres» ${texto.total}, mes actual ${mes.total}`];
+    const ok = traspasos.total === esperado && efectivo.total > 10 && texto.total >= 2 && mes.total > 30;
+    return [ok, `traspasos ${traspasos.total}, Efectivo ${efectivo.total}, «Londres» ${texto.total}, mes actual ${mes.total}`];
   });
   await comprobar('Movimientos: totales del filtro y gastos devolvibles', async () => {
     const tot = filas(await rpc('totales_por_tipo', { p_cuenta: id('bbva') }));

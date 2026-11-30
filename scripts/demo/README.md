@@ -64,38 +64,36 @@ El seed no se conecta a producción y no usa ninguna clave. Si se decide poblar 
 
 Ten en cuenta que el cron mensual (`analisis-mensual`) también generará el análisis del demo, porque lo hace con todos los usuarios. Solo envía agregados, que en este caso son ficticios. Su coste es el de una llamada más a OpenAI al mes.
 
-Si un auditor cierra un **banco** en la demo y después se regenera, puede saltar el límite de 5 bancos abiertos al reabrirlo. El script falla sin cambiar nada. En ese caso, usa `local-eliminar` (o el paso 5) y vuelve a crearla.
+Si un auditor añade bancos o cierra alguno en la demo y después se regenera, puede saltar el límite de 5 bancos abiertos al reabrirlos. El script falla sin cambiar nada. En ese caso, usa `local-eliminar` (o el paso 5) y vuelve a crearla.
 
 ## Qué contiene (configuración por defecto: 6 meses y unos 500 movimientos)
+
+La demo se parece a un usuario que acaba de salir del onboarding: solo bancos y efectivo, y las 11 categorías por defecto. Lo que antes iba en categorías propias (vivienda, salud, regalos, tecnología, comisiones…) va en «Otros gastos» o en la categoría por defecto más cercana.
 
 | Mes | Personalidad | Qué lo caracteriza |
 |---|---|---|
 | 1 | Moderado | Nómina y paga extra (si es junio), promoción de ING, comisión de BBVA (devuelta el mes 2), clases de pádel devueltas en grupo |
-| 2 | Fiesta | Sábado con 9 movimientos, cena compartida con 4 Bizum, festival, multa, préstamo a Dani; ahorro reducido |
-| 3 | Viaje a Londres | Vuelos, hotel y gastos en GBP con Revolut (importe en € y libras en notas), comisión de cambio, rescate del ahorro; **balance negativo**; cierre de MyInvestor |
-| 4 | Ahorro | Bonus, venta en Wallapop, Dani devuelve la mitad, aportaciones extra; el mejor balance |
-| 5 | Tecnología | MacBook con la tarjeta de crédito, devolución total (auriculares) y parcial (pedido de Amazon), venta de acciones de Tesla en pérdidas, viaje de trabajo, imprevistos |
-| 6 | Actual (hasta hoy) | Reembolso del viaje de trabajo con la nómina (uno parcial), taxi pendiente de reembolso, Bizum con sobrante como ingreso, presupuestos en distintos estados |
+| 2 | Fiesta | Sábado con 9 movimientos, cena compartida con 4 Bizum, festival, horas extra, Bizum de la abuela; ahorro reducido |
+| 3 | Viaje a Londres | Vuelos, hotel (libras en notas) y gastos marcados «· Londres» desde BBVA, comisión por pago en divisa, rescate del ahorro; **balance negativo** |
+| 4 | Ahorro | Bonus, venta en Wallapop, dividendo, aportación extra a Trade Republic; el mejor balance |
+| 5 | Tecnología | MacBook pagado con dinero rescatado de ING, devolución total (auriculares) y parcial (pedido de Amazon), viaje de trabajo a Valencia |
+| 6 | Actual (hasta hoy) | Reembolso del viaje de trabajo con la nómina (uno parcial), taxi pendiente de reembolso (Transporte), Bizum con sobrante como ingreso, presupuestos en distintos estados, ajuste de la cartera |
 
-- **Cuentas (12):**
-  - Cinco bancos (BBVA principal, ING, Sabadell, Trade Republic y Revolut) y el efectivo.
-  - Tarjeta de crédito (pasivo, saldo negativo).
-  - ETF MSCI World y ETF S&P 500 (rentabilidad positiva) y acciones (negativa).
-  - MyInvestor, cerrada y archivada con valor 0.
-  - «Préstamo a Dani», una cuenta por cobrar.
-  - Revolut acaba en 0,00 €.
-- **Categorías (26):** las 11 por defecto y 15 creadas como lo haría un usuario. Una tiene un nombre de 39 caracteres, otra nunca se usa (Mascotas) y otra está archivada con historia (Clases de inglés).
-- **Objetivos (9):**
+- **Cuentas (4):** tres bancos (BBVA principal, ING · Cuenta Naranja y Trade Republic) y el efectivo. Todas abiertas y con saldo positivo. Sin tarjeta de crédito, inversiones, cuentas por cobrar ni cuentas cerradas, así que la demo no tiene saldos negativos ni a cero, ni valoraciones.
+- **Categorías (11):** exactamente las que crea el onboarding (mismos nombres, claves, colores, iconos y orden). Ninguna archivada; todas las de gasto tienen movimientos en el mes en curso.
+- **Objetivos (7):**
   - Ahorro mensual de 400 €.
-  - Límites de categoría en el mes en curso: sin usar (Viajes), sin movimientos (Mascotas), consumo bajo (Ropa), ≈50 % (Suscripciones), ≈93 % (Restaurantes), agotado exactamente (Ocio) y superado (Deporte).
-  - Un límite antiguo desactivado.
+  - Límites de categoría en el mes en curso: consumo bajo (Ropa), ≈50 % (Suscripciones), ≈93 % (Restaurantes), agotado exactamente (Ocio) y superado (Deporte).
+  - Un límite antiguo desactivado (Supermercado).
 - **Casos de UX:**
-  - Nombres de comercio y descripciones muy largos, notas largas, emojis, «ñ», «ç» y comillas tipográficas.
+  - Nombres de comercio largos (hasta 72 caracteres), notas largas, emojis, «ñ» y comillas tipográficas.
   - Importes de menos de 1 € y de más de 1.000 €.
   - Movimientos sin hora, sin comercio o sin notas.
   - Días sin movimientos.
-  - Dos ajustes (se muestran aparte).
+  - Un ajuste (se muestra aparte).
   - Más de 500 movimientos para la paginación (50 por página).
+
+Casos que la demo **ya no cubre** al limitarse a lo del onboarding: saldo negativo (pasivo), cuenta a 0,00 €, cuenta cerrada y archivada, valoraciones de inversión, cuenta por cobrar, categoría archivada, categoría sin uso, categoría con nombre de 39 caracteres, límite «sin usar (0 %)», descripción muy larga y pagos en divisa con cuenta propia.
 
 ## Lo que Kapital todavía no tiene (no se ha implementado solo para la demo)
 
@@ -115,4 +113,5 @@ Si un auditor cierra un **banco** en la demo y después se regenera, puede salta
 Decisiones tomadas por `docs/reglas-financieras.md`:
 
 - **Devoluciones de compras y reembolsos de gastos de trabajo.** El encargo pedía registrarlos como ingresos. Se registran como **devoluciones vinculadas** a su gasto, que nunca son ingresos.
-- **Cashback y promociones.** No van ligados a una compra concreta, así que son ingresos (categoría «Cashback y promociones»). El saveback de Trade Republic entra directamente en la cuenta del ETF: es «cashback invertido».
+- **Promociones.** No van ligadas a una compra concreta, así que son ingresos (categoría «Otros ingresos»).
+- **Gastos de trabajo reembolsables.** Sin categoría propia, van en su categoría por defecto (el AVE y el taxi en Transporte, la comida en Restaurantes) y el reembolso es una devolución vinculada.

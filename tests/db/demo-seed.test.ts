@@ -9,7 +9,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { generar, validar, type Configuracion, type Dataset } from '../../scripts/demo/generador.ts';
 import { esEmailDemo, sqlEliminar, sqlSeed } from '../../scripts/demo/sql.ts';
 import { centimosATexto } from '../../scripts/demo/util.ts';
-import { actuarComo, crearCuenta, crearDb, crearUsuario, todas, una } from './helpers.ts';
+import { actuarComo, conRol, crearCuenta, crearDb, crearUsuario, todas, una } from './helpers.ts';
 
 const CONFIG: Configuracion = {
   email: 'alex.demo@kapital.test',
@@ -144,14 +144,49 @@ describe('Seed de la cuenta demo aplicado en la base', () => {
     });
   });
 
-  it('hay saldos positivos, negativos (la tarjeta) y cero (Revolut y la cuenta cerrada)', async () => {
-    const valor = (k: keyof Dataset['saldosEsperados']) => ds.saldosEsperados[k];
-    expect(valor('tarjeta')).toBeLessThan(0);
-    expect(valor('revolut')).toBe(0);
-    expect(valor('myinvestor')).toBe(0);
-    expect(valor('bbva')).toBeGreaterThan(0);
-    const cerrada = await una<{ archivada: boolean }>(db, `select archivada from cuentas where user_id = $1 and nombre like 'MyInvestor%'`, [demo]);
-    expect(cerrada.archivada).toBe(true);
+  // La demo replica a un usuario recién salido del onboarding: 3 bancos y el efectivo,
+  // sin pasivos, inversiones, cuentas por cobrar ni cuentas cerradas. Por eso ya no hay
+  // saldos negativos (tarjeta) ni a cero (Revolut, MyInvestor): ver scripts/demo/README.md.
+  it('solo hay bancos y efectivo, todos abiertos y con saldo positivo en Kapital', async () => {
+    expect(ds.cuentas.map((c) => c.clave)).toEqual(['bbva', 'ing', 'tr', 'efectivo']);
+    const filas = await todas<{ tipo: string; archivada: boolean; principal: boolean }>(
+      db,
+      `select tipo::text, archivada, es_principal as principal from cuentas where user_id = $1 order by orden`,
+      [demo],
+    );
+    expect(filas.map((f) => f.tipo)).toEqual(['banco', 'banco', 'banco', 'efectivo']);
+    expect(filas.every((f) => !f.archivada)).toBe(true);
+    expect(filas.filter((f) => f.principal)).toHaveLength(1);
+    await comoDemo(db, demo, async () => {
+      for (const c of ds.cuentas) {
+        const { v } = await una<{ v: string }>(db, `select valor_cuenta($1, $2)::text as v`, [c.id, CONFIG.hoy]);
+        expect(Number(v), c.nombre).toBeGreaterThan(0);
+      }
+    });
+    expect(ds.valoraciones).toHaveLength(0);
+  });
+
+  it('tiene exactamente las categorías que crea el onboarding, ninguna archivada', async () => {
+    const categorias = (id: string) =>
+      todas<{ nombre: string; clave: string | null; tipo: string; color: string; icono: string; orden: number; archivada: boolean }>(
+        db,
+        `select nombre, clave, tipo::text, color, icono, orden, archivada from categorias where user_id = $1 order by orden`,
+        [id],
+      );
+    // Un usuario nuevo que completa el onboarding real (la función de la base).
+    const nuevo = randomUUID();
+    await db.query(`insert into auth.users (id, email) values ($1, $2)`, [nuevo, `${nuevo}@test.local`]);
+    await actuarComo(db, nuevo);
+    await conRol(db, 'authenticated', async () => {
+      const bancos = [{ entidad: 'bbva', nombre: '', color: null, saldo: '100,00' }];
+      await db.query(`select completar_onboarding('es', $1::jsonb, '0')`, [JSON.stringify(bancos)]);
+    });
+    await actuarComo(db, null);
+    const delOnboarding = await categorias(nuevo);
+    const delDemo = await categorias(demo);
+    expect(delOnboarding).toHaveLength(11);
+    expect(delDemo).toEqual(delOnboarding);
+    expect(delDemo.every((c) => !c.archivada)).toBe(true);
   });
 
   it('cada mes tiene su personalidad: viaje con balance negativo, ahorro con el mejor balance', async () => {
@@ -212,9 +247,11 @@ describe('Seed de la cuenta demo aplicado en la base', () => {
       if (!f) throw new Error(n);
       return Number(f.actual) / Number(f.importe);
     };
-    expect(filas).toHaveLength(8); // el límite antiguo de Supermercado está inactivo
-    expect(pct('Viajes')).toBe(0);
-    expect(pct('Mascotas')).toBe(0);
+    // Ahorro mensual + 5 límites activos; el límite antiguo de Supermercado está inactivo y no sale.
+    // Con las categorías del onboarding todas tienen gasto este mes: ya no hay límite «sin usar (0 %)».
+    expect(ds.objetivos).toHaveLength(7);
+    expect(filas).toHaveLength(6);
+    expect(filas.find((f) => f.nombre === 'Supermercado')).toBeUndefined();
     expect(pct('Ropa')).toBeGreaterThan(0);
     expect(pct('Ropa')).toBeLessThan(0.3);
     expect(pct('Suscripciones')).toBeGreaterThan(0.45);
@@ -241,14 +278,16 @@ describe('Seed de la cuenta demo aplicado en la base', () => {
       [demo],
     );
     expect(parcial.n).toBeGreaterThan(0);
-    // Gasto de trabajo pendiente de reembolso (sin devoluciones)
-    const pendiente = await una<{ n: number }>(
+    // Gasto de trabajo pendiente de reembolso (sin devoluciones). Sin la categoría «Gastos de
+    // trabajo», va en Transporte, como el AVE del viaje a Valencia que sí se reembolsó.
+    const pendiente = await todas<{ categoria: string }>(
       db,
-      `select count(*)::int as n from movimientos g where g.user_id = $1 and g.concepto like 'Taxi a la oficina%'
+      `select c.clave as categoria from movimientos g join categorias c on c.id = g.categoria_id
+       where g.user_id = $1 and g.concepto like 'Taxi a la oficina%'
        and not exists (select 1 from movimientos d where d.devolucion_de = g.id)`,
       [demo],
     );
-    expect(pendiente.n).toBe(1);
+    expect(pendiente).toEqual([{ categoria: 'transporte' }]);
   });
 
   it('el token activo del atajo no se puede reconstruir: su hash es aleatorio en cada ejecución', async () => {
