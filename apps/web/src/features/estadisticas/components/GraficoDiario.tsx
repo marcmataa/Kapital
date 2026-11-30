@@ -7,6 +7,7 @@ import { escalaDeImportes, posicionEnEje, tramoBarra } from '@/shared/lib/ejes';
 import { formatearFecha } from '@/shared/lib/fechas';
 import { cx } from '@/shared/lib/cx';
 import type { DiaSerie } from '../lib/agregaciones';
+import { TablaAccesible } from './TablaAccesible';
 
 export type ModoDiario = 'gastos' | 'ingresos';
 
@@ -191,8 +192,7 @@ export function GraficoDiario({ dias, modo, nombreMes, media }: Props) {
         </div>
         <p className="text-xs text-apagado sm:text-sm">{t(gastos ? (enCurso ? 'diario.nota' : 'diario.notaCerrado') : 'diario.notaIngresos')}</p>
       </div>
-      <table className="sr-only">
-        <caption>{tituloCard}</caption>
+      <TablaAccesible caption={tituloCard}>
         <thead>
           <tr>
             <th scope="col">{t('tabla.dia')}</th>
@@ -214,7 +214,7 @@ export function GraficoDiario({ dias, modo, nombreMes, media }: Props) {
                 ],
           )}
         </tbody>
-      </table>
+      </TablaAccesible>
     </Card>
   );
 }
