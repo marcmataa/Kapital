@@ -348,3 +348,46 @@ describe('ComparativaMes · gasto medio diario (auditoría F14)', () => {
     expect(within(tarjetaMedio()).queryByText(/frente a|mes pasado/)).not.toBeInTheDocument();
   });
 });
+
+describe('Tablas accesibles de los gráficos (auditoría S1-01)', () => {
+  /*
+   * Cada gráfico lleva su tabla de datos para lectores de pantalla. En móvil, una <table> con
+   * sr-only no se encoge a 1 px (mide lo que su contenido) y ensanchaba la página: la tabla va
+   * dentro de un contenedor sr-only que sí la recorta. Sigue siendo una tabla con nombre,
+   * cabeceras con scope y celdas; nada la oculta a la tecnología de apoyo.
+   */
+  const meses = [
+    mesResumen('2026-09-01', '1508.00', '1168.28', '339.72', '22.5'),
+    mesResumen('2026-10-01', '0.00', '80.00', '-80.00', null),
+  ];
+  const casos: [string, () => ReturnType<typeof renderConApp>, number, number][] = [
+    ['GraficoDiario', () => renderConApp(<GraficoDiario dias={DIAS} modo="gastos" nombreMes="Octubre de 2026" />), 2, 4],
+    ['GraficoMeses', () => renderConApp(<GraficoMeses hoy="2026-10-19" meses={meses} />), 2, 2],
+    ['GraficoBalanceMeses', () => renderConApp(<GraficoBalanceMeses hoy="2026-10-19" meses={meses} />), 4, 2],
+  ];
+
+  it.each(casos)('%s: tabla con caption, th scope y celdas, dentro de un contenedor que recorta', (_, pintar, columnas, filas) => {
+    pintar();
+    const tabla = screen.getByRole('table');
+    const caption = tabla.querySelector('caption');
+    expect(normal(caption?.textContent)).not.toBe('');
+    expect(screen.getByRole('table', { name: normal(caption?.textContent) })).toBe(tabla);
+
+    const cabeceras = within(tabla).getAllByRole('columnheader');
+    expect(cabeceras).toHaveLength(columnas);
+    cabeceras.forEach((th) => expect(th).toHaveAttribute('scope', 'col'));
+    const deFila = within(tabla).getAllByRole('rowheader');
+    expect(deFila.length).toBeGreaterThanOrEqual(filas);
+    deFila.forEach((th) => expect(th).toHaveAttribute('scope', 'row'));
+    expect(within(tabla).getAllByRole('cell')).toHaveLength(deFila.length * (columnas - 1));
+
+    // Se recorta el contenedor (un bloque sí respeta 1 × 1 px), no la tabla; y nada la oculta.
+    expect(tabla.parentElement).toHaveClass('sr-only');
+    expect(tabla.parentElement?.tagName).toBe('DIV');
+    expect(tabla).not.toHaveClass('sr-only');
+    for (let el: HTMLElement | null = tabla; el; el = el.parentElement) {
+      expect(el).not.toHaveAttribute('aria-hidden', 'true');
+      expect(el).not.toHaveAttribute('hidden');
+    }
+  });
+});
