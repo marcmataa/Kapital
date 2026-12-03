@@ -75,7 +75,7 @@ export function ResumenObjetivos({ hoy }: Props) {
       ) : datos.length === 0 ? (
         <div className="flex flex-col items-start gap-2">
           <p className="text-sm text-apagado">{t('objetivos.vacio')}</p>
-          <Link to={RUTA_OBJETIVOS} className="text-sm font-semibold text-enlace hover:underline">
+          <Link to={RUTA_OBJETIVOS} className="rounded focus-visible:outline-2 focus-visible:outline-acento text-sm font-semibold text-enlace hover:underline">
             {t('objetivos.anadir')}
           </Link>
         </div>
@@ -117,7 +117,7 @@ export function ResumenObjetivos({ hoy }: Props) {
           })}
         </ul>
         {/* Al final, como «Ver todas las cuentas»: el listado completo y su gestión (añadir, editar, eliminar). */}
-        <Link to={RUTA_OBJETIVOS} className="mt-4 inline-block text-sm font-medium text-enlace hover:underline">
+        <Link to={RUTA_OBJETIVOS} className="rounded focus-visible:outline-2 focus-visible:outline-acento mt-4 inline-block text-sm font-medium text-enlace hover:underline">
           {t('objetivos.verTodos')}
         </Link>
         </>

@@ -70,10 +70,13 @@ function Columna({ titulo, enlace, etiquetaEnlace, valor, tono = 'text-texto', v
           className="rounded hover:text-texto hover:underline focus-visible:outline-2 focus-visible:outline-acento"
         >
           {inicio}
-          {/* La última palabra va pegada a la flecha: la flecha nunca queda sola en una línea. */}
-          <span className="whitespace-nowrap">
+          {/*
+            La última palabra lleva la flecha pegada (nunca queda sola en una línea), pero en
+            posición absoluta: fuera del flujo, así el texto queda centrado sobre su importe.
+          */}
+          <span className="relative whitespace-nowrap">
             {ultima}
-            <ChevronRight aria-hidden="true" className="ml-0.5 inline size-3.5 align-[-2px]" />
+            <ChevronRight aria-hidden="true" className="absolute top-1/2 left-full ml-0.5 size-3.5 -translate-y-1/2" />
           </span>
         </Link>
       </h3>

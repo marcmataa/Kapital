@@ -15,7 +15,8 @@ interface Props {
  * ‹ Octubre de 2026 › de Inicio: solo flechas; el mes es texto (sin desplegable) y se anuncia al
  * cambiar (aria-live). Las flechas se desactivan en los límites (primera cuenta y mes en curso:
  * no hay futuro), pero siguen ocupando su sitio: el mes queda siempre en el centro.
- * Pastilla fina (flechas de 32 px a la vista, 44 px pulsables con area-tactil).
+ * Pastilla fina (flechas de 32 px a la vista, 44 px pulsables con area-tactil). El mes reserva
+ * 128 px (min-w-32): cabe el más largo («Septiembre de 2026», ~128 px) y deja hueco a «Recargar» a 340 px.
  */
 export function SelectorMes({ mes, anterior, siguiente, onElegir }: Props) {
   const t = useT('inicio');
@@ -40,7 +41,7 @@ export function SelectorMes({ mes, anterior, siguiente, onElegir }: Props) {
         aria-live="polite"
         aria-atomic="true"
         data-testid="mes-seleccionado"
-        className="min-w-34 text-center text-sm font-semibold text-texto"
+        className="min-w-32 text-center text-sm font-semibold text-texto"
       >
         {capitalizar(formatearMes(mes, locale), locale)}
       </span>

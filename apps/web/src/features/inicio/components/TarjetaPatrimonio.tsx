@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { useIdioma, useT } from '@/shared/i18n';
 import { aCentimos, compararImportes, formatearEuros, formatearPorcentaje, variacionPorcentual } from '@/shared/lib/dinero';
 import { formatearFecha } from '@/shared/lib/fechas';
@@ -31,6 +32,7 @@ interface Props {
 export function TarjetaPatrimonio({ hoy, mes, patrimonioHoy, patrimonioAnterior }: Props) {
   const t = useT('inicio');
   const { locale } = useIdioma();
+  const idTitulo = useId();
   const { fecha, base, enCurso } = fechasPatrimonio(mes, hoy);
   const fechaCorta = (f: string) => formatearFecha(f, locale, 'corta');
 
@@ -55,15 +57,15 @@ export function TarjetaPatrimonio({ hoy, mes, patrimonioHoy, patrimonioAnterior 
     : t('kpi.patrimonioAyudaSinBase', { fecha: fechaCorta(fecha) });
 
   return (
-    <Card as="section" aria-label={t('kpi.patrimonio', { fecha: fechaCorta(fecha) })} className="flex flex-col items-center text-center">
+    <Card as="section" aria-labelledby={idTitulo} className="flex flex-col items-center text-center">
       {/* relative + 'contenedor': el texto del (i) se abre a todo el ancho de la tarjeta, sin salirse de la pantalla. */}
       <div className="relative flex w-full items-center justify-center gap-1">
-        <h2 className="text-sm text-apagado">{t('kpi.patrimonio', { fecha: fechaCorta(fecha) })}</h2>
+        <h2 id={idTitulo} className="text-sm text-apagado">{t('kpi.patrimonio', { fecha: fechaCorta(fecha) })}</h2>
         <AyudaGrafico alinear="contenedor" definicion={ayuda} />
       </div>
       <p
         data-testid="patrimonio-valor"
-        className="cifras mt-1 max-w-full text-4xl font-semibold tracking-tight text-texto lg:text-3xl xl:text-4xl"
+        className="cifras mt-1 max-w-full text-4xl font-semibold tracking-tight text-texto lg:text-2xl xl:text-3xl"
       >
         {patrimonioHoy !== null ? formatearEuros(patrimonioHoy, locale) : t('kpi.sinValor')}
       </p>
