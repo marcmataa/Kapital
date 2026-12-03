@@ -12,7 +12,6 @@
  */
 import {
   Prng,
-  aplicarPb,
   diaDelMes,
   diaSemana,
   diasDelMes,
@@ -32,20 +31,9 @@ export type Metodo = 'tarjeta' | 'apple_pay' | 'efectivo' | 'transferencia' | 'b
 export type TipoCuenta = 'banco' | 'efectivo' | 'inversion' | 'pasivo' | 'por_cobrar';
 export type Origen = 'app' | 'atajo' | 'apple_pay';
 
-export type CuentaClave =
-  | 'bbva'
-  | 'ing'
-  | 'sabadell'
-  | 'tr'
-  | 'revolut'
-  | 'efectivo'
-  | 'tarjeta'
-  | 'msci'
-  | 'sp500'
-  | 'acciones'
-  | 'myinvestor'
-  | 'dani';
+export type CuentaClave = 'bbva' | 'ing' | 'tr' | 'efectivo';
 
+/** Las 11 categorías por defecto de Kapital (las del onboarding). */
 export type CategoriaClave =
   | 'restaurantes'
   | 'ocio'
@@ -55,24 +43,9 @@ export type CategoriaClave =
   | 'deporte'
   | 'ropa'
   | 'otros_gastos'
-  | 'vivienda'
-  | 'viajes'
-  | 'salud'
-  | 'tecnologia'
-  | 'formacion'
-  | 'regalos'
-  | 'seguros'
-  | 'comisiones'
-  | 'cuidado'
-  | 'imprevistos'
-  | 'trabajo'
-  | 'mascotas'
-  | 'ingles'
   | 'nomina'
   | 'otros_ingresos'
-  | 'rendimientos'
-  | 'cashback'
-  | 'segunda_mano';
+  | 'rendimientos';
 
 export interface Cuenta {
   id: string;
@@ -202,47 +175,29 @@ const CUOTA_BASE: Record<Personalidad, number> = {
 };
 
 function categoriasBase(): Omit<Categoria, 'id'>[] {
-  // Las 11 por defecto del onboarding (mismos nombres, claves, colores e iconos)
-  // y las que añadiría un usuario desde Configuración → Categorías.
-  const def: [CategoriaClave, string, string | null, 'gasto' | 'ingreso', string, string, boolean?][] = [
-    ['restaurantes', 'Restaurantes', 'restaurantes', 'gasto', '#ff8a3d', '🍽️'],
-    ['ocio', 'Ocio', 'ocio', 'gasto', '#9b6bff', '🎉'],
-    ['transporte', 'Transporte', 'transporte', 'gasto', '#3b82ff', '🚗'],
-    ['suscripciones', 'Suscripciones', 'suscripciones', 'gasto', '#ff5fa8', '🔁'],
-    ['supermercado', 'Supermercado', 'supermercado', 'gasto', '#84cc16', '🛒'],
-    ['deporte', 'Deporte', 'deporte', 'gasto', '#06b6d4', '🏃'],
-    ['ropa', 'Ropa', 'ropa', 'gasto', '#c2885a', '👕'],
-    ['otros_gastos', 'Otros gastos', 'otros_gastos', 'gasto', '#8f9bbd', '🛍️'],
-    ['nomina', 'Nómina', 'nomina', 'ingreso', '#2fd27f', '💼'],
-    ['otros_ingresos', 'Otros ingresos', 'otros_ingresos', 'ingreso', '#2fd27f', '💰'],
-    ['rendimientos', 'Rendimientos', 'rendimientos', 'ingreso', '#14b8a6', '📊'],
-    ['vivienda', 'Vivienda', null, 'gasto', '#a16207', '🏠'],
-    ['viajes', 'Viajes', null, 'gasto', '#0ea5e9', '✈️'],
-    ['salud', 'Salud y farmacia', null, 'gasto', '#ef4444', '💊'],
-    ['tecnologia', 'Tecnología', null, 'gasto', '#6366f1', '💻'],
-    ['formacion', 'Formación', null, 'gasto', '#eab308', '📚'],
-    ['regalos', 'Regalos y familia', null, 'gasto', '#f43f5e', '🎁'],
-    ['seguros', 'Seguros', null, 'gasto', '#64748b', '🛡️'],
-    ['comisiones', 'Comisiones bancarias', null, 'gasto', '#78716c', '🏦'],
-    // Nombre largo a propósito (39 caracteres; el máximo de la base es 40).
-    ['cuidado', 'Cuidado personal, peluquería y estética', null, 'gasto', '#d946ef', '💈'],
-    ['imprevistos', 'Imprevistos', null, 'gasto', '#f97316', '⚠️'],
-    ['trabajo', 'Gastos de trabajo (reembolsables)', null, 'gasto', '#0f766e', '🧾'],
-    // Categoría sin ningún gasto (estado vacío) y otra archivada con historia.
-    ['mascotas', 'Mascotas', null, 'gasto', '#a3e635', '🐾'],
-    ['ingles', 'Clases de inglés', null, 'gasto', '#94a3b8', '🇬🇧', true],
-    ['cashback', 'Cashback y promociones', null, 'ingreso', '#22c55e', '🎟️'],
-    ['segunda_mano', 'Ventas de segunda mano', null, 'ingreso', '#10b981', '🏷️'],
+  // Mismos nombres, claves, colores e iconos que el onboarding (completar_onboarding).
+  const def: [CategoriaClave, string, 'gasto' | 'ingreso', string, string][] = [
+    ['restaurantes', 'Restaurantes', 'gasto', '#ff8a3d', '🍽️'],
+    ['ocio', 'Ocio', 'gasto', '#9b6bff', '🎉'],
+    ['transporte', 'Transporte', 'gasto', '#3b82ff', '🚗'],
+    ['suscripciones', 'Suscripciones', 'gasto', '#ff5fa8', '🔁'],
+    ['supermercado', 'Supermercado', 'gasto', '#84cc16', '🛒'],
+    ['deporte', 'Deporte', 'gasto', '#06b6d4', '🏃'],
+    ['ropa', 'Ropa', 'gasto', '#c2885a', '👕'],
+    ['otros_gastos', 'Otros gastos', 'gasto', '#8f9bbd', '🛍️'],
+    ['nomina', 'Nómina', 'ingreso', '#2fd27f', '💼'],
+    ['otros_ingresos', 'Otros ingresos', 'ingreso', '#2fd27f', '💰'],
+    ['rendimientos', 'Rendimientos', 'ingreso', '#14b8a6', '📊'],
   ];
-  return def.map(([clave, nombre, claveSistema, tipo, color, icono, archivada], i) => ({
+  return def.map(([clave, nombre, tipo, color, icono], n) => ({
     clave,
     nombre,
-    claveSistema,
+    claveSistema: clave,
     tipo,
     color,
     icono,
-    orden: i + 1,
-    archivada: archivada ?? false,
+    orden: n + 1,
+    archivada: false,
   }));
 }
 
@@ -438,7 +393,7 @@ const PLANTILLAS = {
     credito: 0.35,
   },
   salud: {
-    cat: 'salud',
+    cat: 'otros_gastos',
     textos: [
       ['Ibuprofeno y tiritas', 'Farmacia Lda. Ruiz'],
       ['Lentillas mensuales', 'Óptica Universitaria'],
@@ -450,7 +405,7 @@ const PLANTILLAS = {
     horas: [10, 20],
   },
   cuidado: {
-    cat: 'cuidado',
+    cat: 'otros_gastos',
     textos: [
       ['Corte de pelo', 'Barbería Malasaña'],
       ['Gel y desodorante', 'Druni'],
@@ -475,7 +430,7 @@ const PLANTILLAS = {
     credito: 0.3,
   },
   regalos: {
-    cat: 'regalos',
+    cat: 'otros_gastos',
     textos: [
       ['Regalo de cumpleaños', 'Fnac'],
       ['Flores para mamá', 'Floristería Las Rosas'],
@@ -486,7 +441,7 @@ const PLANTILLAS = {
     horas: [11, 20],
   },
   formacion: {
-    cat: 'formacion',
+    cat: 'otros_gastos',
     textos: [
       ['Curso de SQL avanzado', 'Udemy'],
       ['Libro «Designing Data-Intensive Applications»', 'Casa del Libro'],
@@ -783,22 +738,13 @@ export function generar(config: Configuracion): Dataset {
       : (ORDEN_PERSONALIDADES[ORDEN_PERSONALIDADES.length - desdeElFinal] ?? 'moderado');
     meses.push({ indice: i, inicio, fin: ultimo ? hoy : finMes(inicio), personalidad });
   }
-  const mesDe = (p: Personalidad) => meses.find((m) => m.personalidad === p) ?? null;
 
-  // -------------------------------------------------------------- Cuentas
+  // -------------------------------------------------------------- Cuentas: 3 bancos y efectivo
   const defCuentas: Omit<Cuenta, 'id' | 'fechaInicial' | 'fechaCierre'>[] = [
     { clave: 'bbva', nombre: 'BBVA', tipo: 'banco', claveSistema: null, entidad: 'bbva', emoji: null, color: null, saldoInicial: 184237, principal: true, orden: 1 },
     { clave: 'ing', nombre: 'ING · Cuenta Naranja', tipo: 'banco', claveSistema: null, entidad: 'ing', emoji: null, color: null, saldoInicial: 320000, principal: false, orden: 2 },
-    { clave: 'sabadell', nombre: 'Sabadell · Reserva familiar', tipo: 'banco', claveSistema: null, entidad: 'sabadell', emoji: null, color: null, saldoInicial: 150000, principal: false, orden: 3 },
-    { clave: 'tr', nombre: 'Trade Republic', tipo: 'banco', claveSistema: null, entidad: 'trade_republic', emoji: null, color: null, saldoInicial: 85000, principal: false, orden: 4 },
-    { clave: 'revolut', nombre: 'Revolut', tipo: 'banco', claveSistema: null, entidad: 'revolut', emoji: null, color: null, saldoInicial: 12050, principal: false, orden: 5 },
-    { clave: 'efectivo', nombre: 'Efectivo', tipo: 'efectivo', claveSistema: 'efectivo', entidad: null, emoji: null, color: null, saldoInicial: 6500, principal: false, orden: 6 },
-    { clave: 'tarjeta', nombre: 'Tarjeta de crédito BBVA', tipo: 'pasivo', claveSistema: null, entidad: null, emoji: '💳', color: null, saldoInicial: 31240, principal: false, orden: 7 },
-    { clave: 'msci', nombre: 'ETF MSCI World', tipo: 'inversion', claveSistema: null, entidad: null, emoji: '🌍', color: null, saldoInicial: 412000, principal: false, orden: 8 },
-    { clave: 'sp500', nombre: 'ETF S&P 500', tipo: 'inversion', claveSistema: null, entidad: null, emoji: '🇺🇸', color: null, saldoInicial: 230000, principal: false, orden: 9 },
-    { clave: 'acciones', nombre: 'Acciones (Inditex, ASML, Tesla)', tipo: 'inversion', claveSistema: null, entidad: null, emoji: '📈', color: null, saldoInicial: 185000, principal: false, orden: 10 },
-    { clave: 'myinvestor', nombre: 'MyInvestor · Fondo indexado', tipo: 'inversion', claveSistema: null, entidad: null, emoji: '🗄️', color: null, saldoInicial: 100000, principal: false, orden: 11 },
-    { clave: 'dani', nombre: 'Préstamo a Dani', tipo: 'por_cobrar', claveSistema: null, entidad: null, emoji: '🤝', color: null, saldoInicial: 0, principal: false, orden: 12 },
+    { clave: 'tr', nombre: 'Trade Republic', tipo: 'banco', claveSistema: null, entidad: 'trade_republic', emoji: null, color: null, saldoInicial: 85000, principal: false, orden: 3 },
+    { clave: 'efectivo', nombre: 'Efectivo', tipo: 'efectivo', claveSistema: 'efectivo', entidad: null, emoji: null, color: null, saldoInicial: 6500, principal: false, orden: 4 },
   ];
   const cuentas: Cuenta[] = defCuentas.map((c) => ({ ...c, id: r.uuid(), fechaInicial: desde, fechaCierre: null }));
   const mapaCuentas = new Map(cuentas.map((c) => [c.clave, c]));
@@ -808,17 +754,14 @@ export function generar(config: Configuracion): Dataset {
     return c;
   };
 
-  // -------------------------------------------------------------- Categorías
+  // -------------------------------------------------------------- Categorías: las 11 por defecto
   const categorias: Categoria[] = categoriasBase().map((c) => ({ ...c, id: r.uuid() }));
 
   const libro = new Libro(r, hoy, mapaCuentas);
   const refs: {
     comisionBBVA?: Movimiento | null;
-    padel: (Movimiento | null)[];
     trabajo: (Movimiento | null)[];
-    taxiTrabajo?: Movimiento | null;
-    prestamoDani?: Movimiento | null;
-  } = { padel: [], trabajo: [] };
+  } = { trabajo: [] };
 
   // -------------------------------------------------------------- Movimientos fijos de cada mes
   for (const mes of meses) {
@@ -827,52 +770,29 @@ export function generar(config: Configuracion): Dataset {
     const nombreMes = new Intl.DateTimeFormat('es-ES', { month: 'long', timeZone: 'UTC' }).format(
       new Date(`${mes.inicio}T00:00:00Z`),
     );
+    const diaNomina = ultimoLaborable(mes.inicio);
 
-    // Vivienda
-    libro.gasto({ fecha: d(1), concepto: 'Alquiler habitación', comercio: 'Gestión Inmobiliaria Lavapiés', cat: 'vivienda', importe: 42500, metodo: 'transferencia', hora: h(9, 2), origen: 'app' });
-    libro.gasto({ fecha: d(r.entero(8, 12)), concepto: `Luz e internet · mi parte de ${nombreMes}`, comercio: null, cat: 'vivienda', importe: r.entero(3410, 5290), metodo: 'bizum' });
-
-    // Transporte: abono joven
+    // Recibos y gastos fijos
+    libro.gasto({ fecha: d(1), concepto: 'Alquiler habitación', comercio: 'Gestión Inmobiliaria Lavapiés', cat: 'otros_gastos', importe: 42500, metodo: 'transferencia', hora: h(9, 2), origen: 'app' });
+    libro.gasto({ fecha: d(r.entero(8, 12)), concepto: `Luz e internet · mi parte de ${nombreMes}`, comercio: null, cat: 'otros_gastos', importe: r.entero(3410, 5290), metodo: 'bizum' });
     libro.gasto({ fecha: d(1), concepto: 'Abono transporte joven', comercio: 'Consorcio de Transportes de Madrid', cat: 'transporte', importe: 2000, metodo: 'tarjeta', hora: h(8, 14) });
-
-    // Recibos domiciliados
     libro.gasto({ fecha: d(3), concepto: 'Cuota gimnasio', comercio: 'Basic-Fit', cat: 'deporte', importe: 2999, metodo: 'domiciliacion', hora: null, origen: 'app' });
-    libro.gasto({ fecha: d(7), concepto: 'Seguro del coche', comercio: 'Mapfre', cat: 'seguros', importe: 3864, metodo: 'domiciliacion', hora: null, origen: 'app' });
     libro.gasto({ fecha: d(9), concepto: 'Tarifa móvil', comercio: 'Digi', cat: 'suscripciones', importe: 1000, metodo: 'domiciliacion', hora: null, origen: 'app' });
+    libro.gasto({ fecha: d(12), concepto: 'Netflix', comercio: 'Netflix', cat: 'suscripciones', importe: 1399, metodo: 'tarjeta', hora: null });
+    libro.gasto({ fecha: d(15), concepto: 'Spotify Premium', comercio: 'Spotify', cat: 'suscripciones', importe: 1199, metodo: 'tarjeta', hora: null });
+    libro.gasto({ fecha: d(20), concepto: 'iCloud+ 50 GB', comercio: 'Apple', cat: 'suscripciones', importe: 299, metodo: 'tarjeta', hora: null });
 
-    // Suscripciones con la tarjeta de crédito
-    libro.gasto({ fecha: d(12), concepto: 'Netflix', comercio: 'Netflix', cat: 'suscripciones', importe: 1399, cuenta: 'tarjeta', hora: null });
-    libro.gasto({ fecha: d(15), concepto: 'Spotify Premium', comercio: 'Spotify', cat: 'suscripciones', importe: 1199, cuenta: 'tarjeta', hora: null });
-    const usd = r.entero(1828, 1874);
-    libro.gasto({
-      fecha: d(18), concepto: 'ChatGPT Plus', comercio: 'OpenAI', cat: 'suscripciones', importe: usd, cuenta: 'tarjeta', hora: null,
-      notas: `Cobro en dólares: 20,00 USD (cambio aplicado por el banco: ${(usd / 20 / 100).toFixed(4).replace('.', ',')} € por USD)`,
-    });
-    libro.gasto({ fecha: d(20), concepto: 'iCloud+ 50 GB', comercio: 'Apple', cat: 'suscripciones', importe: 299, cuenta: 'tarjeta', hora: null });
-    libro.gasto({ fecha: d(22), concepto: 'Amazon Prime', comercio: 'Amazon', cat: 'suscripciones', importe: 499, cuenta: 'tarjeta', hora: null });
-
-    // Ahorro e inversión automáticos
+    // Traspasos automáticos: ahorro a ING y aportación a Trade Republic
     const ahorro = { moderado: 25000, fiesta: 10000, viaje: 5000, ahorro: 80000, tecnologia: 10000, actual: 20000 }[p];
     libro.traspaso({ fecha: d(2), concepto: 'Ahorro mensual automático', de: 'bbva', a: 'ing', importe: ahorro, hora: h(6, 30) });
-    if (mes.indice % 2 === 0) {
-      libro.traspaso({ fecha: d(4), concepto: 'Reserva familiar', de: 'bbva', a: 'sabadell', importe: 10000, hora: h(10, 15) });
-    }
     libro.traspaso({ fecha: d(5), concepto: 'Aportación mensual a Trade Republic', de: 'bbva', a: 'tr', importe: p === 'ahorro' ? 50000 : 15000, hora: h(7, 0) });
-    libro.traspaso({ fecha: d(6), concepto: 'Plan de inversión · MSCI World', de: 'tr', a: 'msci', importe: p === 'ahorro' ? 35000 : 10000, hora: h(9, 0), notas: p === 'ahorro' ? 'Aportación extra con parte del bonus' : null });
-    libro.traspaso({ fecha: d(6), concepto: 'Plan de inversión · S&P 500', de: 'tr', a: 'sp500', importe: 5000, hora: h(9, 1) });
-
-    // Cajero (más retiradas las añade el equilibrado si la cartera se queda corta)
     libro.traspaso({ fecha: d(r.entero(2, 9)), concepto: 'Retirada en cajero', de: 'bbva', a: 'efectivo', importe: r.elegir([5000, 6000, 8000]), metodo: null });
 
-    // Rendimientos
-    libro.ingreso({ fecha: finMes(mes.inicio), concepto: 'Intereses Cuenta Naranja', comercio: 'ING', cat: 'rendimientos', importe: r.entero(612, 947), cuenta: 'ing', hora: null });
-    libro.ingreso({ fecha: d(1), concepto: 'Intereses del efectivo (2 % TAE)', comercio: 'Trade Republic', cat: 'rendimientos', importe: r.entero(118, 196), cuenta: 'tr', hora: null });
-    if (mes.indice % 3 === 1) {
-      libro.ingreso({ fecha: d(28), concepto: 'Intereses cuenta Sabadell', comercio: 'Banco Sabadell', cat: 'rendimientos', importe: r.entero(31, 49), cuenta: 'sabadell', hora: null });
-    }
-    libro.ingreso({ fecha: d(r.entero(20, 26)), concepto: 'Saveback 1 % invertido', comercio: 'Trade Republic', cat: 'cashback', importe: r.entero(290, 712), cuenta: 'msci', hora: null, notas: 'Cashback de la tarjeta que Trade Republic invierte directamente en el plan del MSCI World' });
+    // Intereses: suben cada mes porque el saldo remunerado crece
+    libro.ingreso({ fecha: finMes(mes.inicio), concepto: 'Intereses Cuenta Naranja', comercio: 'ING', cat: 'rendimientos', importe: 520 + mes.indice * 61 + r.entero(0, 40), cuenta: 'ing', hora: null });
+    libro.ingreso({ fecha: d(1), concepto: 'Intereses del efectivo (2 % TAE)', comercio: 'Trade Republic', cat: 'rendimientos', importe: 118 + mes.indice * 37 + r.entero(0, 20), cuenta: 'tr', hora: null });
 
-    // Deporte en grupo
+    // Fútbol en efectivo
     const partidos = r.entero(2, 4);
     for (let i = 0; i < partidos; i++) {
       libro.gasto({ fecha: d(r.entero(1, 28)), concepto: 'Fútbol 7 · cuota del partido', comercio: 'Liga Amateur Madrid', cat: 'deporte', importe: 600, cuenta: 'efectivo', hora: h(21) });
@@ -880,142 +800,92 @@ export function generar(config: Configuracion): Dataset {
 
     // Nómina (último día laborable). Paga extra en junio y diciembre.
     const nominas: Record<Personalidad, number> = { moderado: 161245, fiesta: 159812, viaje: 148820, ahorro: 161245, tecnologia: 163307, actual: 158933 };
-    const diaNomina = ultimoLaborable(mes.inicio);
     libro.ingreso({ fecha: diaNomina, concepto: `Nómina de ${nombreMes}`, comercio: 'Lumen Analytics S.L.', cat: 'nomina', importe: nominas[p], hora: h(8, 5), notas: p === 'viaje' ? 'Regularización de IRPF: este mes cobro algo menos' : null });
     const numMes = Number(mes.inicio.slice(5, 7));
     if (numMes === 6 || numMes === 12) {
       libro.ingreso({ fecha: diaNomina, concepto: numMes === 6 ? 'Paga extra de verano' : 'Paga extra de Navidad', comercio: 'Lumen Analytics S.L.', cat: 'nomina', importe: 145000, hora: h(8, 6) });
     }
 
-    // Eventos de la personalidad del mes
     switch (p) {
       case 'moderado': {
-        libro.ingreso({ fecha: d(10), concepto: 'Promoción bienvenida Cuenta Naranja', comercio: 'ING', cat: 'cashback', importe: 5000, cuenta: 'ing', notas: 'Promoción por domiciliar la nómina… aunque al final no la domicilié aquí 🙃' });
-        refs.comisionBBVA = libro.gasto({ fecha: d(1), concepto: 'Comisión de mantenimiento', comercio: 'BBVA', cat: 'comisiones', importe: 300, metodo: 'domiciliacion', hora: null, origen: 'app' });
-        // Tres clases de pádel que paga Alex; un amigo las devuelve juntas (grupo de devolución)
-        refs.padel = [9, 16, 23].map((dia) =>
+        libro.ingreso({ fecha: d(10), concepto: 'Promoción bienvenida Cuenta Naranja', comercio: 'ING', cat: 'otros_ingresos', importe: 5000, cuenta: 'ing' });
+        refs.comisionBBVA = libro.gasto({ fecha: d(1), concepto: 'Comisión de mantenimiento', comercio: 'BBVA', cat: 'otros_gastos', importe: 300, metodo: 'domiciliacion', hora: null, origen: 'app' });
+        // Tres clases de pádel; un amigo las devuelve juntas con un Bizum (grupo de devolución)
+        const padel = [9, 16, 23].map((dia) =>
           libro.gasto({ fecha: d(dia), concepto: 'Clase de pádel (pagada por los dos)', comercio: 'Pádel Indoor Chamartín', cat: 'deporte', importe: 2000, metodo: 'tarjeta', hora: h(19) }),
         );
         const grupo = libro.nuevoGrupo();
-        const [p1, p2, p3] = refs.padel;
-        const fechaBizum = d(26);
-        libro.devolucion({ fecha: fechaBizum, concepto: 'Bizum de Sergio · clases de pádel', de: p1 ?? null, importe: 2000, grupo, hora: h(20, 41) });
-        libro.devolucion({ fecha: fechaBizum, concepto: 'Bizum de Sergio · clases de pádel', de: p2 ?? null, importe: 2000, grupo, hora: h(20, 41) });
-        libro.devolucion({ fecha: fechaBizum, concepto: 'Bizum de Sergio · clases de pádel', de: p3 ?? null, importe: 1600, grupo, hora: h(20, 41), notas: 'Me pasó 56 € por las tres clases; los 4 € que faltan los dejamos estar' });
-        libro.gasto({ fecha: d(14), concepto: 'Mensualidad academia de inglés', comercio: 'Academia Speak Up', cat: 'ingles', importe: 7900, metodo: 'domiciliacion', hora: null });
-        libro.gasto({ fecha: d(19), concepto: 'Revisión anual', comercio: 'Clínica Dental Sonrisas', cat: 'salud', importe: 4000 });
+        const [p1, p2, p3] = padel;
+        libro.devolucion({ fecha: d(26), concepto: 'Bizum de Sergio · clases de pádel', de: p1 ?? null, importe: 2000, grupo, hora: h(20, 41) });
+        libro.devolucion({ fecha: d(26), concepto: 'Bizum de Sergio · clases de pádel', de: p2 ?? null, importe: 2000, grupo, hora: h(20, 41) });
+        libro.devolucion({ fecha: d(26), concepto: 'Bizum de Sergio · clases de pádel', de: p3 ?? null, importe: 1600, grupo, hora: h(20, 41), notas: 'Me pasó 56 € por las tres clases; los 4 € que faltan los dejamos estar' });
         break;
       }
       case 'fiesta': {
-        // Sábado con muchos movimientos
         let sabado = d(10);
         while (diaSemana(sabado) !== 6) sabado = sumarDias(sabado, 1);
         const cena = libro.gasto({ fecha: sabado, concepto: 'Cena de cumpleaños de Laura 🎂', comercio: 'Sala de Despiece', cat: 'restaurantes', importe: 18640, hora: h(22, 47), notas: 'Pagué yo la cena de los cinco; cada uno me hace Bizum de su parte (37,28 €)' });
         for (const [i, quien] of ['Laura', 'Marcos', 'Irene', 'Pablo'].entries()) {
           libro.devolucion({ fecha: sumarDias(sabado, i < 2 ? 0 : 1), concepto: `Bizum de ${quien} · cena`, de: cena, importe: 3728, hora: h(23, 10 + i * 7) });
         }
-        libro.gasto({ fecha: sabado, concepto: 'Vermut', comercio: 'Bodega de la Ardosa', cat: 'restaurantes', importe: 1240, hora: h(13, 20), cuenta: 'efectivo' });
-        libro.gasto({ fecha: sabado, concepto: 'Regalo para Laura', comercio: 'Fnac Callao', cat: 'regalos', importe: 3499, hora: h(17, 5) });
         libro.gasto({ fecha: sabado, concepto: 'Cabify al restaurante', comercio: 'Cabify', cat: 'transporte', importe: 1135, hora: h(21, 40) });
         libro.gasto({ fecha: sabado, concepto: 'Copas después de cenar', comercio: 'Bar Malasaña 1985', cat: 'ocio', importe: 2400, hora: h(23, 55) });
         libro.gasto({ fecha: sabado, concepto: 'Entrada discoteca', comercio: 'Teatro Barceló', cat: 'ocio', importe: 1800, hora: h(23, 58), cuenta: 'efectivo' });
-        libro.gasto({ fecha: sabado, concepto: 'Agua y chicles', comercio: 'Quiosco', cat: 'otros_gastos', importe: 95, hora: h(12, 2), cuenta: 'efectivo' });
-        libro.gasto({ fecha: d(4), concepto: 'Abono de un día · festival', comercio: 'Festival Río Babel', cat: 'ocio', importe: 8900, cuenta: 'tarjeta', notas: 'Con Irene y Pablo. ¡Por fin!' });
-        libro.gasto({ fecha: d(17), concepto: 'Multa de aparcamiento', comercio: 'Ayuntamiento de Madrid', cat: 'imprevistos', importe: 9000, metodo: 'transferencia', notas: 'Pagada en plazo con el 50 % de descuento (la multa era de 180 €)' });
-        libro.ingreso({ fecha: diaNomina, concepto: 'Horas extra del cierre de trimestre', comercio: 'Lumen Analytics S.L.', cat: 'nomina', importe: 18640, hora: h(8, 6) });
+        libro.gasto({ fecha: d(4), concepto: 'Abono de un día · festival', comercio: 'Festival Río Babel', cat: 'ocio', importe: 8900 });
         libro.devolucion({ fecha: d(8), concepto: 'Devolución comisión de mantenimiento', comercio: 'BBVA', de: refs.comisionBBVA ?? null, importe: 300, metodo: 'transferencia', notas: 'Reclamé en la app y me la devolvieron' });
-        refs.prestamoDani = libro.traspaso({ fecha: d(15), concepto: 'Le dejo dinero a Dani para la fianza del piso', de: 'bbva', a: 'dani', importe: 30000, metodo: 'bizum', notas: 'Me lo devuelve en dos veces' });
+        libro.ingreso({ fecha: diaNomina, concepto: 'Horas extra del cierre de trimestre', comercio: 'Lumen Analytics S.L.', cat: 'nomina', importe: 18640, hora: h(8, 6) });
         libro.ingreso({ fecha: d(24), concepto: 'Bizum de la abuela 🎂', cat: 'otros_ingresos', importe: 5000, metodo: 'bizum' });
         break;
       }
       case 'viaje': {
-        // Viaje a Londres: pagos en GBP con Revolut y comisiones de cambio
         const ida = d(12);
-        libro.gasto({ fecha: d(2), concepto: 'Vuelo Madrid–Londres Gatwick (ida y vuelta)', comercio: 'Vueling', cat: 'viajes', importe: 21436, cuenta: 'tarjeta' });
-        libro.traspaso({ fecha: d(3), concepto: 'Recarga de Revolut para Londres', de: 'bbva', a: 'revolut', importe: 70000, hora: h(10, 0) });
-        libro.gasto({ fecha: d(3), concepto: 'Hotel 4 noches · Shoreditch', comercio: 'Booking.com', cat: 'viajes', importe: 41260, cuenta: 'revolut', metodo: 'tarjeta', notas: 'Pagado en libras: 352,40 GBP (1 GBP = 1,1708 €)' });
-        libro.traspaso({ fecha: d(9), concepto: 'Rescate del colchón para el viaje', de: 'ing', a: 'bbva', importe: 60000, hora: h(12, 30) });
-        libro.gasto({ fecha: ida, concepto: 'Taxi al aeropuerto', comercio: 'Cabify', cat: 'transporte', importe: 3140, hora: h(5, 40) });
-        const gbp: [number, string, string, CategoriaClave, number, number][] = [
-          [0, 'Gatwick Express al centro', 'Gatwick Express', 'viajes', 2190, 2571],
-          [0, 'Recarga Oyster', 'Transport for London', 'viajes', 2000, 2347],
-          [0, 'Cena india', 'Dishoom Shoreditch', 'restaurantes', 3860, 4531],
-          [1, 'Desayuno', 'Pret A Manger', 'restaurantes', 845, 992],
-          [1, 'Donación', 'British Museum', 'viajes', 500, 587],
-          [1, 'Pintas', 'The Churchill Arms', 'ocio', 1420, 1667],
-          [2, 'Comida en el mercado', 'Borough Market', 'restaurantes', 1650, 1937],
-          [2, 'Sudadera', 'Primark Oxford Street', 'ropa', 2600, 3052],
-          [2, 'Vinilo de segunda mano', 'Camden Market', 'ocio', 1800, 2113],
-          [3, 'Agua y snacks', 'Tesco Express', 'supermercado', 435, 511],
-          [3, 'Recarga Oyster', 'Transport for London', 'viajes', 1500, 1761],
-          [3, 'Fish & chips', 'Poppies Spitalfields', 'restaurantes', 1795, 2107],
-          [4, 'Café', 'Monmouth Coffee', 'restaurantes', 390, 458],
-          [4, 'Gatwick Express al aeropuerto', 'Gatwick Express', 'viajes', 2190, 2571],
+        libro.gasto({ fecha: d(2), concepto: 'Vuelo Madrid–Londres (ida y vuelta)', comercio: 'Vueling', cat: 'transporte', importe: 21436 });
+        libro.gasto({ fecha: d(3), concepto: 'Hotel 4 noches en Londres', comercio: 'Booking.com', cat: 'ocio', importe: 41260, notas: 'Pagado en libras: 352,40 GBP' });
+        libro.traspaso({ fecha: d(9), concepto: 'Rescate del ahorro para el viaje', de: 'ing', a: 'bbva', importe: 60000, hora: h(12, 30) });
+        const londres: [number, string, string, CategoriaClave, number][] = [
+          [0, 'Tren al centro · Londres', 'Gatwick Express', 'transporte', 2571],
+          [0, 'Cena india · Londres', 'Dishoom Shoreditch', 'restaurantes', 4531],
+          [1, 'Pintas · Londres', 'The Churchill Arms', 'ocio', 1667],
+          [2, 'Comida en el mercado · Londres', 'Borough Market', 'restaurantes', 1937],
+          [2, 'Sudadera · Londres', 'Primark Oxford Street', 'ropa', 3052],
+          [3, 'Agua y snacks · Londres', 'Tesco Express', 'supermercado', 511],
+          [4, 'Tren al aeropuerto · Londres', 'Gatwick Express', 'transporte', 2571],
         ];
-        for (const [dia, concepto, comercio, cat, libras, euros] of gbp) {
-          const l = `${Math.floor(libras / 100)},${String(libras % 100).padStart(2, '0')}`;
-          libro.gasto({ fecha: sumarDias(ida, dia), concepto, comercio, cat, importe: euros, cuenta: 'revolut', metodo: r.probabilidad(0.6) ? 'apple_pay' : 'tarjeta', notas: `${l} GBP` });
+        for (const [dia, concepto, comercio, cat, euros] of londres) {
+          libro.gasto({ fecha: sumarDias(ida, dia), concepto, comercio, cat, importe: euros, metodo: r.probabilidad(0.6) ? 'apple_pay' : 'tarjeta' });
         }
-        libro.gasto({ fecha: sumarDias(ida, 2), concepto: 'Comisión por cambio de divisa en fin de semana', comercio: 'Revolut', cat: 'comisiones', importe: 173, cuenta: 'revolut', metodo: 'tarjeta', hora: null, notas: 'Revolut cobra un 1 % extra al cambiar libras en fin de semana' });
-        libro.gasto({ fecha: sumarDias(ida, 4), concepto: 'Taxi del aeropuerto a casa', comercio: 'Taxi Madrid', cat: 'transporte', importe: 3300, hora: h(23, 15) });
-        libro.ajuste({ fecha: sumarDias(ida, 6), concepto: 'Ajuste: redondeos del cambio de divisa', cuenta: 'revolut', sentido: 'suma', importe: 37, notas: 'La app de Revolut marcaba 0,37 € más que Kapital tras el viaje' });
-        // Cierre de la cuenta de MyInvestor: lo prepara el paso de cierre (más abajo)
+        libro.gasto({ fecha: sumarDias(ida, 2), concepto: 'Comisión por pago en divisa', comercio: 'BBVA', cat: 'otros_gastos', importe: 173, metodo: 'tarjeta', hora: null });
         break;
       }
       case 'ahorro': {
-        libro.ingreso({ fecha: d(15), concepto: 'Bonus anual por objetivos', comercio: 'Lumen Analytics S.L.', cat: 'nomina', importe: 125000, hora: h(8, 0), notas: 'Bonus del 8 % del salario bruto anual (cumplí los objetivos del año)' });
-        libro.ingreso({ fecha: d(9), concepto: 'Venta PS4 + 2 mandos', comercio: 'Wallapop', cat: 'segunda_mano', importe: 14000, metodo: 'transferencia' });
-        if (refs.prestamoDani) {
-          libro.traspaso({ fecha: d(20), concepto: 'Dani me devuelve la mitad', de: 'dani', a: 'bbva', importe: 15000, metodo: 'bizum' });
-        }
+        libro.ingreso({ fecha: d(15), concepto: 'Bonus anual por objetivos', comercio: 'Lumen Analytics S.L.', cat: 'nomina', importe: 125000, hora: h(8, 0) });
+        libro.ingreso({ fecha: d(9), concepto: 'Venta PS4 + 2 mandos', comercio: 'Wallapop', cat: 'otros_ingresos', importe: 14000 });
         libro.ingreso({ fecha: d(18), concepto: 'Dividendo Inditex', comercio: 'Trade Republic', cat: 'rendimientos', importe: 984, cuenta: 'tr', hora: null });
-        libro.gasto({ fecha: d(11), concepto: 'Cocinar en casa toda la semana: compra grande', comercio: 'Mercadona', cat: 'supermercado', importe: 8712, notas: 'Mes de ahorro: tuppers y nada de comer fuera' });
         break;
       }
       case 'tecnologia': {
-        libro.gasto({ fecha: d(6), concepto: 'MacBook Air M4 13"', comercio: 'Apple Store Puerta del Sol', cat: 'tecnologia', importe: 129900, cuenta: 'tarjeta', hora: h(18, 22), notas: 'Por fin cambio el portátil de 2017. Lo pago con la de crédito y lo liquido el mes que viene' });
-        libro.gasto({ fecha: d(6), concepto: 'Funda y adaptador USB-C', comercio: 'MediaMarkt', cat: 'tecnologia', importe: 4598, hora: h(18, 51) });
-        libro.traspaso({ fecha: d(7), concepto: 'Venta de 3 acciones de Tesla', de: 'acciones', a: 'tr', importe: 41230, notas: 'Vendo en pérdidas para no tirar más del colchón' });
-        libro.traspaso({ fecha: d(8), concepto: 'Traigo la venta de Tesla a la cuenta principal', de: 'tr', a: 'bbva', importe: 41230 });
-        const sony = libro.gasto({ fecha: d(9), concepto: 'Auriculares Sony WH-1000XM5', comercio: 'Amazon', cat: 'tecnologia', importe: 27900 });
-        libro.devolucion({ fecha: d(17), concepto: 'Devolución auriculares Sony (no me convencieron)', comercio: 'Amazon', de: sony, importe: 27900, metodo: 'tarjeta' });
-        const pedido = libro.gasto({ fecha: d(13), concepto: 'Pedido Amazon: cargador, alfombrilla y soporte', comercio: 'Amazon', cat: 'tecnologia', importe: 8746 });
+        libro.gasto({ fecha: d(6), concepto: 'MacBook Air M4 13"', comercio: 'Apple Store Puerta del Sol', cat: 'otros_gastos', importe: 129900, hora: h(18, 22), notas: 'Por fin cambio el portátil de 2017' });
+        libro.traspaso({ fecha: d(6), concepto: 'Paso dinero del ahorro para el portátil', de: 'ing', a: 'bbva', importe: 80000, hora: h(17, 50) });
+        const sony = libro.gasto({ fecha: d(9), concepto: 'Auriculares Sony WH-1000XM5', comercio: 'Amazon', cat: 'otros_gastos', importe: 27900 });
+        libro.devolucion({ fecha: d(17), concepto: 'Devolución auriculares Sony', comercio: 'Amazon', de: sony, importe: 27900, metodo: 'tarjeta' });
+        const pedido = libro.gasto({ fecha: d(13), concepto: 'Pedido Amazon: cargador, alfombrilla y soporte', comercio: 'Amazon', cat: 'otros_gastos', importe: 8746 });
         libro.devolucion({ fecha: d(21), concepto: 'Devolución del soporte (llegó roto)', comercio: 'Amazon', de: pedido, importe: 2399, metodo: 'tarjeta' });
-        // Viaje de trabajo a Valencia: se reembolsa con la nómina del mes siguiente
         refs.trabajo = [
-          libro.gasto({ fecha: d(23), concepto: 'AVE Madrid–Valencia · visita a cliente', comercio: 'Renfe', cat: 'trabajo', importe: 5480, hora: h(7, 10) }),
-          libro.gasto({ fecha: d(23), concepto: 'Hotel 1 noche · visita a cliente', comercio: 'NH Valencia Las Artes', cat: 'trabajo', importe: 12800, hora: h(21, 30) }),
-          libro.gasto({ fecha: d(24), concepto: 'Comida con el cliente', comercio: 'Casa Carmela', cat: 'trabajo', importe: 4630, hora: h(14, 45), notas: 'La política de dietas cubre hasta 35 € por comida' }),
+          libro.gasto({ fecha: d(23), concepto: 'AVE Madrid–Valencia · visita a cliente', comercio: 'Renfe', cat: 'transporte', importe: 5480, hora: h(7, 10) }),
+          libro.gasto({ fecha: d(24), concepto: 'Comida con el cliente', comercio: 'Casa Carmela', cat: 'restaurantes', importe: 4630, hora: h(14, 45), notas: 'La empresa cubre hasta 35 € por comida' }),
         ];
-        libro.gasto({ fecha: d(16), concepto: 'Cambio de batería del coche', comercio: 'Norauto', cat: 'imprevistos', importe: 14290, notas: 'No arrancaba un lunes a las 8:00. Clásico.' });
-        libro.gasto({ fecha: d(27), concepto: 'Empaste urgente', comercio: 'Clínica Dental Sonrisas', cat: 'salud', importe: 8500 });
-        libro.ingreso({ fecha: d(11), concepto: 'Dividendo ASML', comercio: 'Trade Republic', cat: 'rendimientos', importe: 312, cuenta: 'tr', hora: null });
         break;
       }
       case 'actual': {
-        const [ave, hotel, comida] = refs.trabajo;
-        const reembolso = diaNomina;
-        libro.devolucion({ fecha: reembolso, concepto: 'Reembolso gastos viaje a Valencia (con la nómina)', comercio: 'Lumen Analytics S.L.', de: ave ?? null, importe: 5480, metodo: 'transferencia', hora: h(8, 5) });
-        libro.devolucion({ fecha: reembolso, concepto: 'Reembolso gastos viaje a Valencia (con la nómina)', comercio: 'Lumen Analytics S.L.', de: hotel ?? null, importe: 12800, metodo: 'transferencia', hora: h(8, 5) });
-        libro.devolucion({ fecha: reembolso, concepto: 'Reembolso gastos viaje a Valencia (con la nómina)', comercio: 'Lumen Analytics S.L.', de: comida ?? null, importe: 3500, metodo: 'transferencia', hora: h(8, 5), notas: 'Reembolso parcial: la empresa cubre 35 € de los 46,30 €' });
-        refs.taxiTrabajo = libro.gasto({ fecha: d(Math.min(18, diasDelMes(mes.inicio))), concepto: 'Taxi a la oficina del cliente', comercio: 'Free Now', cat: 'trabajo', importe: 2350, notas: 'Pendiente de reembolso: lo paso en la nota de gastos de este mes' });
+        const [ave, comida] = refs.trabajo;
+        libro.devolucion({ fecha: diaNomina, concepto: 'Reembolso viaje a Valencia (con la nómina)', comercio: 'Lumen Analytics S.L.', de: ave ?? null, importe: 5480, metodo: 'transferencia', hora: h(8, 5) });
+        libro.devolucion({ fecha: diaNomina, concepto: 'Reembolso viaje a Valencia (con la nómina)', comercio: 'Lumen Analytics S.L.', de: comida ?? null, importe: 3500, metodo: 'transferencia', hora: h(8, 5), notas: 'Reembolso parcial: 35 € de los 46,30 €' });
         libro.gasto({ fecha: d(3), concepto: 'Camiseta básica', comercio: 'Pull&Bear', cat: 'ropa', importe: 1599 });
-        const cenaAmigos = libro.gasto({ fecha: d(7), concepto: 'Cena en casa de Marcos: compra para todos', comercio: 'Carrefour Express', cat: 'restaurantes', importe: 5000 });
+        const cenaAmigos = libro.gasto({ fecha: d(7), concepto: 'Compra para la cena en casa de Marcos', comercio: 'Carrefour Express', cat: 'restaurantes', importe: 5000 });
         const grupo = libro.nuevoGrupo();
-        libro.devolucion({ fecha: d(8), concepto: 'Bizum de Marcos · cena y la entrada del concierto', de: cenaAmigos, importe: 5000, grupo });
-        libro.ingreso({ fecha: d(8), concepto: 'Bizum de Marcos · cena y la entrada del concierto', cat: 'otros_ingresos', importe: 1000, metodo: 'bizum', grupo, notas: 'Me pasó 60 €: 50 € de la cena y 10 € que le adelanté hace meses' });
-        libro.ingreso({ fecha: d(12), concepto: 'Chaqueta vendida', comercio: 'Vinted', cat: 'segunda_mano', importe: 1800, metodo: 'transferencia' });
-        libro.ingreso({ fecha: d(14), concepto: 'Cashback RevPoints', comercio: 'Revolut', cat: 'cashback', importe: 412, cuenta: 'revolut', hora: null });
+        libro.devolucion({ fecha: d(8), concepto: 'Bizum de Marcos · cena y lo que le adelanté', de: cenaAmigos, importe: 5000, grupo });
+        libro.ingreso({ fecha: d(8), concepto: 'Bizum de Marcos · cena y lo que le adelanté', cat: 'otros_ingresos', importe: 1000, metodo: 'bizum', grupo, notas: 'Me pasó 60 €: 50 € de la cena y 10 € que le adelanté hace meses' });
         libro.ingreso({ fecha: d(19), concepto: 'Dividendo ASML', comercio: 'Trade Republic', cat: 'rendimientos', importe: 327, cuenta: 'tr', hora: null });
-        libro.gasto({ fecha: d(10), concepto: 'Décimo de Lotería de Navidad 🎄', comercio: 'Administración de Lotería Doña Manolita', cat: 'ocio', importe: 2000, cuenta: 'efectivo', notas: 'Compartido con los de la oficina. Este año sí.' });
-        libro.gasto({
-          fecha: d(15),
-          concepto: 'Regalo de cumpleaños de mamá: pañuelo de seda, tarjeta escrita a mano y desayuno sorpresa en la cafetería de siempre con la tía Carmen y los primos',
-          comercio: 'El Corte Inglés',
-          cat: 'regalos',
-          importe: 6890,
-          notas: 'Descripción larga a propósito para comprobar cómo se ven los textos extensos en las listas, el detalle del movimiento y la edición. ¿Se corta bien? ¿Se lee entera en el móvil? ¿Rompe la maqueta en escritorio?',
-        });
         libro.ajuste({ fecha: d(Math.min(20, diasDelMes(mes.inicio))), concepto: 'Ajuste: descuadre de la cartera', cuenta: 'efectivo', sentido: 'resta', importe: 340, notas: 'Conté la cartera y había 3,40 € menos que en Kapital' });
         break;
       }
@@ -1023,7 +893,6 @@ export function generar(config: Configuracion): Dataset {
   }
 
   // -------------------------------------------------------------- Gasto variable del día a día
-  // Escala: que la suma de cuotas de los meses pedidos dé ≈ los movimientos pedidos.
   const escala = config.movimientos / meses.reduce((s, m) => s + CUOTA_BASE[m.personalidad], 0);
   for (const mes of meses) {
     const diasMes = diasDelMes(mes.inicio);
@@ -1032,31 +901,26 @@ export function generar(config: Configuracion): Dataset {
     const yaHay = libro.movimientos.filter((m) => m.fecha >= mes.inicio && m.fecha <= mes.fin).length;
     const variables = Math.max(6, cuota - yaHay);
     const pesos = { ...PESOS_BASE, ...AJUSTE_PESOS[mes.personalidad] };
-    // Un viaje de 5 días: durante el viaje no hay gasto variable en Madrid
     const viaje = mes.personalidad === 'viaje' ? [diaDelMes(mes.inicio, 12), diaDelMes(mes.inicio, 16)] : null;
     const opciones = Object.entries(pesos) as [ClavePlantilla, number][];
 
     for (let i = 0; i < variables; i++) {
-      const clave = r.elegirPonderado(opciones);
-      const pl: Plantilla = PLANTILLAS[clave];
+      const pl: Plantilla = PLANTILLAS[r.elegirPonderado(opciones)];
       let fecha = diaDelMes(mes.inicio, r.entero(1, diasConDatos));
       if (pl.finde && r.probabilidad(0.55)) {
-        // Fines de semana: viernes o sábado más cercano
         for (let k = 0; k < 6 && diaSemana(fecha) !== 5 && diaSemana(fecha) !== 6; k++) fecha = sumarDias(fecha, 1);
-        if (fecha > mes.fin) fecha = mes.fin;
       }
       if (viaje && viaje[0] && viaje[1] && fecha >= viaje[0] && fecha <= viaje[1]) fecha = sumarDias(viaje[1], r.entero(1, 3));
       if (fecha > mes.fin) fecha = mes.fin;
       const [concepto, comercio] = r.elegir(pl.textos);
       let importe = r.entero(pl.min, pl.max);
-      if (r.probabilidad(0.15)) importe = redondearAbajo(importe, 100) || importe; // algunos redondos
+      if (r.probabilidad(0.15)) importe = redondearAbajo(importe, 100) || importe;
       let cuentaUso: CuentaClave = 'bbva';
       let metodo: Metodo | undefined;
       if (pl.efectivo && r.probabilidad(pl.efectivo)) cuentaUso = 'efectivo';
-      else if (pl.credito && r.probabilidad(pl.credito)) cuentaUso = 'tarjeta';
       else if (pl.bizum && r.probabilidad(pl.bizum)) metodo = 'bizum';
       const notas = r.probabilidad(0.06)
-        ? r.elegir(['Con Irene', 'Invitaba yo', 'Tocaba darse un capricho', 'Repetir: muy bueno', 'Ticket guardado en la carpeta de gastos', 'Mitad y mitad con Sergio (no me lo devuelve, era su cumple)'])
+        ? r.elegir(['Con Irene', 'Invitaba yo', 'Tocaba darse un capricho', 'Repetir: muy bueno', 'Ticket guardado'])
         : null;
       libro.gasto({
         fecha,
@@ -1072,91 +936,33 @@ export function generar(config: Configuracion): Dataset {
     }
   }
 
-  // -------------------------------------------------------------- Pago de la tarjeta de crédito
-  // El día 3 se liquida lo que se debía al cierre del mes anterior.
-  const tarjeta = cuenta('tarjeta');
-  for (const mes of meses) {
-    const pagoDia = diaDelMes(mes.inicio, 3);
-    if (pagoDia > hoy) continue;
-    const deuda = -saldoContable(tarjeta, libro.movimientos, sumarDias(mes.inicio, -1) < tarjeta.fechaInicial ? tarjeta.fechaInicial : sumarDias(mes.inicio, -1));
-    const aPagar = mes.indice === 0 ? tarjeta.saldoInicial : deuda;
-    libro.traspaso({ fecha: pagoDia, concepto: 'Pago de la tarjeta de crédito', de: 'bbva', a: 'tarjeta', importe: aPagar, hora: null, notas: mes.indice === 0 ? null : 'Liquidación total del mes anterior' });
-  }
-
-  // -------------------------------------------------------------- Rentabilidades (puntos básicos por quincena)
-  const RENTABILIDAD: Record<'msci' | 'sp500' | 'acciones' | 'myinvestor', readonly number[]> = {
-    msci: [120, 80, -150, 210, 95, -60, 140, 30, -90, 170, 60, 40],
-    sp500: [160, -40, 210, -120, 180, 90, -30, 220, 70, -110, 150, 80],
-    acciones: [-210, 90, -340, 60, -180, -120, 40, -90, 30, -260, 110, -70],
-    myinvestor: [90, 60, -40, 110, 30, 50],
-  };
-
-  function fechasValoracion(c: Cuenta): string[] {
-    const out: string[] = [];
-    for (const mes of meses) {
-      for (const f of [diaDelMes(mes.inicio, 15), finMes(mes.inicio)]) {
-        if (f <= hoy && f >= c.fechaInicial && (c.fechaCierre === null || f <= c.fechaCierre)) out.push(f);
-      }
-    }
-    if (c.fechaCierre === null && !out.includes(hoy)) out.push(hoy);
-    return out;
-  }
-
-  const valoraciones: Valoracion[] = [];
-  function valorar(c: Cuenta, fechas: readonly string[]): number {
-    const serie = RENTABILIDAD[c.clave as keyof typeof RENTABILIDAD];
-    let valor = c.saldoInicial;
-    let anterior = sumarDias(c.fechaInicial, -1);
-    fechas.forEach((f, i) => {
-      const flujos = libro.movimientos
-        .filter((m) => m.fecha > anterior && m.fecha <= f)
-        .reduce((s, m) => s + efecto(m, c.clave), 0);
-      valor = Math.max(0, aplicarPb(valor, serie[i % serie.length] ?? 0) + flujos);
-      valoraciones.push({
-        id: r.uuid(),
-        cuenta: c.clave,
-        fecha: f,
-        valor,
-        nota: i === 0 ? 'Valor de la cartera según la app' : f === hoy ? 'Valor de hoy (actualizado a mano)' : null,
-      });
-      anterior = f;
+  // -------------------------------------------------------------- Gasto de trabajo pendiente de reembolso
+  // Sin la categoría «Gastos de trabajo», va en Transporte (como el AVE del viaje a Valencia).
+  // Se añade después del gasto variable y sin hora ni método aleatorios para no alterar el resto.
+  const mesEnCurso = meses.find((m) => m.personalidad === 'actual');
+  if (mesEnCurso) {
+    libro.gasto({
+      fecha: diaDelMes(mesEnCurso.inicio, 18) < hoy ? diaDelMes(mesEnCurso.inicio, 18) : hoy, concepto: 'Taxi a la oficina del cliente', comercio: 'Free Now', cat: 'transporte', importe: 2350,
+      metodo: 'apple_pay', hora: h(9, 40), origen: 'app', notas: 'Pendiente de reembolso: lo paso en la nota de gastos de este mes',
     });
-    return valor;
   }
 
-  // -------------------------------------------------------------- Cierre de MyInvestor (cuenta archivada)
-  // Se traspasa todo a Trade Republic y se cierra con valor 0.
-  const myinvestor = cuenta('myinvestor');
-  const mesCierre = mesDe('viaje') ?? meses[0];
-  if (mesCierre) {
-    const cierre = diaDelMes(mesCierre.inicio, 10);
-    if (cierre <= hoy) {
-      const antes = sumarDias(cierre, -1);
-      const fechas = fechasValoracion(myinvestor).filter((f) => f < antes);
-      fechas.push(antes);
-      const valor = valorar(myinvestor, fechas);
-      libro.traspaso({ fecha: cierre, concepto: 'Traspaso del fondo a Trade Republic (cierro MyInvestor)', de: 'myinvestor', a: 'tr', importe: valor, notas: 'Unifico todas las inversiones en Trade Republic' });
-      myinvestor.fechaCierre = cierre;
-    }
-  }
-
-  // -------------------------------------------------------------- Equilibrado: ninguna cuenta líquida en negativo
+  // -------------------------------------------------------------- Equilibrado: ninguna cuenta en negativo
   // Si un día una cuenta se queda en negativo, se añade el traspaso que haría una
-  // persona real: cajero (efectivo), recarga (Revolut) o rescate del ahorro (BBVA).
-  const fuente: Partial<Record<CuentaClave, [CuentaClave, string, Metodo | null]>> = {
+  // persona real: cajero (efectivo) o rescate del ahorro (BBVA).
+  const fuente: Record<'bbva' | 'efectivo' | 'tr', [CuentaClave, string, Metodo | null]> = {
     bbva: ['ing', 'Paso dinero del ahorro a la cuenta principal', 'transferencia'],
     efectivo: ['bbva', 'Retirada en cajero', null],
-    revolut: ['bbva', 'Recarga de Revolut', 'transferencia'],
     tr: ['bbva', 'Aportación extra a Trade Republic', 'transferencia'],
   };
   for (let vuelta = 0; vuelta < 200; vuelta++) {
     let arreglado = false;
     const fechas = [...new Set(libro.movimientos.map((m) => m.fecha))].sort();
-    for (const k of ['efectivo', 'revolut', 'tr', 'bbva'] as const) {
+    for (const k of ['efectivo', 'tr', 'bbva'] as const) {
       const c = cuenta(k);
       const primera = fechas.find((f) => saldoContable(c, libro.movimientos, f) < 0);
       if (!primera) continue;
-      const [de, concepto, metodo] = fuente[k] ?? ['bbva', 'Traspaso', 'transferencia'];
+      const [de, concepto, metodo] = fuente[k];
       const falta = -saldoContable(c, libro.movimientos, primera);
       const paso = k === 'efectivo' ? 2000 : 10000;
       libro.traspaso({ fecha: primera, concepto, de, a: k, importe: redondearArriba(falta + paso, paso), metodo, hora: h(9, 0) });
@@ -1165,31 +971,13 @@ export function generar(config: Configuracion): Dataset {
     }
     if (!arreglado) break;
   }
-
-  // -------------------------------------------------------------- Revolut termina a cero (cuenta con saldo 0)
-  const revolut = cuenta('revolut');
-  const ultimoRevolut = libro.movimientos.filter((m) => m.cuenta === 'revolut' || m.destino === 'revolut').map((m) => m.fecha).sort().at(-1);
-  const restoRevolut = saldoContable(revolut, libro.movimientos, hoy);
-  if (restoRevolut > 0 && ultimoRevolut) {
-    const f = ultimoRevolut > sumarDias(hoy, -2) ? ultimoRevolut : sumarDias(hoy, -2);
-    libro.traspaso({ fecha: f, concepto: 'Vacío Revolut: lo que sobró del viaje vuelve a BBVA', de: 'revolut', a: 'bbva', importe: restoRevolut });
-  }
-
-  // -------------------------------------------------------------- Valoraciones de las cuentas de inversión abiertas
-  for (const k of ['msci', 'sp500', 'acciones'] as const) {
-    const c = cuenta(k);
-    valorar(c, fechasValoracion(c));
-  }
-
-  // Comprobación: ninguna cuenta líquida en negativo
   const fechasFinales = [...new Set(libro.movimientos.map((m) => m.fecha))].sort();
-  for (const k of ['bbva', 'ing', 'sabadell', 'tr', 'revolut', 'efectivo', 'dani'] as const) {
-    const c = cuenta(k);
+  for (const c of cuentas) {
     const negativa = fechasFinales.find((f) => saldoContable(c, libro.movimientos, f) < 0);
     if (negativa) throw new Error(`La cuenta ${c.nombre} queda en negativo el ${negativa}: cambia la semilla o los parámetros`);
   }
 
-  // -------------------------------------------------------------- Objetivos: presupuestos del mes en curso en distintos estados
+  // -------------------------------------------------------------- Objetivos del mes en curso en distintos estados
   const mesActual = meses[meses.length - 1];
   if (!mesActual) throw new Error('Sin meses');
   const netoMesActual = (cat: CategoriaClave): number => {
@@ -1203,13 +991,12 @@ export function generar(config: Configuracion): Dataset {
     if (importe > 0) objetivos.push({ id: r.uuid(), tipo: 'limite_categoria', categoria: cat, importe, activo, estado });
   };
   objetivos.push({ id: r.uuid(), tipo: 'ahorro_mensual', categoria: null, importe: 40000, activo: true, estado: 'ahorro mensual de 400 €' });
-  limite('viajes', 30000, 'sin utilizar (0 %)');
-  limite('mascotas', 4000, 'sin movimientos en la categoría');
   limite('ropa', Math.max(15000, redondearArriba(netoMesActual('ropa') * 6, 1000)), 'consumo bajo');
   limite('suscripciones', redondearArriba(netoMesActual('suscripciones') * 2, 500), 'al 50 % aproximadamente');
   limite('restaurantes', redondearArriba(Math.ceil(netoMesActual('restaurantes') / 0.93), 500), 'cerca del límite (≈ 93 %)');
   limite('ocio', netoMesActual('ocio'), 'agotado exactamente (100 %)');
   limite('deporte', redondearAbajo(Math.floor(netoMesActual('deporte') * 0.78), 500), 'superado');
+  // Un límite antiguo desactivado (categoría del onboarding): no sale en el progreso del mes.
   limite('supermercado', 22000, 'límite antiguo desactivado', false);
 
   // -------------------------------------------------------------- Tokens del atajo (uno activo y uno revocado)
@@ -1220,18 +1007,10 @@ export function generar(config: Configuracion): Dataset {
 
   // -------------------------------------------------------------- Saldos esperados al cierre de hoy
   const saldosEsperados = {} as Record<CuentaClave, number>;
-  for (const c of cuentas) {
-    if (c.fechaCierre !== null && hoy > c.fechaCierre) saldosEsperados[c.clave] = 0;
-    else if (c.tipo === 'inversion') {
-      const ultima = valoraciones.filter((v) => v.cuenta === c.clave && v.fecha <= hoy).at(-1);
-      saldosEsperados[c.clave] = ultima
-        ? ultima.valor + libro.movimientos.filter((m) => m.fecha > ultima.fecha && m.fecha <= hoy).reduce((s, m) => s + efecto(m, c.clave), 0)
-        : saldoContable(c, libro.movimientos, hoy);
-    } else saldosEsperados[c.clave] = saldoContable(c, libro.movimientos, hoy);
-  }
+  for (const c of cuentas) saldosEsperados[c.clave] = saldoContable(c, libro.movimientos, hoy);
 
   const movimientos = [...libro.movimientos].sort((a, b) => (a.fecha === b.fecha ? (a.hora ?? '99').localeCompare(b.hora ?? '99') : a.fecha.localeCompare(b.fecha)));
-  return { config, desde, meses, cuentas, categorias, movimientos, valoraciones, objetivos, tokens, saldosEsperados };
+  return { config, desde, meses, cuentas, categorias, movimientos, valoraciones: [], objetivos, tokens, saldosEsperados };
 }
 
 // ---------------------------------------------------------------- Validación del dataset (antes de insertar)
