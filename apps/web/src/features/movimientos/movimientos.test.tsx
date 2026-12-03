@@ -1,6 +1,7 @@
 import { Route, Routes, useLocation } from 'react-router';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import toast from 'react-hot-toast';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderConApp, sesionFalsa } from '@/test/render';
 import { CATEGORIAS, CUENTAS, ID, movimiento } from './test/datos';
@@ -699,6 +700,107 @@ describe('Formulario', () => {
     expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled();
     const calculo = db().llamadas.find((l) => l.tabla === 'rpc:calcular_ajuste');
     expect(paso(calculo, 'rpc')?.[1]).toEqual({ p_cuenta: ID.caixa, p_saldo_real: '-20.00' });
+  });
+
+  describe('ajuste de un pasivo (S3-01 / B-03): deuda o saldo a favor', () => {
+    const TARJETA = '55555555-5555-4555-8555-555555555555';
+    const cuentasConTarjeta = [
+      ...CUENTAS,
+      { ...CUENTAS[0]!, id: TARJETA, nombre: 'Tarjeta', tipo: 'pasivo' as const, entidad: null, es_principal: false, orden: 5, saldo_inicial: '52.51', valor: '-52.51' },
+    ];
+    /** Simula calcular_ajuste / crear_ajuste de la base para una tarjeta que vale −52,51. */
+    const calculoTarjeta = (args: Record<string, unknown> | undefined) => {
+      const importe = String(args?.p_saldo_real);
+      const real = args?.p_tipo_saldo === 'a_favor' ? importe : `-${importe}`;
+      if (real === '-52.51') return { saldo_app: '-52.51', saldo_real: real, diferencia: '0.00', sentido: null };
+      if (real === '52.51') return { saldo_app: '-52.51', saldo_real: real, diferencia: '105.02', sentido: 'suma' };
+      if (real === '-60.00') return { saldo_app: '-52.51', saldo_real: real, diferencia: '7.49', sentido: 'resta' };
+      return undefined;
+    };
+    const responderTarjeta = () =>
+      responderCon([], (l) => {
+        if (l.tabla === 'cuentas') return { data: cuentasConTarjeta, error: null };
+        if (l.tabla === 'rpc:calcular_ajuste') {
+          const fila = calculoTarjeta(paso(l, 'rpc')?.[1] as Record<string, unknown>);
+          return { data: fila ? [fila] : [], error: null };
+        }
+        if (l.tabla === 'rpc:crear_ajuste') {
+          const fila = calculoTarjeta(paso(l, 'rpc')?.[1] as Record<string, unknown>);
+          return {
+            data: [
+              fila?.diferencia === '0.00'
+                ? { id: null, diferencia: '0.00', sentido: null, saldo_anterior: '-52.51', saldo_final: '-52.51' }
+                : { id: 'nuevo', diferencia: fila?.diferencia, sentido: fila?.sentido, saldo_anterior: '-52.51', saldo_final: fila?.saldo_real },
+            ],
+            error: null,
+          };
+        }
+        return undefined;
+      });
+    const espacios = (s: unknown) => String(s).replace(/\s/g, ' ');
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('pregunta cuánto debes; una deuda de 52,51 sobre −52,51 cuadra y no se guarda nada', async () => {
+      responderTarjeta();
+      renderRuta(`/movimientos/nuevo?tipo=ajuste&cuenta=${TARJETA}`);
+      const saldo = await screen.findByLabelText('¿Cuánto debes ahora en Tarjeta?');
+      expect(screen.getByRole('radio', { name: 'Debo dinero' })).toHaveAttribute('aria-checked', 'true');
+      await userEvent.type(saldo, '52,51');
+      expect(await screen.findByText('El saldo cuadra: no hace falta ningún ajuste.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled();
+      const calculo = db().llamadas.find((l) => l.tabla === 'rpc:calcular_ajuste');
+      expect(paso(calculo, 'rpc')?.[1]).toEqual({ p_cuenta: TARJETA, p_saldo_real: '52.51', p_tipo_saldo: 'deuda' });
+      expect(db().llamadas.some((l) => l.tabla === 'rpc:crear_ajuste')).toBe(false);
+    });
+
+    it('una deuda de 60,00 anticipa un ajuste de −7,49 € y la deuda resultante', async () => {
+      responderTarjeta();
+      renderRuta(`/movimientos/nuevo?tipo=ajuste&cuenta=${TARJETA}`);
+      await userEvent.type(await screen.findByLabelText('¿Cuánto debes ahora en Tarjeta?'), '60');
+      expect(await screen.findByText(conTexto('Se creará un ajuste de -7,49 €'))).toBeInTheDocument();
+      expect(screen.getByText(conTexto('Ahora: debes 52,51 € · Después: debes 60,00 €'))).toBeInTheDocument();
+      expect(screen.getByText(conTexto('Efecto en tu patrimonio: -7,49 €'))).toBeInTheDocument();
+      expect(screen.queryByText(/pasará de deber dinero/)).not.toBeInTheDocument();
+    });
+
+    it('saldo a favor: enseña antes, después y +105,02 €, y el mensaje final dice lo que ha pasado', async () => {
+      const exito = vi.spyOn(toast, 'success');
+      responderTarjeta();
+      renderRuta(`/movimientos/nuevo?tipo=ajuste&cuenta=${TARJETA}`);
+      await screen.findByLabelText('¿Cuánto debes ahora en Tarjeta?');
+      await userEvent.click(screen.getByRole('radio', { name: 'Tengo saldo a favor' }));
+      await userEvent.type(screen.getByLabelText('¿Cuánto tienes a favor en Tarjeta?'), '52,51');
+      expect(await screen.findByText(conTexto('Ahora: debes 52,51 € · Después: 52,51 € a favor'))).toBeInTheDocument();
+      expect(screen.getByText(conTexto('Efecto en tu patrimonio: +105,02 €'))).toBeInTheDocument();
+      expect(screen.getByText(/pasará de deber dinero a tener saldo a favor/)).toBeInTheDocument();
+
+      await userEvent.type(screen.getByLabelText(/Nota \(obligatoria\)/), 'Abono del comercio');
+      await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+      await waitFor(() => expect(exito).toHaveBeenCalled());
+      const creado = db().llamadas.find((l) => l.tabla === 'rpc:crear_ajuste');
+      expect(paso(creado, 'rpc')?.[1]).toEqual({
+        p_cuenta: TARJETA,
+        p_saldo_real: '52.51',
+        p_nota: 'Abono del comercio',
+        p_concepto: 'Ajuste de saldo',
+        p_tipo_saldo: 'a_favor',
+      });
+      const mensaje = espacios(exito.mock.calls[0]?.[0]);
+      expect(mensaje).toBe('Ajuste guardado. Tarjeta: antes debes 52,51 €, ahora 52,51 € a favor. Efecto en tu patrimonio: +105,02 €.');
+      expect(mensaje).not.toMatch(/cuadra/);
+    });
+
+    it('un «-52,51» copiado del banco se lee como deuda de 52,51 (sin signo)', async () => {
+      responderTarjeta();
+      renderRuta(`/movimientos/nuevo?tipo=ajuste&cuenta=${TARJETA}`);
+      await userEvent.type(await screen.findByLabelText('¿Cuánto debes ahora en Tarjeta?'), '-52,51');
+      expect(await screen.findByText('El saldo cuadra: no hace falta ningún ajuste.')).toBeInTheDocument();
+      const calculo = db().llamadas.find((l) => l.tabla === 'rpc:calcular_ajuste');
+      expect(paso(calculo, 'rpc')?.[1]).toEqual({ p_cuenta: TARJETA, p_saldo_real: '52.51', p_tipo_saldo: 'deuda' });
+    });
   });
 
 
