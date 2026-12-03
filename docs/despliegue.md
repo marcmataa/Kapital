@@ -487,15 +487,21 @@ Después, con el NOTIFY:
 - En el ensayo, `db push` falló con `DbPushApplyError: ERROR: function "calcular_ajuste" already exists with same argument types (SQLSTATE 42723)`, al aplicar 000000.
 - No se aplicó nada: tampoco 000001. F, H (0 filas) y D quedaron sin cambios, y la llamada con `p_tipo_saldo` siguió dando 200.
 - Si ves `42723` en un `db push`, para. Significa que el historial no coincide con el esquema.
-- Recuperación ensayada: devolver el historial a la realidad, sin tocar el esquema ni los datos:
+- Recuperación ensayada: devolver el historial a la realidad, sin tocar el esquema ni los datos. **Repara solo las versiones cuyas funciones estén de verdad en la base.**
+  1. Ejecuta `scripts/despliegue/historial-vs-esquema.sql`. Cada versión que salga como `DISCREPANCIA (historial=f, firmas nuevas=N/N, …)`, es decir, con **todas** sus firmas nuevas presentes, es una versión aplicada sin registrar.
+  2. Pasa a `--status applied` **solo esas versiones**. Ejemplo ensayado, con las dos aplicadas:
 
-  ```bash
-  npx -y supabase@2.121.0 migration repair --status applied 20261201000000 20261201000001 --linked
-  ```
+     ```bash
+     npx -y supabase@2.121.0 migration repair --status applied 20261201000000 20261201000001 --linked
+     ```
+
+     Si solo la 000000 tiene sus firmas, repara **solo** `20261201000000`. Marcar también la 000001 haría que `db push` se la saltase sin avisar, porque su historial diría «aplicada» sin las tres funciones (caso ensayado de historial sin esquema, §10.0).
+  3. Vuelve a ejecutar `historial-vs-esquema.sql`: no debe dar `PARAR`.
+  4. Después, `db push --dry-run` lista solo lo que falte de verdad.
 
   En el ensayo: `Repaired migration history: [20261201000000 20261201000001] => applied`. Después, `db push` → `{"upToDate":true,...}`, H con 2 filas y D idéntica.
 
-**Mezcla de métodos.** Si una migración se aplicó a mano en el SQL Editor sin `db push`, el historial no la registra y se llega al estado 6. La recuperación es la misma, `repair --status applied` (revisión r7).
+**Mezcla de métodos.** Si una migración se aplicó a mano en el SQL Editor sin `db push`, el historial no la registra y se llega al estado 6 (o a una mezcla: una versión aplicada a mano y la otra pendiente). La recuperación es la misma, por versión y guiada por `historial-vs-esquema.sql` (revisión r7). *(Matiz añadido por el auditor principal el 03/12/2026; el caso de reparar una sola versión no se ensayó.)*
 
 **Pendiente en remoto (no ensayado):**
 - `migration repair` y `db push` con `--linked` contra el proyecto real, a través de su pooler.
