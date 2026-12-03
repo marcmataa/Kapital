@@ -17,6 +17,8 @@ export default {
   'kpi.ingresos': 'Ingresos',
   'kpi.gastos': 'Gastos netos',
   'kpi.patrimonioAyuda': 'Compara tu patrimonio del {fecha} con el del {anterior}. No es el balance del mes: el balance solo cuenta ingresos y gastos desde el día 1, y el patrimonio también cambia con los ajustes y con la revalorización de las inversiones.',
+  'kpi.patrimonioAyudaSinBase': 'Tu patrimonio al cierre del {fecha}. No hay patrimonio en la fecha con la que se compararía, así que no hay comparación. No es el balance del mes: el patrimonio también cambia con los ajustes y con la revalorización de las inversiones.',
+  'kpi.patrimonioFechas': '{fecha} frente a {base}',
   'kpi.sinAnterior': 'Sin datos del mes anterior',
   'kpi.sinValor': '—',
   'kpi.cuentas': 'Patrimonio por cuenta',

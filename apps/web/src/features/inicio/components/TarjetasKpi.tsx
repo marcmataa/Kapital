@@ -9,11 +9,12 @@ import {
 } from '@/shared/lib/dinero';
 import { lecturaAhorro } from '@/shared/lib/ahorro';
 import { enlaceMovimientos } from '@/shared/lib/enlaces';
-import { finDeMes, formatearFecha, inicioDeMes, mismoDiaMesAnterior } from '@/shared/lib/fechas';
+import { formatearFecha, inicioDeMes } from '@/shared/lib/fechas';
 import { AyudaGrafico, type Tendencia, type VariacionStat } from '@/shared/ui';
 import type { ResumenPeriodo } from '../api/inicioApi';
 import { restarImportes } from '../lib/calculos';
 import type { CuentaDesglose } from '../lib/desglose';
+import { fechasPatrimonio } from '../lib/patrimonio';
 import { DesgloseCuentas } from './DesgloseCuentas';
 import { KpiMes } from './KpiMes';
 
@@ -22,8 +23,9 @@ interface Props {
   /** Mes mostrado (día 1). Por defecto, el de hoy (mes en curso). */
   mes?: string | undefined;
   /**
-   * Patrimonio al cierre de la fecha de referencia d (hoy, provisional, o el último día del mes
-   * cerrado) y del día equivalente d' del mes anterior (sección 7).
+   * Patrimonio al cierre de la fecha de la tarjeta (hoy, o el último día del mes cerrado) y de su
+   * base (sección 7, «Tarjeta de patrimonio de Inicio»): en curso, d' del mes anterior; mes
+   * cerrado, el último día del mes anterior. Las dos fechas salen de `fechasPatrimonio`.
    */
   patrimonioHoy: string | null;
   patrimonioAnterior: string | null;
@@ -41,10 +43,12 @@ const TENDENCIA: Record<-1 | 0 | 1, Tendencia> = { [-1]: 'baja', 0: 'igual', 1: 
 
 /**
  * Resumen del mes: Patrimonio · Ingresos · Gastos netos · Balance.
- * - En curso: patrimonio a hoy vs d', ingresos, gastos netos y balance de 1..hoy vs 1..d'.
- * - Cerrado: patrimonio al último día vs su d', y el mes completo vs el anterior completo.
- * Cada cifra lleva solo su variación (sin «vs …»): con qué se compara se dice UNA vez en la
- * cabecera de Inicio («Comparado con el mismo punto del mes pasado» / «… el mes pasado completo»).
+ * - En curso: patrimonio a hoy frente a d', ingresos, gastos netos y balance de 1..hoy vs 1..d'.
+ * - Cerrado: patrimonio al cierre del mes frente al cierre del mes anterior (variación
+ *   patrimonial de la sección 5), y el mes completo frente al anterior completo.
+ * El patrimonio dice sus dos fechas junto a la diferencia («30/09/2026 frente a 31/08/2026»); sin
+ * patrimonio en la base no hay comparación y no se cita esa fecha. Las cifras del mes solo llevan
+ * su variación: con qué se comparan se dice UNA vez en la cabecera de Inicio.
  * Móvil: UNA tarjeta, el patrimonio grande arriba (con su desglose) y debajo una lista compacta.
  * Escritorio: dos tarjetas del mismo ancho que las de debajo. A un lado el patrimonio con sus
  * cuentas (lo que tienes); al otro el mes (lo que ha pasado): Ingresos, Gastos netos y, separado
@@ -67,10 +71,9 @@ export function TarjetasKpi({
   const tc = useT('common');
   const { locale } = useIdioma();
   const enCurso = mesMostrado === undefined || inicioDeMes(mesMostrado) === inicioDeMes(hoy);
-  const fecha = enCurso ? hoy : finDeMes(mesMostrado);
+  const { fecha, base } = fechasPatrimonio(mesMostrado ?? hoy, hoy);
   // Tasa de ahorro solo entre −100 % y 100 % (reglas §3, cambio del 02/11/2026).
   const ahorro = lecturaAhorro(resumenActual.ingresos, resumenActual.ahorro_pct);
-  const dPrima = mismoDiaMesAnterior(fecha);
   // Tramo de las cifras del mes: del día 1 a la fecha de referencia (hoy o el último día).
   const periodo = { desde: inicioDeMes(fecha), hasta: fecha };
 
@@ -88,8 +91,10 @@ export function TarjetasKpi({
     };
   };
 
-  // Patrimonio (sección 7): la diferencia en euros siempre y, si patrimonio(d') > 0, también el %.
-  // Así «−107,73 €» se puede poner junto al balance sin confundir una cifra con la otra (F10).
+  // Patrimonio (sección 7): la diferencia en euros siempre y, si patrimonio(base) > 0, también el
+  // %, con las dos fechas comparadas al lado. Así «−107,73 €» se puede poner junto al balance sin
+  // confundir una cifra con la otra (F10).
+  const fechaCorta = (f: string) => formatearFecha(f, locale, 'corta');
   let variacionPatrimonio: VariacionStat | undefined;
   if (patrimonioHoy !== null && patrimonioAnterior !== null) {
     const euros = formatearEuros(restarImportes(patrimonioHoy, patrimonioAnterior), locale, { signo: 'siempre' });
@@ -100,6 +105,7 @@ export function TarjetasKpi({
     variacionPatrimonio = {
       texto: pct === null ? euros : `${euros} (${pct})`,
       tendencia: TENDENCIA[compararImportes(patrimonioHoy, patrimonioAnterior)],
+      contexto: t('kpi.patrimonioFechas', { fecha: fechaCorta(fecha), base: fechaCorta(base) }),
     };
   }
 
@@ -126,17 +132,19 @@ export function TarjetasKpi({
       className="grid grid-cols-1 rounded-2xl border border-borde bg-superficie p-4 shadow-tarjeta lg:grid-cols-2 lg:gap-5 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none"
     >
       <KpiMes
-        titulo={t('kpi.patrimonio', { fecha: formatearFecha(fecha, locale, 'corta') })}
+        titulo={t('kpi.patrimonio', { fecha: fechaCorta(fecha) })}
         valor={patrimonioHoy !== null ? formatearEuros(patrimonioHoy, locale) : t('kpi.sinValor')}
         {...(variacionPatrimonio ? { variacion: variacionPatrimonio } : { pie: sinAnterior })}
         // Patrimonio y balance miden ventanas y cosas distintas (secciones 3–5): se explica aquí (F10).
         ayuda={
           <AyudaGrafico
             alinear="izquierda"
-            definicion={t('kpi.patrimonioAyuda', {
-              fecha: formatearFecha(fecha, locale, 'corta'),
-              anterior: formatearFecha(dPrima, locale, 'corta'),
-            })}
+            // Sin comparación no se cita la fecha base: puede ser un día sin datos (B-04).
+            definicion={
+              variacionPatrimonio
+                ? t('kpi.patrimonioAyuda', { fecha: fechaCorta(fecha), anterior: fechaCorta(base) })
+                : t('kpi.patrimonioAyudaSinBase', { fecha: fechaCorta(fecha) })
+            }
           />
         }
         destacado
@@ -158,7 +166,9 @@ export function TarjetasKpi({
         <KpiMes
           agrupado
           titulo={t('kpi.gastos')}
-          // Sin filtro de tipo: el gasto neto incluye devoluciones; el resumen de Movimientos lo da exacto.
+          // Sin filtro de tipo: el gasto neto incluye devoluciones. Movimientos enseña para este
+          // tramo el gasto neto por fecha de compra (esta cifra) y por fecha de abono (su lista),
+          // con las devoluciones que cruzan de periodo (ConciliacionGastosNetos).
           enlace={enlaceMovimientos(periodo)}
           etiquetaEnlace={t('kpi.verMovimientos')}
           valor={formatearEuros(resumenActual.gastos_netos, locale)}

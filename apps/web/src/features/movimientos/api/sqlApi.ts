@@ -66,6 +66,48 @@ export interface ResumenFiltro {
   categoria_gasto: string | null;
 }
 
+/**
+ * Totales de la lista como movimientos de dinero por fecha real (reglas, sección 8;
+ * entradas_salidas_filtro, migración 20261201000001). Entradas = ingresos + devoluciones.
+ * Con n = 0, el resto es null.
+ */
+export interface EntradasSalidas {
+  n: number;
+  entradas: string | null;
+  ingresos: string | null;
+  devoluciones: string | null;
+  salidas: string | null;
+  neto: string | null;
+}
+
+/**
+ * Gastos netos de un periodo por fecha de compra (Inicio, Estadísticas) y por fecha de abono (la
+ * lista), con sus piezas (conciliacion_gastos_netos). diferencia = compra − abono.
+ */
+export interface ConciliacionGastosNetos {
+  gastos: string;
+  devoluciones_compra: string;
+  gastos_netos_compra: string;
+  devoluciones_abono: string;
+  gastos_netos_abono: string;
+  diferencia: string;
+}
+
+/** Devolución vinculada cuya compra y cuyo abono caen a distinto lado del periodo (sección 5). */
+export interface DevolucionDesplazada {
+  id: string;
+  fecha: string;
+  importe: string;
+  concepto: string;
+  cuenta_id: string;
+  gasto_id: string;
+  gasto_fecha: string;
+  gasto_concepto: string;
+  gasto_importe: string;
+  /** abonada_en_periodo: suma a la diferencia; comprada_en_periodo: resta. */
+  efecto: 'abonada_en_periodo' | 'comprada_en_periodo';
+}
+
 /** Por qué se propone un gasto (código de buscar_gastos_devolvibles; la UI lo traduce). */
 export const MOTIVOS_CANDIDATO = [
   'importe_exacto',
@@ -215,6 +257,54 @@ export const sqlApi = api.injectEndpoints({
       providesTags: ['Movimientos'],
     }),
 
+    /** Entradas, salidas y neto del filtro activo, por fecha real (sección 8). */
+    movimientosEntradasSalidas: b.query<EntradasSalidas | null, Filtros>({
+      queryFn: (f) =>
+        capturar(async () => {
+          const r = await filas<EntradasSalidas>(
+            supabase
+              .rpc('entradas_salidas_filtro', { ...argsFiltros(f), p_tipo: f.tipo })
+              .select('n, entradas::text, ingresos::text, devoluciones::text, salidas::text, neto::text'),
+          );
+          return 'error' in r ? r : { data: r.data[0] ?? null };
+        }),
+      providesTags: ['Movimientos'],
+    }),
+
+    /**
+     * Gastos netos de un periodo por los dos criterios y las devoluciones que explican la
+     * diferencia (S4-01, S4-02). Todo de SQL; aquí no se suma ni se resta nada.
+     */
+    movimientosConciliacionGastosNetos: b.query<
+      { totales: ConciliacionGastosNetos | null; desplazadas: DevolucionDesplazada[] },
+      { desde: string; hasta: string }
+    >({
+      queryFn: ({ desde, hasta }) =>
+        capturar(async () => {
+          const args = { p_desde: desde, p_hasta: hasta };
+          const [totales, desplazadas] = await Promise.all([
+            filas<ConciliacionGastosNetos>(
+              supabase
+                .rpc('conciliacion_gastos_netos', args)
+                .select(
+                  'gastos::text, devoluciones_compra::text, gastos_netos_compra::text, devoluciones_abono::text, gastos_netos_abono::text, diferencia::text',
+                ),
+            ),
+            filas<DevolucionDesplazada>(
+              supabase
+                .rpc('devoluciones_desplazadas_periodo', args)
+                .select(
+                  'id, fecha, importe::text, concepto, cuenta_id, gasto_id, gasto_fecha, gasto_concepto, gasto_importe::text, efecto',
+                ),
+            ),
+          ]);
+          if ('error' in totales) return totales;
+          if ('error' in desplazadas) return desplazadas;
+          return { data: { totales: totales.data[0] ?? null, desplazadas: desplazadas.data } };
+        }),
+      providesTags: ['Movimientos'],
+    }),
+
     /** Categoría más usada para un concepto según el historial (null si no hay). */
     movimientosSugerirCategoria: b.query<string | null, { concepto: string; tipo: 'gasto' | 'ingreso' }>({
       queryFn: ({ concepto, tipo }) =>
@@ -348,6 +438,8 @@ export const {
   useMovimientosTotalesTipoQuery,
   useMovimientosSubtotalesDiaQuery,
   useMovimientosResumenFiltroQuery,
+  useMovimientosEntradasSalidasQuery,
+  useMovimientosConciliacionGastosNetosQuery,
   useMovimientosSugerirCategoriaQuery,
   useMovimientosGastosDevolviblesQuery,
   useMovimientosPendientesRevisionQuery,

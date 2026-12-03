@@ -98,6 +98,23 @@ interface Escenario {
   ingresosCategorias?: unknown[];
   /** Filas de `categorias` (por defecto, CATEGORIAS). */
   categorias?: unknown[];
+  /**
+   * Patrimonio al cierre de algunos días. Si se da, serie_patrimonio devuelve un punto por día
+   * real del mes, desde el inicio de los datos hasta p_hoy (como SQL); los días no listados, 1,00.
+   */
+  patrimonio?: Record<string, string>;
+}
+
+/** serie_patrimonio simulada: días reales del mes, sin días anteriores a los datos ni futuros. */
+function serieSimulada(desde: string, hasta: string, hoy: string, inicioDatos: string, valores: Record<string, string>) {
+  const puntos = [];
+  for (let d = new Date(`${desde}T00:00:00Z`); d.toISOString().slice(0, 10) <= hasta; d.setUTCDate(d.getUTCDate() + 1)) {
+    const fecha = d.toISOString().slice(0, 10);
+    if (fecha >= inicioDatos && fecha <= hoy) {
+      puntos.push({ fecha, patrimonio: valores[fecha] ?? '1.00', provisional: fecha === hoy });
+    }
+  }
+  return puntos;
 }
 
 function escenario({
@@ -114,6 +131,7 @@ function escenario({
   pesoOtros = [],
   ingresosCategorias = [],
   categorias = CATEGORIAS,
+  patrimonio,
 }: Escenario = {}) {
   sb.responder = (l) => {
     switch (l.origen) {
@@ -154,6 +172,10 @@ function escenario({
           ? ok([{ ingresos: '3420.00', gastos_netos: '961.68', balance: '342.00', ahorro_pct: '10.0000000000000000' }])
           : ok([{ ingresos: '0.00', gastos_netos: '900.00', balance: '-900.00', ahorro_pct: null }]);
       case 'rpc:serie_patrimonio': {
+        if (patrimonio) {
+          const a = l.args ?? {};
+          return ok(serieSimulada(String(a.p_desde), String(a.p_hasta), String(a.p_hoy), inicioDatos, patrimonio));
+        }
         const mes = String(l.args?.p_desde).slice(0, 7);
         const dias = mes === '2026-10' ? 19 : 30;
         return ok(
@@ -388,6 +410,63 @@ const pintarEn = (ruta: string) =>
   );
 
 const argsRpc = () => sb.llamadas.filter((l) => l.origen.startsWith('rpc:')).map((l) => [l.origen, l.args]);
+
+/*
+ * Tarjeta de patrimonio (sección 7, «Tarjeta de patrimonio de Inicio»), con el patrimonio al
+ * cierre de la cuenta demo «Alex Demo» (scripts/demo; cifras inventadas), hoy 30/11/2026 y datos
+ * desde el 01/06/2026.
+ */
+const PATRIMONIO_DEMO: Record<string, string> = {
+  '2026-06-30': '18290.60',
+  '2026-07-31': '18391.39',
+  '2026-08-30': '16111.87',
+  '2026-08-31': '17581.42',
+  '2026-09-30': '19510.96',
+  '2026-10-30': '17897.40',
+  '2026-10-31': '17924.84',
+  '2026-11-30': '18527.18',
+};
+
+describe('PaginaInicio · tarjeta de patrimonio con la cuenta demo (sección 7)', () => {
+  beforeEach(() => {
+    vi.setSystemTime(new Date('2026-11-30T10:00:00Z'));
+    escenario({ inicioDatos: '2026-06-01', patrimonio: PATRIMONIO_DEMO });
+  });
+
+  const tarjetaPatrimonio = async (titulo: string) => {
+    const h = await screen.findByRole('heading', { name: titulo });
+    const article = h.closest('article');
+    if (!article) throw new Error('sin tarjeta');
+    return article;
+  };
+
+  it.each([
+    ['2026-09', 'Patrimonio a 30/09/2026', /^\+1\.929,54\s€ \(\+11,0\s%\)$/, '30/09/2026 frente a 31/08/2026'],
+    ['2026-10', 'Patrimonio a 31/10/2026', /^-1\.586,12\s€ \(-8,1\s%\)$/, '31/10/2026 frente a 30/09/2026'],
+    ['2026-07', 'Patrimonio a 31/07/2026', /^\+100,79\s€ \(\+0,6\s%\)$/, '31/07/2026 frente a 30/06/2026'],
+  ])('mes cerrado %s: cierre del mes frente al cierre del mes anterior', async (mes, titulo, diferencia, fechas) => {
+    pintarEn(`/?mes=${mes}`);
+    const patrimonio = await tarjetaPatrimonio(titulo);
+    expect(await within(patrimonio).findByText(diferencia)).toBeInTheDocument();
+    expect(within(patrimonio).getByText(fechas)).toBeInTheDocument();
+  });
+
+  it('noviembre en curso (hoy 30/11): 30/11 frente a 30/10, +629,78 €', async () => {
+    pintarEn('/');
+    const patrimonio = await tarjetaPatrimonio('Patrimonio a 30/11/2026');
+    expect(await within(patrimonio).findByText(/^\+629,78\s€ \(\+3,5\s%\)$/)).toBeInTheDocument();
+    expect(within(patrimonio).getByText('30/11/2026 frente a 30/10/2026')).toBeInTheDocument();
+  });
+
+  it('junio (primer mes, sin datos a 31/05): sin comparación y sin citar una fecha sin datos (B-04)', async () => {
+    pintarEn('/?mes=2026-06');
+    const patrimonio = await tarjetaPatrimonio('Patrimonio a 30/06/2026');
+    expect(within(patrimonio).getByText(/18\.290,60/)).toBeInTheDocument();
+    expect(within(patrimonio).getByText('Sin datos del mes anterior')).toBeInTheDocument();
+    expect(patrimonio.textContent).not.toContain('frente a');
+    expect(patrimonio.textContent).not.toContain('/05/2026');
+  });
+});
 
 describe('PaginaInicio · selector de mes', () => {
   it('sin ?mes muestra el mes en curso; «siguiente» desactivado (no hay futuro)', async () => {

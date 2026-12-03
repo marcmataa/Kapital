@@ -4,7 +4,7 @@ import { useHoyUsuario } from '@/shared/hooks/useHoyUsuario';
 import { useNombreCategoriaCatalogo } from '@/shared/hooks/useNombreCategoria';
 import { useNombreUsuario } from '@/shared/hooks/useNombreUsuario';
 import { useIdioma, useT } from '@/shared/i18n';
-import { finDeMes, mismoDiaMesAnterior, sumarMeses } from '@/shared/lib/fechas';
+import { finDeMes, sumarMeses } from '@/shared/lib/fechas';
 import { inicioDeDatos, periodosComparacion } from '@/shared/lib/periodos';
 import { CabeceraPagina } from '@/shared/layout';
 import { Card, EmptyState } from '@/shared/ui';
@@ -26,6 +26,7 @@ import { UltimosMovimientos } from '../components/UltimosMovimientos';
 import { useMesSeleccionado } from '../hooks/useMesSeleccionado';
 import { mesLargo } from '../lib/calculos';
 import type { CuentaDesglose } from '../lib/desglose';
+import { compararPatrimonio } from '../lib/patrimonio';
 import { enlaceMovimientosCategoria } from '../lib/enlaces';
 
 interface EstadoConsulta {
@@ -40,7 +41,8 @@ const pendiente = (q: EstadoConsulta) => !q.isUninitialized && !q.isError && q.c
 /**
  * Inicio de un mes (`?mes=YYYY-MM`; sin parámetro, el mes en curso). Reglas: secciones 3, 4, 7 y 8.
  * - Mes en curso: patrimonio a hoy vs d' y 1..hoy vs 1..d' del mes anterior.
- * - Mes cerrado: patrimonio al último día vs su d' y mes completo vs mes anterior completo.
+ * - Mes cerrado: patrimonio al último día vs el último día del mes anterior (sección 7, «Tarjeta
+ *   de patrimonio de Inicio») y mes completo vs mes anterior completo.
  * Si el tramo anterior empieza antes del primer día con datos, no tiene la misma longitud:
  * «Sin datos del mes anterior» (sección 8). Todos los periodos salen de `periodosComparacion`,
  * la misma función que Estadísticas; las cifras, de las RPC (nada de dinero calculado aquí).
@@ -66,9 +68,6 @@ export default function PaginaInicio() {
   const seleccion = useMesSeleccionado(hoy, inicioDatos, !cuentas.isLoading);
   const { mes, enCurso, resuelto } = seleccion;
   const periodos = periodosComparacion(mes, hoy, inicioDatos);
-  // Fecha de referencia d del patrimonio: hoy (provisional) o el cierre del último día del mes.
-  const referencia = enCurso ? hoy : finDeMes(mes);
-  const dPrima = mismoDiaMesAnterior(referencia);
   const mesAnterior = sumarMeses(mes, -1);
 
   const resumen = useInicioResumenQuery(resuelto ? periodos.actual : skipToken);
@@ -84,8 +83,10 @@ export default function PaginaInicio() {
   const datosSerieAnterior = serieAnterior.currentData;
   const datosCategorias = categorias.currentData;
   const enlaceCategoria = (id: string) => enlaceMovimientosCategoria(id, periodos.actual);
-  const patrimonioRef = datosSerie?.find((p) => p.fecha === referencia)?.patrimonio ?? null;
-  const patrimonioAnterior = datosSerieAnterior?.find((p) => p.fecha === dPrima)?.patrimonio ?? null;
+  // Tarjeta de patrimonio (sección 7): hoy frente a d' en curso; cierre frente al cierre del mes
+  // anterior en un mes cerrado. La serie anterior es el mes anterior completo: contiene las dos bases.
+  const patrimonio = compararPatrimonio(mes, hoy, datosSerie, datosSerieAnterior);
+  const referencia = patrimonio.fecha;
 
   // Desglose por cuenta a la fecha de referencia. En curso: valor de hoy (v_saldos, ya en
   // listarCuentas). Mes cerrado: valores_cuentas(último día), ambos pedidos como texto.
@@ -144,8 +145,8 @@ export default function PaginaInicio() {
           <TarjetasKpi
             hoy={hoy}
             mes={mes}
-            patrimonioHoy={patrimonioRef}
-            patrimonioAnterior={patrimonioAnterior}
+            patrimonioHoy={patrimonio.actual}
+            patrimonioAnterior={patrimonio.anterior}
             resumenActual={datosResumen}
             // Sin el resumen anterior (o si su tramo es parcial), las tarjetas dicen «Sin datos del mes anterior».
             resumenAnterior={periodos.anterior ? (resumenAnterior.currentData ?? null) : null}

@@ -18,6 +18,8 @@ export default {
   'kpi.ingresos': 'Ingressos',
   'kpi.gastos': 'Despeses netes',
   'kpi.patrimonioAyuda': 'Compara el teu patrimoni del {fecha} amb el del {anterior}. No és el balanç del mes: el balanç només compta ingressos i despeses des del dia 1, i el patrimoni també canvia amb els ajustos i amb la revaloració de les inversions.',
+  'kpi.patrimonioAyudaSinBase': 'El teu patrimoni al tancament del {fecha}. No hi ha patrimoni a la data amb què es compararia, així que no hi ha comparació. No és el balanç del mes: el patrimoni també canvia amb els ajustos i amb la revaloració de les inversions.',
+  'kpi.patrimonioFechas': '{fecha} respecte al {base}',
   'kpi.sinAnterior': 'Sense dades del mes anterior',
   'kpi.sinValor': '—',
   'kpi.cuentas': 'Patrimoni per compte',
