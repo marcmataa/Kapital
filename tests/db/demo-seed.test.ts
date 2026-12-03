@@ -247,11 +247,11 @@ describe('Seed de la cuenta demo aplicado en la base', () => {
       if (!f) throw new Error(n);
       return Number(f.actual) / Number(f.importe);
     };
-    // Ahorro mensual + 5 límites activos; el límite antiguo de Supermercado está inactivo y no sale.
-    // Con las categorías del onboarding todas tienen gasto este mes: ya no hay límite «sin usar (0 %)».
-    expect(ds.objetivos).toHaveLength(7);
+    // Ahorro mensual + 5 límites, todos activos. La demo no tiene límites desactivados ni «sin usar
+    // (0 %)»: que un objetivo inactivo no sale en el progreso se prueba en inicio-estadisticas.test.ts.
+    expect(ds.objetivos).toHaveLength(6);
+    expect(ds.objetivos.every((o) => o.activo)).toBe(true);
     expect(filas).toHaveLength(6);
-    expect(filas.find((f) => f.nombre === 'Supermercado')).toBeUndefined();
     expect(pct('Ropa')).toBeGreaterThan(0);
     expect(pct('Ropa')).toBeLessThan(0.3);
     expect(pct('Suscripciones')).toBeGreaterThan(0.45);
@@ -278,16 +278,18 @@ describe('Seed de la cuenta demo aplicado en la base', () => {
       [demo],
     );
     expect(parcial.n).toBeGreaterThan(0);
-    // Gasto de trabajo pendiente de reembolso (sin devoluciones). Sin la categoría «Gastos de
-    // trabajo», va en Transporte, como el AVE del viaje a Valencia que sí se reembolsó.
-    const pendiente = await todas<{ categoria: string }>(
-      db,
-      `select c.clave as categoria from movimientos g join categorias c on c.id = g.categoria_id
-       where g.user_id = $1 and g.concepto like 'Taxi a la oficina%'
-       and not exists (select 1 from movimientos d where d.devolucion_de = g.id)`,
-      [demo],
+    // La demo ya no tiene un gasto «pendiente de reembolso» (el gasto sin devolución se prueba en
+    // devoluciones-imputadas.test.ts). Sí tiene gastos sin devolver que el formulario ofrece como
+    // devolvibles con todo pendiente: verificarLocal (seed-demo.ts) busca los de Cabify.
+    const devolvibles = await comoDemo(db, demo, () =>
+      todas<{ importe: string; pendiente: string }>(
+        db,
+        `select importe::text, pendiente::text from buscar_gastos_devolvibles(p_busqueda => 'Cabify', p_fecha => $1)`,
+        [CONFIG.hoy],
+      ),
     );
-    expect(pendiente).toEqual([{ categoria: 'transporte' }]);
+    expect(devolvibles.length).toBeGreaterThan(0);
+    expect(devolvibles.every((f) => f.pendiente === f.importe)).toBe(true);
   });
 
   it('el token activo del atajo no se puede reconstruir: su hash es aleatorio en cada ejecución', async () => {

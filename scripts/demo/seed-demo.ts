@@ -344,9 +344,9 @@ async function verificarLocal(entorno: EntornoLocal, ds: Dataset): Promise<Compr
   });
   await comprobar('Movimientos: totales del filtro y gastos devolvibles', async () => {
     const tot = filas(await rpc('totales_por_tipo', { p_cuenta: id('bbva') }));
-    const dev = filas(await rpc('buscar_gastos_devolvibles', { p_busqueda: 'Taxi' }));
+    const dev = filas(await rpc('buscar_gastos_devolvibles', { p_busqueda: 'Cabify', p_fecha: hoy }));
     const rev = filas(await rpc('devoluciones_pendientes_revision'));
-    return [tot.length >= 4 && dev.length >= 1, `${tot.length} tipos en BBVA, ${dev.length} gastos con «Taxi» devolvibles, ${rev.length} devoluciones a revisar`];
+    return [tot.length >= 4 && dev.length >= 1, `${tot.length} tipos en BBVA, ${dev.length} gastos con «Cabify» devolvibles, ${rev.length} devoluciones a revisar`];
   });
   await comprobar('Análisis: datos agregados del mes anterior', async () => {
     const v = (await rpc('datos_analisis', { p_mes: mesAnterior.inicio })) as Record<string, unknown> | null;

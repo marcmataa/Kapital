@@ -271,6 +271,34 @@ describe('gasto por día: la devolución resta el día de la compra', () => {
   });
 });
 
+describe('gasto pendiente de reembolso (sin devolución vinculada)', () => {
+  it('cuenta entero en su categoría y su mes, no es ingreso ni devolución y se ofrece como devolvible con todo pendiente', async () => {
+    const transporte = await crearCategoria(db, u, 'Transporte', 'gasto');
+    await mov(db, u, { tipo: 'ingreso', importe: '1000.00', fecha: '2026-11-27', cuenta: bbva, categoria: nomina });
+    // Viaje de trabajo: el AVE ya se reembolsó entero; el taxi está pendiente de reembolso.
+    const ave = await gasto('54.80', '2026-11-10', transporte, 'AVE Madrid–Valencia · visita a cliente');
+    const taxi = await gasto('23.50', '2026-11-18', transporte, 'Taxi a la oficina del cliente');
+    await devolver(ave, '54.80', '2026-11-27');
+
+    expect(await gastoCategoria('2026-11-01', '2026-11-30')).toEqual({ Transporte: '23.50' });
+    await actuarComo(db, u);
+    expect(await resumen(db, '2026-11-01', '2026-11-30')).toMatchObject({
+      ingresos: '1000.00', gastos: '78.30', devoluciones: '54.80', gastos_netos: '23.50', balance: '976.50',
+    });
+    const devolvibles = await comoUsuario<{ id: string; importe: string; pendiente: string }>(
+      `select id, importe::text, pendiente::text from buscar_gastos_devolvibles(p_fecha => '2026-11-30')`,
+    );
+    expect(devolvibles).toEqual([{ id: taxi, importe: '23.50', pendiente: '23.50' }]);
+
+    // Cuando llega el reembolso (en diciembre) resta del mes de la compra; los ingresos no cambian.
+    await devolver(taxi, '23.50', '2026-12-01');
+    await actuarComo(db, u);
+    expect(await resumen(db, '2026-11-01', '2026-11-30')).toMatchObject({
+      ingresos: '1000.00', gastos: '78.30', devoluciones: '78.30', gastos_netos: '0.00', balance: '1000.00',
+    });
+  });
+});
+
 describe('comparativas, objetivos y media mensual', () => {
   it('comparativa y ritmo del mes cuentan las devoluciones imputadas a sus compras', async () => {
     const compra = await devolucionEnOtroMes();

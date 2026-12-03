@@ -936,17 +936,6 @@ export function generar(config: Configuracion): Dataset {
     }
   }
 
-  // -------------------------------------------------------------- Gasto de trabajo pendiente de reembolso
-  // Sin la categoría «Gastos de trabajo», va en Transporte (como el AVE del viaje a Valencia).
-  // Se añade después del gasto variable y sin hora ni método aleatorios para no alterar el resto.
-  const mesEnCurso = meses.find((m) => m.personalidad === 'actual');
-  if (mesEnCurso) {
-    libro.gasto({
-      fecha: diaDelMes(mesEnCurso.inicio, 18) < hoy ? diaDelMes(mesEnCurso.inicio, 18) : hoy, concepto: 'Taxi a la oficina del cliente', comercio: 'Free Now', cat: 'transporte', importe: 2350,
-      metodo: 'apple_pay', hora: h(9, 40), origen: 'app', notas: 'Pendiente de reembolso: lo paso en la nota de gastos de este mes',
-    });
-  }
-
   // -------------------------------------------------------------- Equilibrado: ninguna cuenta en negativo
   // Si un día una cuenta se queda en negativo, se añade el traspaso que haría una
   // persona real: cajero (efectivo) o rescate del ahorro (BBVA).
@@ -987,8 +976,8 @@ export function generar(config: Configuracion): Dataset {
     return gastos.reduce((s, m) => s + m.importe, 0) - devuelto;
   };
   const objetivos: Objetivo[] = [];
-  const limite = (cat: CategoriaClave, importe: number, estado: string, activo = true) => {
-    if (importe > 0) objetivos.push({ id: r.uuid(), tipo: 'limite_categoria', categoria: cat, importe, activo, estado });
+  const limite = (cat: CategoriaClave, importe: number, estado: string) => {
+    if (importe > 0) objetivos.push({ id: r.uuid(), tipo: 'limite_categoria', categoria: cat, importe, activo: true, estado });
   };
   objetivos.push({ id: r.uuid(), tipo: 'ahorro_mensual', categoria: null, importe: 40000, activo: true, estado: 'ahorro mensual de 400 €' });
   limite('ropa', Math.max(15000, redondearArriba(netoMesActual('ropa') * 6, 1000)), 'consumo bajo');
@@ -996,8 +985,6 @@ export function generar(config: Configuracion): Dataset {
   limite('restaurantes', redondearArriba(Math.ceil(netoMesActual('restaurantes') / 0.93), 500), 'cerca del límite (≈ 93 %)');
   limite('ocio', netoMesActual('ocio'), 'agotado exactamente (100 %)');
   limite('deporte', redondearAbajo(Math.floor(netoMesActual('deporte') * 0.78), 500), 'superado');
-  // Un límite antiguo desactivado (categoría del onboarding): no sale en el progreso del mes.
-  limite('supermercado', 22000, 'límite antiguo desactivado', false);
 
   // -------------------------------------------------------------- Tokens del atajo (uno activo y uno revocado)
   const tokens: Token[] = [

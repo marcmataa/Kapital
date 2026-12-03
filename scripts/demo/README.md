@@ -70,8 +70,8 @@ Si un auditor añade bancos o cierra alguno en la demo y después se regenera, p
 
 Las cifras de esta sección son las de `npm run demo -- resumen --hoy 2026-11-30` (semilla por defecto). El último mes llega solo hasta `--hoy`. Con la fecha por defecto (hoy en Madrid) a principios de mes, ese mes está casi vacío. Por ejemplo, con `--hoy 2026-12-03` salen:
 
-- 434 movimientos;
-- 5 objetivos, porque no se crea ningún límite cuyo importe sea 0;
+- 433 movimientos;
+- 4 objetivos, porque no se crea ningún límite cuyo importe sea 0;
 - ningún ajuste (va el día 20);
 - categorías de gasto sin movimientos en el mes en curso.
 
@@ -86,23 +86,22 @@ La demo se parece a un usuario que acaba de salir del onboarding: solo bancos y 
 | 3 | Viaje a Londres | Vuelos, hotel (libras en notas) y gastos marcados «· Londres» desde BBVA, comisión por pago en divisa, rescate del ahorro; **balance negativo** |
 | 4 | Ahorro | Bonus, venta en Wallapop, dividendo, aportación mensual a Trade Republic de 500 € (150 € los demás meses); el mejor balance |
 | 5 | Tecnología | MacBook pagado con dinero rescatado de ING, devolución total (auriculares) y parcial (pedido de Amazon), viaje de trabajo a Valencia |
-| 6 | Actual (hasta hoy) | Reembolso del viaje de trabajo con la nómina (uno parcial), taxi pendiente de reembolso (Transporte), Bizum con sobrante como ingreso, presupuestos en distintos estados, ajuste de la cartera |
+| 6 | Actual (hasta hoy) | Reembolso del viaje de trabajo con la nómina (uno parcial), Bizum con sobrante como ingreso, presupuestos en distintos estados, ajuste de la cartera |
 
 - **Cuentas (4):** tres bancos (BBVA principal, ING · Cuenta Naranja y Trade Republic) y el efectivo. Todas abiertas y con saldo positivo. Sin tarjeta de crédito, inversiones, cuentas por cobrar ni cuentas cerradas, así que la demo no tiene saldos negativos ni a cero, ni valoraciones.
 - **Categorías (11):** exactamente las que crea el onboarding (mismos nombres, claves, colores, iconos y orden). Ninguna archivada. Con `--hoy 2026-11-30`, las 8 de gasto tienen movimientos en el mes en curso.
-- **Objetivos (7):**
+- **Objetivos (6, todos activos):**
   - Ahorro mensual de 400 €.
   - Límites de categoría en el mes en curso: consumo bajo (Ropa), ≈50 % (Suscripciones), ≈93 % (Restaurantes), agotado exactamente (Ocio) y superado (Deporte).
-  - Un límite antiguo desactivado (Supermercado).
 - **Casos de UX:**
   - Nombres de comercio largos (hasta 72 caracteres), notas largas, emojis, «ñ» y comillas tipográficas.
   - Importes de menos de 1 € y de más de 1.000 €.
   - Movimientos sin hora, sin comercio o sin notas.
   - Días sin movimientos.
   - Un ajuste (se muestra aparte).
-  - Más de 500 movimientos para la paginación (50 por página): 506 con `--hoy 2026-11-30`.
+  - Más de 500 movimientos para la paginación (50 por página): 505 con `--hoy 2026-11-30`.
 
-Casos que la demo **ya no cubre** al limitarse a lo del onboarding: saldo negativo (pasivo), cuenta a 0,00 €, cuenta cerrada y archivada, valoraciones de inversión, cuenta por cobrar, categoría archivada, categoría sin uso, categoría con nombre de 39 caracteres, límite «sin usar (0 %)», descripción muy larga y pagos en divisa con cuenta propia.
+Casos que la demo **ya no cubre** al limitarse a lo del onboarding: saldo negativo (pasivo), cuenta a 0,00 €, cuenta cerrada y archivada, valoraciones de inversión, cuenta por cobrar, categoría archivada, categoría sin uso, categoría con nombre de 39 caracteres, límite «sin usar (0 %)», límite desactivado, gasto pendiente de reembolso, descripción muy larga y pagos en divisa con cuenta propia.
 
 ## Lo que Kapital todavía no tiene (no se ha implementado solo para la demo)
 
@@ -123,4 +122,4 @@ Decisiones tomadas por `docs/reglas-financieras.md`:
 
 - **Devoluciones de compras y reembolsos de gastos de trabajo.** El encargo pedía registrarlos como ingresos. Se registran como **devoluciones vinculadas** a su gasto, que nunca son ingresos.
 - **Promociones.** No van ligadas a una compra concreta, así que son ingresos (categoría «Otros ingresos»).
-- **Gastos de trabajo reembolsables.** Sin categoría propia, van en su categoría por defecto (el AVE y el taxi en Transporte, la comida en Restaurantes) y el reembolso es una devolución vinculada.
+- **Gastos de trabajo reembolsables.** Sin categoría propia, van en su categoría por defecto (el AVE en Transporte, la comida en Restaurantes) y el reembolso es una devolución vinculada.
