@@ -2,9 +2,6 @@ import type { Mensajes } from '@/shared/i18n/tipos';
 
 export default {
   'titulo': 'Hola',
-  'tituloConNombre': 'Hola, {nombre}',
-  'comparacion.enCurso': 'Hasta hoy, comparado con el mismo punto del mes pasado.',
-  'comparacion.cerrado': 'Comparado con el mes pasado completo.',
 
   'error.cargar': 'No se han podido cargar estos datos.',
 
@@ -16,9 +13,11 @@ export default {
   'kpi.patrimonio': 'Patrimonio a {fecha}',
   'kpi.ingresos': 'Ingresos',
   'kpi.gastos': 'Gastos netos',
-  'kpi.patrimonioAyuda': 'Compara tu patrimonio del {fecha} con el del {anterior}. No es el balance del mes: el balance solo cuenta ingresos y gastos desde el día 1, y el patrimonio también cambia con los ajustes y con la revalorización de las inversiones.',
+  'kpi.patrimonioAyudaEnCurso':
+    'Compara tu patrimonio de hoy, {fecha}, con el del {anterior}: el mismo día del mes anterior (o su último día, si ese mes es más corto). Cuando el mes termine, se comparará su cierre con el cierre del mes anterior. No es el balance del mes: el balance solo cuenta ingresos y gastos desde el día 1, y el patrimonio también cambia con los ajustes y con la revalorización de las inversiones.',
+  'kpi.patrimonioAyudaCerrado':
+    'Compara tu patrimonio al cierre del {fecha} con el del cierre del mes anterior, el {anterior}. En un mes cerrado se compara siempre el cierre del mes con el cierre del mes anterior; en el mes en curso, el patrimonio de hoy con el del mismo día del mes anterior (o su último día, si ese mes es más corto). No es el balance del mes: el balance solo cuenta ingresos y gastos desde el día 1, y el patrimonio también cambia con los ajustes y con la revalorización de las inversiones.',
   'kpi.patrimonioAyudaSinBase': 'Tu patrimonio al cierre del {fecha}. No hay patrimonio en la fecha con la que se compararía, así que no hay comparación. No es el balance del mes: el patrimonio también cambia con los ajustes y con la revalorización de las inversiones.',
-  'kpi.patrimonioFechas': '{fecha} frente a {base}',
   'kpi.sinAnterior': 'Sin datos del mes anterior',
   'kpi.sinValor': '—',
   'kpi.cuentas': 'Patrimonio por cuenta',
@@ -27,6 +26,11 @@ export default {
   'kpi.balance': 'Balance',
   'kpi.ahorro': 'Tasa de ahorro {porcentaje}',
   'kpi.ahorroSinIngresos': 'Tasa de ahorro: — · {motivo}',
+
+  'cuentas.titulo': 'Cuentas y efectivo',
+  'cuentas.verTodas': 'Ver todas las cuentas ({n})',
+  'cuentas.verMenos': 'Ver menos cuentas',
+  'cuentas.vacio': 'No hay cuentas abiertas en esta fecha.',
 
   'grafico.titulo': 'Evolución de tu capital',
   'grafico.hoy': '{fecha} (hoy)',
@@ -78,6 +82,11 @@ export default {
   'movimientos.traspaso': '{origen} → {destino}',
 
   'objetivos.titulo': 'Objetivos · {mes}',
+  'objetivos.paginaTitulo': 'Objetivos',
+  'objetivos.verTodos': 'Ver todos los objetivos',
+  'objetivos.listaInicio': 'Objetivos destacados',
+  'objetivos.nombreAhorro': 'Ahorro',
+  'objetivos.faltanCorto': 'Te faltan {importe}',
   'objetivos.anadir': '+ Añadir objetivo',
   'objetivos.vacio': 'Aún no tienes objetivos. Añade uno para seguirlo aquí.',
   'objetivos.ahorro': 'Ahorrar {importe} al mes',

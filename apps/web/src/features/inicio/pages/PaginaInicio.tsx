@@ -2,11 +2,10 @@ import { skipToken } from '@reduxjs/toolkit/query';
 import { useListarCuentasQuery } from '@/shared/api/catalogos';
 import { useHoyUsuario } from '@/shared/hooks/useHoyUsuario';
 import { useNombreCategoriaCatalogo } from '@/shared/hooks/useNombreCategoria';
-import { useNombreUsuario } from '@/shared/hooks/useNombreUsuario';
 import { useIdioma, useT } from '@/shared/i18n';
 import { finDeMes, sumarMeses } from '@/shared/lib/fechas';
 import { inicioDeDatos, periodosComparacion } from '@/shared/lib/periodos';
-import { CabeceraPagina } from '@/shared/layout';
+import { BotonRecargar, useTituloDocumento } from '@/shared/layout';
 import { Card, EmptyState } from '@/shared/ui';
 import {
   useInicioGastoCategoriasQuery,
@@ -20,8 +19,10 @@ import { RepartoCategorias } from '../components/RepartoCategorias';
 import { ErrorCarga, Esqueleto } from '../components/Estados';
 import { GraficoCapital } from '../components/GraficoCapital';
 import { SelectorMes } from '../components/SelectorMes';
-import { TarjetaObjetivos } from '../components/TarjetaObjetivos';
-import { TarjetasKpi } from '../components/TarjetasKpi';
+import { ResumenMes } from '../components/ResumenMes';
+import { ResumenObjetivos } from '../components/ResumenObjetivos';
+import { TarjetaCuentas } from '../components/TarjetaCuentas';
+import { TarjetaPatrimonio } from '../components/TarjetaPatrimonio';
 import { UltimosMovimientos } from '../components/UltimosMovimientos';
 import { useMesSeleccionado } from '../hooks/useMesSeleccionado';
 import { mesLargo } from '../lib/calculos';
@@ -46,22 +47,25 @@ const pendiente = (q: EstadoConsulta) => !q.isUninitialized && !q.isError && q.c
  * Si el tramo anterior empieza antes del primer día con datos, no tiene la misma longitud:
  * «Sin datos del mes anterior» (sección 8). Todos los periodos salen de `periodosComparacion`,
  * la misma función que Estadísticas; las cifras, de las RPC (nada de dinero calculado aquí).
- * Con qué se compara se dice UNA vez, bajo el saludo; cada cifra solo lleva su variación.
- * Orden:
- * 1. Saludo y selector de mes.
- * 2. Patrimonio (con Ingresos · Gastos netos · Balance y su ahorro, sección 3).
- * 3. «Evolución de tu capital» (serie diaria).
- * 4. Objetivos (progreso_objetivos, siempre del mes en curso): editar y eliminar cada uno.
- * 5. Aviso si «Otros gastos» pasa del 20 % (peso_otros_gastos) y gastos por categoría (cada una
+ * Con qué se compara se explica en el (i) del patrimonio (las dos fechas y la regla); cada cifra
+ * solo lleva su variación. Prioridad móvil. Orden:
+ * 1. Selector de mes, centrado en la pantalla («Recargar» a la derecha, fuera del flujo).
+ * 2. Patrimonio (sección 7) y, justo debajo, 3. «Evolución de tu capital» (serie diaria).
+ * 4. «Cuentas y efectivo»: hasta 6 posiciones (una para el Efectivo) y «Ver todas las cuentas».
+ * 5. Resumen del mes: Ingresos · Gasto neto · Balance y su ahorro (sección 3), en tres columnas.
+ * 6. Objetivos (progreso_objetivos, siempre del mes en curso): hasta 3 y «Ver todos los objetivos».
+ * 7. Aviso si «Otros gastos» pasa del 20 % (peso_otros_gastos) y gastos por categoría (cada una
  *    abre Movimientos con ese filtro y el mes).
- * 6. Últimos movimientos y 7. el consejo del análisis con IA.
+ * 8. Últimos movimientos y el consejo del análisis con IA.
  */
 export default function PaginaInicio() {
   const t = useT('inicio');
   const { locale } = useIdioma();
   const { hoy } = useHoyUsuario();
-  const { dePila } = useNombreUsuario();
+  const tc = useT('common');
   const nombreCategoria = useNombreCategoriaCatalogo();
+  // La pestaña se queda en «Hola · Kapital» (el saludo ya no se ve en la página).
+  useTituloDocumento(t('titulo'));
 
   const cuentas = useListarCuentasQuery();
   const inicioDatos = cuentas.data ? inicioDeDatos(cuentas.data) : null;
@@ -99,62 +103,43 @@ export default function PaginaInicio() {
     cuentasDesglose = cuentas.data.map((c) => ({ ...c, valor: valores.get(c.id) ?? null }));
   }
 
-  const kpiCargando =
-    !resuelto ||
-    cuentas.isLoading ||
-    pendiente(resumen) ||
-    pendiente(resumenAnterior) ||
-    pendiente(serie) ||
-    pendiente(serieAnterior);
-  const kpiError = resumen.isError || serie.isError || serieAnterior.isError;
+  const patrimonioCargando = !resuelto || cuentas.isLoading || pendiente(serie) || pendiente(serieAnterior);
+  const patrimonioError = serie.isError || serieAnterior.isError;
+  const resumenCargando = !resuelto || pendiente(resumen) || pendiente(resumenAnterior);
+  const resumenError = resumen.isError;
   const reintentar = (...qs: { refetch: () => unknown; isUninitialized: boolean }[]) => () => {
     for (const q of qs) if (!q.isUninitialized) void q.refetch();
   };
 
   return (
     <>
-      {/* La pestaña se queda en «Hola · Kapital»: el nombre no sale en el historial ni en el selector de apps. */}
-      <CabeceraPagina
-        titulo={dePila === null ? t('titulo') : t('tituloConNombre', { nombre: dePila })}
-        tituloDocumento={t('titulo')}
-        // El periodo con el que se compara se dice UNA vez, aquí; las cifras solo llevan su variación.
-        descripcion={
-          <span data-testid="nota-comparacion">{t(enCurso ? 'comparacion.enCurso' : 'comparacion.cerrado')}</span>
-        }
-        acciones={
-          <SelectorMes
-            mes={mes}
-            anterior={seleccion.anterior}
-            siguiente={seleccion.siguiente}
-            onElegir={seleccion.elegir}
-          />
-        }
-      />
+      {/*
+        El mes, centrado respecto a la pantalla: «Recargar» va en posición absoluta a la derecha y
+        no le quita sitio. Las flechas deshabilitadas siguen ocupando su espacio.
+      */}
+      <header className="relative mb-4 flex min-h-11 items-center justify-center sm:mb-5">
+        <h1 className="sr-only">{tc('nav.inicio')}</h1>
+        <SelectorMes
+          mes={mes}
+          anterior={seleccion.anterior}
+          siguiente={seleccion.siguiente}
+          onElegir={seleccion.elegir}
+        />
+        <div className="absolute inset-y-0 right-0 flex items-center">
+          <BotonRecargar />
+        </div>
+      </header>
 
       <div className="flex flex-col gap-4 sm:gap-5">
-        {kpiCargando ? (
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-4">
-            <Esqueleto className="h-28" />
-            <Esqueleto className="hidden h-28 lg:block" />
-            <Esqueleto className="hidden h-28 lg:block" />
-            <Esqueleto className="hidden h-28 lg:block" />
-          </div>
-        ) : kpiError || !datosResumen ? (
-          <ErrorCarga onReintentar={reintentar(resumen, resumenAnterior, cuentas, serie, serieAnterior)} />
+        {patrimonioCargando ? (
+          <Esqueleto className="h-32" />
+        ) : patrimonioError ? (
+          <ErrorCarga onReintentar={reintentar(cuentas, serie, serieAnterior)} />
         ) : (
-          <TarjetasKpi
-            hoy={hoy}
-            mes={mes}
-            patrimonioHoy={patrimonio.actual}
-            patrimonioAnterior={patrimonio.anterior}
-            resumenActual={datosResumen}
-            // Sin el resumen anterior (o si su tramo es parcial), las tarjetas dicen «Sin datos del mes anterior».
-            resumenAnterior={periodos.anterior ? (resumenAnterior.currentData ?? null) : null}
-            cuentas={cuentasDesglose}
-          />
+          <TarjetaPatrimonio hoy={hoy} mes={mes} patrimonioHoy={patrimonio.actual} patrimonioAnterior={patrimonio.anterior} />
         )}
 
-        {/* Bajo el patrimonio, cómo ha evolucionado (a todo el ancho). */}
+        {/* Justo bajo el patrimonio, cómo ha evolucionado (a todo el ancho). */}
         <Card className="flex min-w-0 flex-col">
           {!resuelto || pendiente(serie) || pendiente(serieAnterior) ? (
             <Esqueleto className="h-80" />
@@ -172,7 +157,28 @@ export default function PaginaInicio() {
           )}
         </Card>
 
-        <TarjetaObjetivos hoy={hoy} />
+        <TarjetaCuentas
+          cuentas={cuentasDesglose}
+          fecha={referencia}
+          error={cuentas.isError || (!enCurso && valoresCierre.isError)}
+          onReintentar={reintentar(cuentas, valoresCierre)}
+        />
+
+        {resumenCargando ? (
+          <Esqueleto className="h-28" />
+        ) : resumenError || !datosResumen ? (
+          <ErrorCarga onReintentar={reintentar(resumen, resumenAnterior)} />
+        ) : (
+          <ResumenMes
+            hoy={hoy}
+            mes={mes}
+            resumenActual={datosResumen}
+            // Sin el resumen anterior (o si su tramo es parcial), las columnas dicen «Sin datos del mes anterior».
+            resumenAnterior={periodos.anterior ? (resumenAnterior.currentData ?? null) : null}
+          />
+        )}
+
+        <ResumenObjetivos hoy={hoy} />
 
         {/* El aviso de «Otros gastos» va justo encima del reparto que invita a corregir. */}
         <AvisoOtrosGastos periodo={resuelto ? periodos.actual : undefined} />

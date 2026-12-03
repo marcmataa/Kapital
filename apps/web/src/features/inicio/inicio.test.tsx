@@ -66,6 +66,7 @@ vi.mock('@/shared/lib/supabase', () => {
 
 const { default: PaginaInicio } = await import('./pages/PaginaInicio');
 const { FormObjetivo } = await import('./components/FormObjetivo');
+const { default: PaginaObjetivos } = await import('./pages/PaginaObjetivos');
 
 const ok = (data: unknown): Respuesta => ({ data, error: null });
 
@@ -208,6 +209,8 @@ afterEach(() => {
 });
 
 const pintar = () => renderConApp(<PaginaInicio />, { sesion: sesionFalsa('u1') });
+/** Listado completo de objetivos (desde «Ver todos los objetivos»), con su gestión. */
+const pintarObjetivos = () => renderConApp(<PaginaObjetivos />, { sesion: sesionFalsa('u1') });
 
 describe('PaginaInicio · datos', () => {
   it('pide todos los importes como texto (::text), también en las RPC de tabla', async () => {
@@ -251,25 +254,29 @@ describe('PaginaInicio · datos', () => {
   it('las tarjetas muestran patrimonio a hoy y «Sin datos del mes anterior» si los ingresos previos son 0', async () => {
     pintar();
     const titulo = await screen.findByRole('heading', { name: 'Patrimonio a 19/10/2026' });
-    const tarjeta = titulo.closest('article');
+    const tarjeta = titulo.closest('section');
     if (!tarjeta) throw new Error('sin tarjeta');
     // Hoy = 2.018,00 €; 19 sept = 2.018,00 € → +0,0 %.
     expect(within(tarjeta).getByText(/2\.018,00/)).toBeInTheDocument();
-    const ingresos = screen.getByRole('heading', { name: 'Ingresos' }).closest('article');
+    const ingresos = (await screen.findByRole('heading', { name: 'Ingresos' })).closest('article');
     if (!ingresos) throw new Error('sin tarjeta');
     expect(within(ingresos).getByText('Sin datos del mes anterior')).toBeInTheDocument();
   });
 
-  it('el periodo comparado se dice UNA vez; ninguna cifra repite «vs …» ni el tramo 1–19', async () => {
+  it('con qué se compara se explica en el (i) del patrimonio; ninguna cifra repite «vs …» ni el tramo 1–19', async () => {
     escenario({ inicioDatos: '2026-09-01' });
     pintar();
-    expect(await screen.findByTestId('nota-comparacion')).toHaveTextContent(
-      'Hasta hoy, comparado con el mismo punto del mes pasado.',
+    const patrimonio = (await screen.findByRole('heading', { name: 'Patrimonio a 19/10/2026' })).closest('section');
+    if (!patrimonio) throw new Error('sin tarjeta');
+    // Mes en curso: hoy frente al mismo día del mes anterior (d′), con las dos fechas.
+    expect(within(patrimonio).getByRole('tooltip')).toHaveTextContent(
+      'Compara tu patrimonio de hoy, 19/10/2026, con el del 19/09/2026: el mismo día del mes anterior',
     );
+    expect(screen.queryByTestId('nota-comparacion')).not.toBeInTheDocument();
+    expect(screen.queryByText(/mismo punto del mes pasado|Comparado con/)).not.toBeInTheDocument();
     const resumen = await screen.findByRole('region', { name: 'Resumen del mes' });
     await within(resumen).findByText('+6,9 %');
     expect(resumen.textContent).not.toMatch(/\bvs\b|1–19|al día/);
-    expect(screen.getAllByText(/mismo punto del mes pasado/)).toHaveLength(1);
   });
 });
 
@@ -279,7 +286,7 @@ describe('PaginaInicio · periodo anterior parcial (sección 8)', () => {
     escenario({ inicioDatos: '2026-09-25' });
     pintar();
     const gastos = (await screen.findByRole('heading', { name: 'Gastos netos' })).closest('article');
-    const ingresos = screen.getByRole('heading', { name: 'Ingresos' }).closest('article');
+    const ingresos = (await screen.findByRole('heading', { name: 'Ingresos' })).closest('article');
     if (!gastos || !ingresos) throw new Error('sin tarjeta');
     expect(within(gastos).getByText('Sin datos del mes anterior')).toBeInTheDocument();
     expect(within(ingresos).getByText('Sin datos del mes anterior')).toBeInTheDocument();
@@ -300,26 +307,27 @@ describe('PaginaInicio · periodo anterior parcial (sección 8)', () => {
   });
 });
 
-describe('PaginaInicio · saludo', () => {
-  it('sin nombre en user_metadata saluda solo con «Hola»', async () => {
-    pintar();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Hola' })).toBeInTheDocument();
-  });
-
-  it('con Google saluda con el nombre de pila y la pestaña sigue en «Hola · Kapital»', async () => {
+describe('PaginaInicio · cabecera', () => {
+  it('sin saludo ni nombre: el h1 (solo para lectores de pantalla) es «Inicio» y la pestaña sigue en «Hola · Kapital»', async () => {
     renderConApp(<PaginaInicio />, {
       sesion: sesionFalsa('u1', { user_metadata: { given_name: 'Lucía', full_name: 'Lucía Prueba Gómez' } }),
     });
-    expect(await screen.findByRole('heading', { level: 1, name: 'Hola, Lucía' })).toBeInTheDocument();
+    await screen.findByText('Patrimonio a 19/10/2026');
+    const h1 = screen.getByRole('heading', { level: 1 });
+    expect(h1).toHaveTextContent(/^Inicio$/);
+    expect(h1).toHaveClass('sr-only');
+    expect(screen.queryByText(/Hola|Lucía/)).not.toBeInTheDocument();
     expect(document.title).toBe('Hola · Kapital');
   });
 
-  it('sin given_name usa la primera palabra de full_name, también en inglés', async () => {
-    renderConApp(<PaginaInicio />, {
-      sesion: sesionFalsa('u1', { user_metadata: { full_name: 'Pau Ejemplo Ruiz' } }),
-      idioma: 'en',
-    });
-    expect(await screen.findByRole('heading', { level: 1, name: 'Hello, Pau' })).toBeInTheDocument();
+  it('«Recargar» sigue ahí, con su nombre, fuera del grupo del mes (no lo descentra)', async () => {
+    pintar();
+    await screen.findByText('Patrimonio a 19/10/2026');
+    const recargar = screen.getByRole('button', { name: 'Recargar' });
+    const grupo = screen.getByRole('group', { name: 'Mes' });
+    expect(grupo).not.toContainElement(recargar);
+    expect(recargar.parentElement).toHaveClass('absolute');
+    expect(grupo.parentElement).toHaveClass('justify-center');
   });
 });
 
@@ -435,7 +443,7 @@ describe('PaginaInicio · tarjeta de patrimonio con la cuenta demo (sección 7)'
 
   const tarjetaPatrimonio = async (titulo: string) => {
     const h = await screen.findByRole('heading', { name: titulo });
-    const article = h.closest('article');
+    const article = h.closest('section');
     if (!article) throw new Error('sin tarjeta');
     return article;
   };
@@ -448,14 +456,18 @@ describe('PaginaInicio · tarjeta de patrimonio con la cuenta demo (sección 7)'
     pintarEn(`/?mes=${mes}`);
     const patrimonio = await tarjetaPatrimonio(titulo);
     expect(await within(patrimonio).findByText(diferencia)).toBeInTheDocument();
-    expect(within(patrimonio).getByText(fechas)).toBeInTheDocument();
+    const [fecha, base] = fechas.split(' frente a ');
+    const ayuda = within(patrimonio).getByRole('tooltip');
+    expect(ayuda).toHaveTextContent(`al cierre del ${fecha} con el del cierre del mes anterior, el ${base}`);
+    expect(within(patrimonio).queryByText(fechas)).not.toBeInTheDocument();
   });
 
   it('noviembre en curso (hoy 30/11): 30/11 frente a 30/10, +629,78 €', async () => {
     pintarEn('/');
     const patrimonio = await tarjetaPatrimonio('Patrimonio a 30/11/2026');
     expect(await within(patrimonio).findByText(/^\+629,78\s€ \(\+3,5\s%\)$/)).toBeInTheDocument();
-    expect(within(patrimonio).getByText('30/11/2026 frente a 30/10/2026')).toBeInTheDocument();
+    expect(within(patrimonio).getByRole('tooltip')).toHaveTextContent('Compara tu patrimonio de hoy, 30/11/2026, con el del 30/10/2026');
+    expect(within(patrimonio).queryByText('30/11/2026 frente a 30/10/2026')).not.toBeInTheDocument();
   });
 
   it('junio (primer mes, sin datos a 31/05): sin comparación y sin citar una fecha sin datos (B-04)', async () => {
@@ -534,21 +546,21 @@ describe('PaginaInicio · selector de mes', () => {
 
   it('mes cerrado: etiquetas del mes completo, sin «provisional» ni «hoy»', async () => {
     pintarEn('/?mes=2026-09');
-    const patrimonio = (await screen.findByRole('heading', { name: 'Patrimonio a 30/09/2026' })).closest('article');
+    const patrimonio = (await screen.findByRole('heading', { name: 'Patrimonio a 30/09/2026' })).closest('section');
     if (!patrimonio) throw new Error('sin tarjeta');
     // 30 sept = 2.029,00 €; d′ = 30 ago (sección 7) = 2.029,00 €.
     expect(within(patrimonio).getByText(/2\.029,00/)).toBeInTheDocument();
     expect(patrimonio.textContent).not.toMatch(/vs/);
-    const ingresos = screen.getByRole('heading', { name: 'Ingresos' }).closest('article');
+    const ingresos = (await screen.findByRole('heading', { name: 'Ingresos' })).closest('article');
     const gastos = screen.getByRole('heading', { name: 'Gastos netos' }).closest('article');
     if (!ingresos || !gastos) throw new Error('sin tarjeta');
     // 1.400,00 → 1.508,00: +7,7 %; 1.000,00 → 1.168,28: +16,8 %, contra agosto completo.
     expect(within(ingresos).getByText('+7,7 %')).toBeInTheDocument();
     expect(within(gastos).getByText('+16,8 %')).toBeInTheDocument();
     expect(ingresos.textContent).not.toMatch(/vs|1–31 ago/);
-    // El periodo comparado se dice UNA vez, bajo el saludo.
-    expect(screen.getByTestId('nota-comparacion')).toHaveTextContent('Comparado con el mes pasado completo.');
-    expect(screen.getAllByText(/Comparado con/)).toHaveLength(1);
+    // Con qué se compara lo explica el (i) del patrimonio (aquí la serie simulada de agosto no tiene 31/08: sin base).
+    expect(within(patrimonio).getByRole('tooltip')).toHaveTextContent('Tu patrimonio al cierre del 30/09/2026.');
+    expect(screen.queryByText(/Comparado con/)).not.toBeInTheDocument();
 
     expect(screen.getByTestId('mes-seleccionado')).toHaveTextContent(/^Septiembre de 2026$/);
     expect(screen.getByRole('button', { name: 'Mes siguiente' })).toBeEnabled();
@@ -651,7 +663,7 @@ describe('PaginaInicio · patrimonio por cuenta', () => {
     escenario({ cuentas: CUENTAS, saldos: SALDOS });
     pintar();
     const lista = await screen.findByRole('list', { name: 'Patrimonio por cuenta' });
-    expect(lista.closest('article')).toHaveTextContent('Patrimonio a 19/10/2026');
+    expect(lista.closest('section')).toHaveTextContent('Cuentas y efectivo');
     const filas = within(lista).getAllByRole('listitem');
     const nombres = ['Banco Uno', 'Bróker Prueba', 'Tarjeta Prueba', 'Efectivo'];
     expect(filas).toHaveLength(nombres.length);
@@ -684,8 +696,8 @@ describe('PaginaInicio · patrimonio por cuenta', () => {
     ];
     escenario({ cuentas: CUENTAS, saldos: SALDOS, valoresCierre: { '2026-09-30': cierre } });
     pintarEn('/?mes=2026-09');
-    const titulo = await screen.findByRole('heading', { name: 'Patrimonio a 30/09/2026' });
-    const tarjeta = titulo.closest('article');
+    await screen.findByRole('heading', { name: 'Patrimonio a 30/09/2026' });
+    const tarjeta = screen.getByRole('heading', { name: 'Cuentas y efectivo' }).closest('section');
     if (!tarjeta) throw new Error('sin tarjeta');
     const lista = await within(tarjeta).findByRole('list', { name: 'Patrimonio por cuenta' });
     const filas = within(lista).getAllByRole('listitem');
@@ -714,15 +726,18 @@ const PROGRESO_LIMITE = {
 };
 
 describe('PaginaInicio · orden de los bloques', () => {
-  it('saludo y mes → patrimonio → evolución del capital → objetivos → categorías → movimientos → análisis', async () => {
+  it('mes → patrimonio → evolución → cuentas y efectivo → resumen → objetivos → categorías → movimientos → análisis', async () => {
     escenario({ progreso: [PROGRESO_AHORRO] });
     pintar();
     const objetivos = await screen.findByRole('heading', { name: 'Objetivos · octubre' });
     const bloques = [
-      screen.getByRole('heading', { level: 1 }),
       screen.getByTestId('mes-seleccionado'),
       await screen.findByRole('heading', { name: 'Patrimonio a 19/10/2026' }),
       await screen.findByRole('heading', { name: 'Evolución de tu capital' }),
+      screen.getByRole('heading', { name: 'Cuentas y efectivo' }),
+      await screen.findByRole('heading', { name: 'Ingresos' }),
+      screen.getByRole('heading', { name: 'Gastos netos' }),
+      screen.getByRole('heading', { name: 'Balance' }),
       objetivos,
       screen.getByRole('heading', { name: 'Gastos por categoría' }),
       screen.getByRole('heading', { name: 'Últimos movimientos' }),
@@ -737,10 +752,10 @@ describe('PaginaInicio · orden de los bloques', () => {
   });
 });
 
-describe('PaginaInicio · objetivos y movimientos', () => {
+describe('Objetivos · listado completo (Ver todos los objetivos)', () => {
   it('ahorro: lo que falta, días y ahorro diario (SQL); límite pasado: «Límite excedido», nunca «Superado»', async () => {
     escenario({ progreso: [PROGRESO_AHORRO, PROGRESO_LIMITE] });
-    pintar();
+    pintarObjetivos();
     expect(await screen.findByText('Objetivos · octubre')).toBeInTheDocument();
     const ahorro = await screen.findByRole('progressbar', { name: /^Ahorrar 500,00\s€ al mes$/ });
     expect(ahorro).toHaveAttribute('aria-valuenow', '68');
@@ -769,14 +784,14 @@ describe('PaginaInicio · objetivos y movimientos', () => {
         { ...PROGRESO_LIMITE, objetivo_id: 'o3', actual: '180.00', exceso: null },
       ],
     });
-    pintar();
+    pintarObjetivos();
     const estados = await screen.findAllByTestId('estado-objetivo');
     expect(estados.map((e) => e.getAttribute('data-estado'))).toEqual(['dentro', 'cerca']);
   });
 
   it('ahorro conseguido: «Conseguido» y sin proyección; último día: «hoy»', async () => {
     escenario({ progreso: [{ ...PROGRESO_AHORRO, actual: '600.00', restante: null, ahorro_diario_necesario: null }] });
-    const { unmount } = pintar();
+    const { unmount } = pintarObjetivos();
     expect(await screen.findByText('Conseguido')).toBeInTheDocument();
     expect(screen.getByTestId('estado-objetivo')).toHaveClass('text-positivo');
     expect(screen.queryByTestId('detalle-objetivo')).not.toBeInTheDocument();
@@ -784,7 +799,7 @@ describe('PaginaInicio · objetivos y movimientos', () => {
     escenario({
       progreso: [{ ...PROGRESO_AHORRO, dias_restantes: 1, ahorro_diario_necesario: '158.0000000000000000' }],
     });
-    pintar();
+    pintarObjetivos();
     expect((await screen.findByTestId('detalle-objetivo')).textContent?.replace(/\s+/g, ' ')).toBe(
       'Te faltan 158,00 € · queda 1 día · necesitas ahorrar 158,00 € hoy',
     );
@@ -792,7 +807,7 @@ describe('PaginaInicio · objetivos y movimientos', () => {
 
   it('ahorro con el balance en negativo: «Balance negativo» y la barra hacia la izquierda del 0', async () => {
     escenario({ progreso: [{ ...PROGRESO_AHORRO, importe: '200.00', actual: '-200.00', restante: '400.00' }] });
-    pintar();
+    pintarObjetivos();
     expect(await screen.findByTestId('estado-objetivo')).toHaveTextContent('Balance negativo');
     const barra = screen.getByRole('progressbar').querySelector('[data-estado="negativo"]');
     // Eje −200 … +200: el 0 en el centro y la barra de −200 a 0.
@@ -801,6 +816,73 @@ describe('PaginaInicio · objetivos y movimientos', () => {
     expect(screen.getByTestId('marca-objetivo')).toHaveStyle({ left: '100%' });
   });
 
+});
+
+describe('PaginaInicio · objetivos en Inicio (hasta 3)', () => {
+  const LIMITE = (id: string, categoria: string, actual: string, exceso: string | null = null) => ({
+    ...PROGRESO_LIMITE,
+    objetivo_id: id,
+    categoria_id: categoria,
+    actual,
+    exceso,
+  });
+
+  it('ahorro primero, luego el límite excedido y luego el más próximo; «Ahorro · actual / meta» y «Te faltan …»', async () => {
+    escenario({
+      progreso: [
+        LIMITE('lejos', 'trans', '20.00'),
+        LIMITE('cerca', 'trans', '190.00'),
+        LIMITE('pasado', 'ocio', '215.00', '15.00'),
+        PROGRESO_AHORRO,
+      ],
+    });
+    pintar();
+    const lista = await screen.findByRole('list', { name: 'Objetivos destacados' });
+    const filas = within(lista).getAllByTestId('objetivo-inicio');
+    expect(filas).toHaveLength(3);
+    const texto = (e: HTMLElement) => (e.textContent ?? '').replace(/\s+/g, ' ');
+    expect(texto(filas[0] as HTMLElement)).toContain('Ahorro · 342,00 € / 500,00 €');
+    expect(texto(filas[0] as HTMLElement)).toContain('Te faltan 158,00 €');
+    expect(texto(filas[1] as HTMLElement)).toContain('Ocio · 215,00 € / 200,00 €');
+    expect(texto(filas[1] as HTMLElement)).toContain('Te has pasado 15,00 €');
+    expect(texto(filas[2] as HTMLElement)).toContain('Transporte · 190,00 € / 200,00 €');
+    // Cada uno con su barra (las mismas reglas de progreso) y su estado con icono.
+    expect(within(lista).getAllByRole('progressbar')).toHaveLength(3);
+    expect(within(lista).getAllByTestId('estado-objetivo').map((e) => e.getAttribute('data-estado'))).toEqual([
+      'enCamino',
+      'excedido',
+      'cerca',
+    ]);
+    // En Inicio no se edita: eso está en el listado completo.
+    expect(screen.queryByRole('button', { name: /^Editar el objetivo/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ver todos los objetivos' })).toHaveAttribute('href', '/objetivos');
+  });
+
+  it('con 1 objetivo muestra ese y el acceso al listado; sin objetivos, el vacío con «Añadir objetivo»', async () => {
+    escenario({ progreso: [PROGRESO_LIMITE] });
+    const { unmount } = pintar();
+    expect(await screen.findAllByTestId('objetivo-inicio')).toHaveLength(1);
+    expect(screen.getByRole('link', { name: 'Ver todos los objetivos' })).toBeInTheDocument();
+    unmount();
+    escenario({ progreso: [] });
+    pintar();
+    expect(await screen.findByText('Aún no tienes objetivos. Añade uno para seguirlo aquí.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '+ Añadir objetivo' })).toHaveAttribute('href', '/objetivos');
+  });
+
+  it('el listado completo muestra todos con añadir, editar y eliminar', async () => {
+    escenario({ progreso: [LIMITE('a', 'trans', '20.00'), LIMITE('b', 'trans', '30.00'), LIMITE('c', 'ocio', '40.00'), PROGRESO_AHORRO] });
+    pintarObjetivos();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Objetivos' })).toBeInTheDocument();
+    expect(await screen.findAllByRole('progressbar')).toHaveLength(4);
+    expect(screen.getByRole('button', { name: '+ Añadir objetivo' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /^Editar el objetivo/ })).toHaveLength(4);
+    expect(screen.getAllByRole('button', { name: /^Eliminar el objetivo/ })).toHaveLength(4);
+    expect(screen.getByRole('link', { name: 'Volver' })).toHaveAttribute('href', '/');
+  });
+});
+
+describe('PaginaInicio · movimientos', () => {
   it('últimos movimientos: signo por tipo y traspaso neutro', async () => {
     escenario({
       movimientos: [
@@ -916,7 +998,7 @@ describe('TarjetaObjetivos · editar y eliminar', () => {
 
   it('cada objetivo tiene botones reales de editar y eliminar con su nombre', async () => {
     conObjetivos();
-    pintar();
+    pintarObjetivos();
     expect(await screen.findByRole('button', { name: /^Editar el objetivo «Ahorrar 500,00\s€ al mes»$/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Eliminar el objetivo «Ahorrar 500,00\s€ al mes»$/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Editar el objetivo «Ocio por debajo de 200,00\s€»$/ })).toHaveClass('area-tactil');
@@ -928,7 +1010,7 @@ describe('TarjetaObjetivos · editar y eliminar', () => {
 
   it('editar cambia todos los campos con el formulario del alta y refresca sin recargar', async () => {
     conObjetivos();
-    pintar();
+    pintarObjetivos();
     await userEvent.click(await screen.findByRole('button', { name: /^Editar el objetivo «Ocio por debajo/ }));
     const hoja = screen.getByRole('dialog', { name: 'Editar objetivo' });
     const form = within(hoja).getByRole('form', { name: 'Editar objetivo' });
@@ -962,7 +1044,7 @@ describe('TarjetaObjetivos · editar y eliminar', () => {
 
   it('editar valida igual que el alta: importe obligatorio y categoría obligatoria', async () => {
     conObjetivos();
-    pintar();
+    pintarObjetivos();
     await userEvent.click(await screen.findByRole('button', { name: /^Editar el objetivo «Ahorrar/ }));
     const hoja = screen.getByRole('dialog', { name: 'Editar objetivo' });
     expect(within(hoja).getByRole('radio', { name: 'Ahorro mensual' })).toBeChecked();
@@ -978,7 +1060,7 @@ describe('TarjetaObjetivos · editar y eliminar', () => {
 
   it('si choca con otro objetivo activo (23505) lo explica y no cierra', async () => {
     conObjetivos({ updateError: { code: '23505', message: 'duplicate key value violates unique constraint' } });
-    pintar();
+    pintarObjetivos();
     await userEvent.click(await screen.findByRole('button', { name: /^Editar el objetivo «Ocio por debajo/ }));
     const hoja = screen.getByRole('dialog', { name: 'Editar objetivo' });
     await userEvent.click(within(hoja).getByRole('button', { name: 'Guardar' }));
@@ -988,7 +1070,7 @@ describe('TarjetaObjetivos · editar y eliminar', () => {
 
   it('eliminar pide confirmación nombrando el objetivo; cancelar no toca nada', async () => {
     conObjetivos();
-    pintar();
+    pintarObjetivos();
     await userEvent.click(await screen.findByRole('button', { name: /^Eliminar el objetivo «Ahorrar/ }));
     const hoja = screen.getByRole('dialog', { name: 'Eliminar objetivo' });
     expect(hoja).toHaveAttribute('aria-modal', 'true');
@@ -1000,7 +1082,7 @@ describe('TarjetaObjetivos · editar y eliminar', () => {
 
   it('confirmar borra ese objetivo y la tarjeta se refresca', async () => {
     conObjetivos();
-    pintar();
+    pintarObjetivos();
     await userEvent.click(await screen.findByRole('button', { name: /^Eliminar el objetivo «Ahorrar/ }));
     const antes = pedidasProgreso();
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Sí, eliminar' }));
@@ -1012,7 +1094,7 @@ describe('TarjetaObjetivos · editar y eliminar', () => {
 
   it('si falla al eliminar lo dice dentro del diálogo, que sigue abierto', async () => {
     conObjetivos({ updateError: { code: '42501', message: 'permission denied' } });
-    pintar();
+    pintarObjetivos();
     await userEvent.click(await screen.findByRole('button', { name: /^Eliminar el objetivo «Ocio/ }));
     const hoja = screen.getByRole('dialog', { name: 'Eliminar objetivo' });
     await userEvent.click(within(hoja).getByRole('button', { name: 'Sí, eliminar' }));

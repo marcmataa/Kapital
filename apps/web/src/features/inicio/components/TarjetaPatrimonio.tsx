@@ -1,0 +1,75 @@
+import { useIdioma, useT } from '@/shared/i18n';
+import { aCentimos, compararImportes, formatearEuros, formatearPorcentaje, variacionPorcentual } from '@/shared/lib/dinero';
+import { formatearFecha } from '@/shared/lib/fechas';
+import { AyudaGrafico, Card, type VariacionStat } from '@/shared/ui';
+import { restarImportes } from '../lib/calculos';
+import { fechasPatrimonio } from '../lib/patrimonio';
+import { TENDENCIA, Variacion } from './Variacion';
+
+interface Props {
+  hoy: string;
+  /** Mes mostrado (cualquier día). */
+  mes: string;
+  /**
+   * Patrimonio al cierre de la fecha de la tarjeta y de su base (sección 7, «Tarjeta de
+   * patrimonio de Inicio»). Las dos fechas salen de `fechasPatrimonio`.
+   */
+  patrimonioHoy: string | null;
+  patrimonioAnterior: string | null;
+}
+
+/**
+ * Tarjeta de patrimonio de Inicio (sección 7): «Patrimonio a [fecha]» con su (i), la cifra
+ * centrada y, debajo, la flecha con la diferencia en euros y, si la base es > 0, el %.
+ * - Mes cerrado: cierre del mes frente al cierre del mes anterior.
+ * - Mes en curso: hoy frente a d' (el mismo día del mes anterior o, si ese mes es más corto, su
+ *   último día).
+ * Las dos fechas comparadas y la regla se explican dentro del (i), no en una línea visible.
+ * Sin patrimonio en la fecha base no hay comparación y no se cita esa fecha (B-04).
+ * El patrimonio no es el balance del mes (secciones 3–5): también se explica en el (i) (F10).
+ */
+export function TarjetaPatrimonio({ hoy, mes, patrimonioHoy, patrimonioAnterior }: Props) {
+  const t = useT('inicio');
+  const { locale } = useIdioma();
+  const { fecha, base, enCurso } = fechasPatrimonio(mes, hoy);
+  const fechaCorta = (f: string) => formatearFecha(f, locale, 'corta');
+
+  let variacion: VariacionStat | undefined;
+  if (patrimonioHoy !== null && patrimonioAnterior !== null) {
+    const euros = formatearEuros(restarImportes(patrimonioHoy, patrimonioAnterior), locale, { signo: 'siempre' });
+    const pct =
+      aCentimos(patrimonioAnterior) > 0n
+        ? formatearPorcentaje(variacionPorcentual(patrimonioHoy, patrimonioAnterior), locale, { signo: 'siempre' })
+        : null;
+    variacion = {
+      texto: pct === null ? euros : `${euros} (${pct})`,
+      tendencia: TENDENCIA[compararImportes(patrimonioHoy, patrimonioAnterior)],
+    };
+  }
+
+  const ayuda = variacion
+    ? t(enCurso ? 'kpi.patrimonioAyudaEnCurso' : 'kpi.patrimonioAyudaCerrado', {
+        fecha: fechaCorta(fecha),
+        anterior: fechaCorta(base),
+      })
+    : t('kpi.patrimonioAyudaSinBase', { fecha: fechaCorta(fecha) });
+
+  return (
+    <Card as="section" aria-label={t('kpi.patrimonio', { fecha: fechaCorta(fecha) })} className="flex flex-col items-center text-center">
+      {/* relative + 'contenedor': el texto del (i) se abre a todo el ancho de la tarjeta, sin salirse de la pantalla. */}
+      <div className="relative flex w-full items-center justify-center gap-1">
+        <h2 className="text-sm text-apagado">{t('kpi.patrimonio', { fecha: fechaCorta(fecha) })}</h2>
+        <AyudaGrafico alinear="contenedor" definicion={ayuda} />
+      </div>
+      <p
+        data-testid="patrimonio-valor"
+        className="cifras mt-1 max-w-full text-4xl font-semibold tracking-tight text-texto lg:text-3xl xl:text-4xl"
+      >
+        {patrimonioHoy !== null ? formatearEuros(patrimonioHoy, locale) : t('kpi.sinValor')}
+      </p>
+      <p data-testid="patrimonio-variacion" className="mt-1 text-[13px]">
+        {variacion ? <Variacion variacion={variacion} /> : <span className="text-apagado">{t('kpi.sinAnterior')}</span>}
+      </p>
+    </Card>
+  );
+}

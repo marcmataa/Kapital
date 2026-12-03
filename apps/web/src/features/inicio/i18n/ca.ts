@@ -3,9 +3,6 @@ import type es from './es';
 
 export default {
   'titulo': 'Hola',
-  'tituloConNombre': 'Hola, {nombre}',
-  'comparacion.enCurso': 'Fins avui, comparat amb el mateix punt del mes passat.',
-  'comparacion.cerrado': 'Comparat amb el mes passat sencer.',
 
   'error.cargar': "No s'han pogut carregar aquestes dades.",
 
@@ -17,9 +14,11 @@ export default {
   'kpi.patrimonio': 'Patrimoni a {fecha}',
   'kpi.ingresos': 'Ingressos',
   'kpi.gastos': 'Despeses netes',
-  'kpi.patrimonioAyuda': 'Compara el teu patrimoni del {fecha} amb el del {anterior}. No és el balanç del mes: el balanç només compta ingressos i despeses des del dia 1, i el patrimoni també canvia amb els ajustos i amb la revaloració de les inversions.',
+  'kpi.patrimonioAyudaEnCurso':
+    'Compara el teu patrimoni d’avui, {fecha}, amb el del {anterior}: el mateix dia del mes anterior (o el seu últim dia, si aquell mes és més curt). Quan acabi el mes, se’n compararà el tancament amb el tancament del mes anterior. No és el balanç del mes: el balanç només compta ingressos i despeses des del dia 1, i el patrimoni també canvia amb els ajustos i amb la revaloració de les inversions.',
+  'kpi.patrimonioAyudaCerrado':
+    'Compara el teu patrimoni al tancament del {fecha} amb el del tancament del mes anterior, el {anterior}. En un mes tancat sempre es compara el tancament del mes amb el tancament del mes anterior; en el mes en curs, el patrimoni d’avui amb el del mateix dia del mes anterior (o el seu últim dia, si aquell mes és més curt). No és el balanç del mes: el balanç només compta ingressos i despeses des del dia 1, i el patrimoni també canvia amb els ajustos i amb la revaloració de les inversions.',
   'kpi.patrimonioAyudaSinBase': 'El teu patrimoni al tancament del {fecha}. No hi ha patrimoni a la data amb què es compararia, així que no hi ha comparació. No és el balanç del mes: el patrimoni també canvia amb els ajustos i amb la revaloració de les inversions.',
-  'kpi.patrimonioFechas': '{fecha} respecte al {base}',
   'kpi.sinAnterior': 'Sense dades del mes anterior',
   'kpi.sinValor': '—',
   'kpi.cuentas': 'Patrimoni per compte',
@@ -28,6 +27,11 @@ export default {
   'kpi.balance': 'Balanç',
   'kpi.ahorro': 'Taxa d’estalvi {porcentaje}',
   'kpi.ahorroSinIngresos': 'Taxa d’estalvi: — · {motivo}',
+
+  'cuentas.titulo': 'Comptes i efectiu',
+  'cuentas.verTodas': 'Veure tots els comptes ({n})',
+  'cuentas.verMenos': 'Veure menys comptes',
+  'cuentas.vacio': 'No hi ha comptes oberts en aquesta data.',
 
   'grafico.titulo': 'Evolució del teu capital',
   'grafico.hoy': '{fecha} (avui)',
@@ -79,6 +83,11 @@ export default {
   'movimientos.traspaso': '{origen} → {destino}',
 
   'objetivos.titulo': 'Objectius · {mes}',
+  'objetivos.paginaTitulo': 'Objectius',
+  'objetivos.verTodos': 'Veure tots els objectius',
+  'objetivos.listaInicio': 'Objectius destacats',
+  'objetivos.nombreAhorro': 'Estalvi',
+  'objetivos.faltanCorto': 'Et falten {importe}',
   'objetivos.anadir': '+ Afegir objectiu',
   'objetivos.vacio': 'Encara no tens objectius. Afegeix-ne un per seguir-lo aquí.',
   'objetivos.ahorro': 'Estalviar {importe} al mes',
