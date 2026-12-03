@@ -112,9 +112,12 @@ vi.mock('@/features/inicio/components/FormObjetivo', () => ({
 }));
 // El ajuste por saldo real es el de movimientos (tiene sus propios tests): aquí, qué cuenta recibe.
 vi.mock('@/features/movimientos/components/AjusteSaldoReal', () => ({
-  AjusteSaldoReal: (p: { cuentaInicial: string; onGuardado: () => void }) => (
+  AjusteSaldoReal: (p: { cuentaInicial: string; onGuardado: () => void; onCambioCuenta?: (id: string) => void }) => (
     <div>
       <p>Ajuste por saldo real de {p.cuentaInicial}</p>
+      <button type="button" onClick={() => p.onCambioCuenta?.('efectivo')}>
+        Cambiar a efectivo
+      </button>
       <button type="button" onClick={p.onGuardado}>
         Guardar ajuste
       </button>
@@ -405,6 +408,14 @@ describe('Mis bancos', () => {
     await userEvent.click(screen.getByRole('button', { name: '¿No cuadra Banco Prueba? Hacer un ajuste' }));
     const hoja = screen.getByRole('dialog', { name: 'Ajustar Banco Prueba' });
     expect(within(hoja).getByText('Ajuste por saldo real de otro')).toBeInTheDocument();
+  });
+
+  it('B-01: el título de la hoja de ajuste sigue a la cuenta elegida en el formulario', async () => {
+    renderPagina();
+    await userEvent.click(await screen.findByRole('button', { name: '¿No cuadra Banco Prueba? Hacer un ajuste' }));
+    const hoja = screen.getByRole('dialog', { name: 'Ajustar Banco Prueba' });
+    await userEvent.click(within(hoja).getByRole('button', { name: 'Cambiar a efectivo' }));
+    expect(screen.getByRole('dialog', { name: 'Ajustar Efectivo' })).toBeInTheDocument();
   });
 
   it('añadir banco con fecha de inicio anterior a hoy la envía como p_fecha_inicial', async () => {

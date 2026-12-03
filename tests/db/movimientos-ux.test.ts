@@ -7,7 +7,7 @@
 import type { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
-  MIGRACION_MOVIMIENTOS_UX, ROLLBACK_MOVIMIENTOS_UX, actuarComo, conRol, crearCategoria, crearCuenta, crearDb,
+  MIGRACIONES, MIGRACION_MOVIMIENTOS_UX, ROLLBACK_MOVIMIENTOS_UX, actuarComo, conRol, crearCategoria, crearCuenta, crearDb,
   crearUsuario, mov, todas, una, valorCuenta,
 } from './helpers.js';
 
@@ -291,7 +291,9 @@ describe('seguridad y rollback', () => {
   });
 
   it('el down borra las funciones nuevas y restaura crear_banco de 4 argumentos', async () => {
-    const limpia = await crearDb();
+    // La base hasta esta migración: 20261201000000_ajuste_pasivos cambia después la firma de
+    // calcular_ajuste / crear_ajuste (su propio down las devuelve a la de aquí).
+    const limpia = await crearDb({ hasta: MIGRACIONES.indexOf(MIGRACION_MOVIMIENTOS_UX) + 1 });
     try {
       await limpia.exec(ROLLBACK_MOVIMIENTOS_UX);
       const restos = await todas<{ fn: string; n: number }>(

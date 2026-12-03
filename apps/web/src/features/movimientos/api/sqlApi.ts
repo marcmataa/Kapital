@@ -148,6 +148,17 @@ export interface NuevoAjuste {
   nota: string;
   /** Concepto en el idioma de la interfaz (lo genera la app). */
   concepto: string;
+  /** Solo en un pasivo: si el importe es lo que debes o un saldo a favor (S3-01). */
+  tipoSaldo?: 'deuda' | 'a_favor';
+}
+
+/** Resultado de crear_ajuste. En un pasivo trae además el valor de la cuenta antes y después. */
+export interface AjusteCreado {
+  id: string | null;
+  diferencia: string;
+  sentido?: SentidoAjuste | null;
+  saldo_anterior?: string;
+  saldo_final?: string;
 }
 
 /**
@@ -291,12 +302,21 @@ export const sqlApi = api.injectEndpoints({
     }),
 
     /** Diferencia entre el saldo real y el de la app (la calcula la base). */
-    movimientosCalcularAjuste: b.query<CalculoAjuste | null, { cuenta: string; saldoReal: string }>({
-      queryFn: ({ cuenta, saldoReal }) =>
+    // tipoSaldo solo se manda en un pasivo: las demás cuentas llaman igual que antes.
+    movimientosCalcularAjuste: b.query<
+      CalculoAjuste | null,
+      { cuenta: string; saldoReal: string; tipoSaldo?: 'deuda' | 'a_favor' }
+    >({
+      queryFn: ({ cuenta, saldoReal, tipoSaldo }) =>
         capturar(async () => {
           const r = await filas<CalculoAjuste>(
             supabase
-              .rpc('calcular_ajuste', { p_cuenta: cuenta, p_saldo_real: saldoReal })
+              .rpc(
+                'calcular_ajuste',
+                tipoSaldo === undefined
+                  ? { p_cuenta: cuenta, p_saldo_real: saldoReal }
+                  : { p_cuenta: cuenta, p_saldo_real: saldoReal, p_tipo_saldo: tipoSaldo },
+              )
               .select('saldo_app::text, saldo_real::text, diferencia::text, sentido'),
           );
           return 'error' in r ? r : { data: r.data[0] ?? null };
@@ -305,13 +325,16 @@ export const sqlApi = api.injectEndpoints({
     }),
 
     /** Crea el ajuste con la diferencia que calcula la base. id null = no hacía falta. */
-    movimientosCrearAjuste: b.mutation<{ id: string | null; diferencia: string }, NuevoAjuste>({
+    movimientosCrearAjuste: b.mutation<AjusteCreado, NuevoAjuste>({
       queryFn: (a) =>
         capturar(async () => {
-          const r = await filas<{ id: string | null; diferencia: string }>(
-            supabase
-              .rpc('crear_ajuste', { p_cuenta: a.cuenta, p_saldo_real: a.saldoReal, p_nota: a.nota, p_concepto: a.concepto })
-              .select('id, diferencia::text'),
+          const base = { p_cuenta: a.cuenta, p_saldo_real: a.saldoReal, p_nota: a.nota, p_concepto: a.concepto };
+          const r = await filas<AjusteCreado>(
+            a.tipoSaldo === undefined
+              ? supabase.rpc('crear_ajuste', base).select('id, diferencia::text')
+              : supabase
+                  .rpc('crear_ajuste', { ...base, p_tipo_saldo: a.tipoSaldo })
+                  .select('id, diferencia::text, sentido, saldo_anterior::text, saldo_final::text'),
           );
           if ('error' in r) return r;
           return { data: r.data[0] ?? { id: null, diferencia: '0.00' } };

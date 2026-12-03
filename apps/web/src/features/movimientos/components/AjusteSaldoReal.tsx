@@ -6,9 +6,9 @@ import { useNombreCuenta } from '@/shared/hooks/useNombreCuenta';
 import { useIdioma, useT } from '@/shared/i18n';
 import { cx } from '@/shared/lib/cx';
 import { formatearEuros } from '@/shared/lib/dinero';
-import { Button, Field, MoneyInput, Select, clasesControl, importeParaEditar } from '@/shared/ui';
+import { Button, Field, MoneyInput, SegmentedControl, Select, clasesControl, importeParaEditar } from '@/shared/ui';
 import { useMovimientosCalcularAjusteQuery, useMovimientosCrearAjusteMutation } from '../api/sqlApi';
-import { claveErrorAjuste, leerSaldoReal } from '../lib/ajuste';
+import { type TipoSaldoPasivo, claveErrorAjuste, estadoPasivo, leerImportePasivo, leerSaldoReal } from '../lib/ajuste';
 import { NOTAS_MAXIMO, cuentaUsable } from '../schemas/movimiento';
 
 interface Props {
@@ -16,6 +16,8 @@ interface Props {
   cuentaInicial: string;
   onGuardado: () => void;
   onCancelar: () => void;
+  /** Avisa al cambiar de cuenta en el selector (la hoja de Configuración actualiza su título). */
+  onCambioCuenta?: (id: string) => void;
 }
 
 const ESPERA_CALCULO_MS = 350;
@@ -31,7 +33,7 @@ export function cuentaAjustable(c: Cuenta | undefined): c is Cuenta {
  * (`calcular_ajuste`) y crea el ajuste (`crear_ajuste`). La web no resta importes: solo muestra
  * lo que devuelve SQL antes de guardar. Si la diferencia es 0, no hay nada que guardar.
  */
-export function AjusteSaldoReal({ cuentas, cuentaInicial, onGuardado, onCancelar }: Props) {
+export function AjusteSaldoReal({ cuentas, cuentaInicial, onGuardado, onCancelar, onCambioCuenta }: Props) {
   const t = useT('movimientos');
   const { locale } = useIdioma();
   const nombreCuenta = useNombreCuenta();
@@ -40,6 +42,7 @@ export function AjusteSaldoReal({ cuentas, cuentaInicial, onGuardado, onCancelar
     ajustables.some((c) => c.id === cuentaInicial) ? cuentaInicial : (ajustables[0]?.id ?? ''),
   );
   const [texto, setTexto] = useState('');
+  const [tipoSaldo, setTipoSaldo] = useState<TipoSaldoPasivo>('deuda');
   const [nota, setNota] = useState('');
   const [enviado, setEnviado] = useState(false);
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
@@ -50,7 +53,13 @@ export function AjusteSaldoReal({ cuentas, cuentaInicial, onGuardado, onCancelar
     refSaldo.current?.focus();
   }, []);
 
-  const saldo = leerSaldoReal(texto, locale);
+  const cuenta = ajustables.find((c) => c.id === cuentaId);
+  // En un pasivo (tarjeta, préstamo) se declara un importe SIN signo y si es deuda o saldo a
+  // favor (S3-01): el banco enseña la deuda en positivo y la app la guarda en negativo.
+  const esPasivo = cuenta?.tipo === 'pasivo';
+  const tipoPedido = esPasivo ? tipoSaldo : undefined;
+  const leer = esPasivo ? leerImportePasivo : leerSaldoReal;
+  const saldo = leer(texto, locale);
   // El cálculo se pide tras una pausa al escribir (no una consulta por tecla).
   const [saldoPedido, setSaldoPedido] = useState<string | null>(null);
   useEffect(() => {
@@ -59,12 +68,24 @@ export function AjusteSaldoReal({ cuentas, cuentaInicial, onGuardado, onCancelar
   }, [saldo]);
 
   const calculo = useMovimientosCalcularAjusteQuery(
-    { cuenta: cuentaId, saldoReal: saldoPedido ?? '' },
+    tipoPedido === undefined
+      ? { cuenta: cuentaId, saldoReal: saldoPedido ?? '' }
+      : { cuenta: cuentaId, saldoReal: saldoPedido ?? '', tipoSaldo: tipoPedido },
     { skip: saldoPedido === null || saldoPedido !== saldo || cuentaId === '' },
   );
-  const cuenta = ajustables.find((c) => c.id === cuentaId);
-  const resultado = saldo !== null && saldoPedido === saldo ? calculo.data : undefined;
+  // currentData: el resultado de ESTOS argumentos (al cambiar deuda ↔ a favor no se enseña el anterior).
+  const resultado = saldo !== null && saldoPedido === saldo ? calculo.currentData : undefined;
   const cuadra = resultado?.diferencia === '0.00';
+
+  /** «debes 52,51 €» / «52,51 € a favor» / «no debes nada» para el valor de un pasivo. */
+  const decirPasivo = (valor: string) => {
+    const { estado, importe } = estadoPasivo(valor);
+    if (estado === 'cero') return t('ajuste.pasivo.cero');
+    const euros = formatearEuros(importe, locale);
+    return estado === 'debes' ? t('ajuste.pasivo.debes', { importe: euros }) : t('ajuste.pasivo.aFavor', { importe: euros });
+  };
+  const efecto = (diferencia: string, sentido: string | null | undefined) =>
+    formatearEuros(diferencia, locale, { signo: sentido === 'resta' ? 'negativo' : 'siempre' });
 
   const errorSaldo =
     texto.trim() !== '' && saldo === null
@@ -80,8 +101,24 @@ export function AjusteSaldoReal({ cuentas, cuentaInicial, onGuardado, onCancelar
     setErrorEnvio(null);
     if (saldo === null || nota.trim() === '' || cuenta === undefined || cuadra) return;
     try {
-      const r = await crear({ cuenta: cuenta.id, saldoReal: saldo, nota: nota.trim(), concepto: t('ajuste.concepto') }).unwrap();
-      toast.success(r.id === null ? t('ajuste.cuadra') : t('ajuste.creado'));
+      const datos = { cuenta: cuenta.id, saldoReal: saldo, nota: nota.trim(), concepto: t('ajuste.concepto') };
+      const r = await crear(tipoPedido === undefined ? datos : { ...datos, tipoSaldo: tipoPedido }).unwrap();
+      if (r.id === null) {
+        toast.success(t('ajuste.cuadra'));
+      } else if (esPasivo && r.saldo_anterior !== undefined && r.saldo_final !== undefined) {
+        // B-03: en un pasivo el mensaje dice qué ha pasado (p. ej. de deuda a saldo a favor) con las
+        // cifras que devuelve la base, no «el saldo ya cuadra».
+        toast.success(
+          t('ajuste.creadoPasivo', {
+            cuenta: nombreCuenta(cuenta),
+            antes: decirPasivo(r.saldo_anterior),
+            despues: decirPasivo(r.saldo_final),
+            importe: efecto(r.diferencia, r.sentido),
+          }),
+        );
+      } else {
+        toast.success(t('ajuste.creado'));
+      }
       onGuardado();
     } catch (err) {
       setErrorEnvio(t(claveErrorAjuste(err)));
@@ -99,10 +136,21 @@ export function AjusteSaldoReal({ cuentas, cuentaInicial, onGuardado, onCancelar
     );
   } else if (cuadra) {
     vistaPrevia = <p className="text-sm font-medium text-positivo">{t('ajuste.cuadra')}</p>;
+  } else if (resultado !== null && esPasivo) {
+    const importe = efecto(resultado.diferencia, resultado.sentido);
+    const pasaAFavor = estadoPasivo(resultado.saldo_app).estado !== 'aFavor' && estadoPasivo(resultado.saldo_real).estado === 'aFavor';
+    vistaPrevia = (
+      <div className="flex flex-col gap-1">
+        <p className="text-sm font-semibold text-texto">{t('ajuste.seCrearaAjuste', { importe })}</p>
+        <p className="text-sm text-texto">
+          {t('ajuste.pasivo.cambio', { antes: decirPasivo(resultado.saldo_app), despues: decirPasivo(resultado.saldo_real) })}
+        </p>
+        <p className="text-sm font-medium text-texto">{t('ajuste.efecto', { importe })}</p>
+        {pasaAFavor && <p className="text-xs font-medium text-aviso">{t('ajuste.pasivo.avisoAFavor')}</p>}
+      </div>
+    );
   } else if (resultado !== null) {
-    const importe = formatearEuros(resultado.diferencia, locale, {
-      signo: resultado.sentido === 'resta' ? 'negativo' : 'siempre',
-    });
+    const importe = efecto(resultado.diferencia, resultado.sentido);
     vistaPrevia = (
       <div className="flex flex-col gap-1">
         <p className="text-sm font-semibold text-texto">{t('ajuste.seCrearaAjuste', { importe })}</p>
@@ -126,7 +174,16 @@ export function AjusteSaldoReal({ cuentas, cuentaInicial, onGuardado, onCancelar
         {t('form.avisoAjuste')}
       </p>
 
-      <Select label={t('form.cuentaAjuste')} value={cuentaId} onChange={(e) => setCuentaId(e.target.value)}>
+      <Select
+        label={t('form.cuentaAjuste')}
+        value={cuentaId}
+        onChange={(e) => {
+          setCuentaId(e.target.value);
+          setTipoSaldo('deuda');
+          setErrorEnvio(null);
+          onCambioCuenta?.(e.target.value);
+        }}
+      >
         {ajustables.map((c) => (
           <option key={c.id} value={c.id}>
             {c.valor === null ? nombreCuenta(c) : `${nombreCuenta(c)} · ${formatearEuros(c.valor, locale)}`}
@@ -134,15 +191,35 @@ export function AjusteSaldoReal({ cuentas, cuentaInicial, onGuardado, onCancelar
         ))}
       </Select>
 
+      {esPasivo && (
+        <SegmentedControl<TipoSaldoPasivo>
+          etiqueta={t('ajuste.tipoSaldo')}
+          opciones={[
+            { valor: 'deuda', etiqueta: t('ajuste.tipoSaldo.deuda') },
+            { valor: 'a_favor', etiqueta: t('ajuste.tipoSaldo.aFavor') },
+          ]}
+          valor={tipoSaldo}
+          onChange={(v) => {
+            setTipoSaldo(v);
+            setErrorEnvio(null);
+          }}
+          anchoCompleto
+        />
+      )}
+
       <MoneyInput
-        label={t('ajuste.pregunta', { cuenta: cuenta ? nombreCuenta(cuenta) : '' })}
-        ayuda={t('ajuste.preguntaAyuda')}
+        label={
+          esPasivo
+            ? t(tipoSaldo === 'deuda' ? 'ajuste.preguntaDeuda' : 'ajuste.preguntaAFavor', { cuenta: nombreCuenta(cuenta) })
+            : t('ajuste.pregunta', { cuenta: cuenta ? nombreCuenta(cuenta) : '' })
+        }
+        ayuda={esPasivo ? t(tipoSaldo === 'deuda' ? 'ajuste.preguntaDeudaAyuda' : 'ajuste.preguntaAFavorAyuda') : t('ajuste.preguntaAyuda')}
         value={texto}
         onChange={(v) => {
           setTexto(v);
           setErrorEnvio(null);
         }}
-        normalizar={leerSaldoReal}
+        normalizar={leer}
         error={errorSaldo}
         placeholder={importeParaEditar('0.00', locale)}
         ref={refSaldo}

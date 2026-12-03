@@ -242,7 +242,7 @@ isOneToOne: false
             }[]
                            },
 "calcular_ajuste":
-{ Args: { "p_cuenta": string,"p_fecha"?: string,"p_saldo_real": string }; Returns: {
+{ Args: { "p_cuenta": string,"p_fecha"?: string,"p_saldo_real": string,"p_tipo_saldo"?: string }; Returns: {
               "diferencia": number,"saldo_app": number,"saldo_real": number,"sentido": Database["public"]['Enums']["sentido_ajuste"] | null
             }[]
                            },
@@ -252,8 +252,8 @@ isOneToOne: false
             }[]
                            },
 "crear_ajuste":
-{ Args: { "p_concepto"?: string,"p_cuenta": string,"p_fecha"?: string,"p_nota": string,"p_saldo_real": string }; Returns: {
-              "diferencia": number,"id": string | null,"sentido": Database["public"]['Enums']["sentido_ajuste"] | null
+{ Args: { "p_concepto"?: string,"p_cuenta": string,"p_fecha"?: string,"p_nota": string,"p_saldo_real": string,"p_tipo_saldo"?: string }; Returns: {
+              "diferencia": number,"id": string | null,"saldo_anterior": number,"saldo_final": number,"sentido": Database["public"]['Enums']["sentido_ajuste"] | null
             }[]
                            },
 "crear_banco":
