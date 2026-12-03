@@ -27,8 +27,23 @@ describe.skipIf(sinStack)('onboarding (PostgREST)', () => {
       { nombre: 'Efectivo', tipo: 'efectivo', es_principal: false, saldo_inicial: '50.00' },
     ]);
 
-    const categorias = await u.cliente.from('categorias').select('nombre');
-    expect(categorias.data).toHaveLength(15);
+    // 11 por defecto desde 20261102000000_eliminar_categorias.sql (sin Hogar,
+    // Salud, Cuidado personal ni Regalos), en este orden.
+    const categorias = await u.cliente.from('categorias').select('nombre, clave, tipo').order('orden');
+    expect(categorias.error).toBeNull();
+    expect(categorias.data).toEqual([
+      { nombre: 'Restaurantes', clave: 'restaurantes', tipo: 'gasto' },
+      { nombre: 'Ocio', clave: 'ocio', tipo: 'gasto' },
+      { nombre: 'Transporte', clave: 'transporte', tipo: 'gasto' },
+      { nombre: 'Suscripciones', clave: 'suscripciones', tipo: 'gasto' },
+      { nombre: 'Supermercado', clave: 'supermercado', tipo: 'gasto' },
+      { nombre: 'Deporte', clave: 'deporte', tipo: 'gasto' },
+      { nombre: 'Ropa', clave: 'ropa', tipo: 'gasto' },
+      { nombre: 'Otros gastos', clave: 'otros_gastos', tipo: 'gasto' },
+      { nombre: 'Nómina', clave: 'nomina', tipo: 'ingreso' },
+      { nombre: 'Otros ingresos', clave: 'otros_ingresos', tipo: 'ingreso' },
+      { nombre: 'Rendimientos', clave: 'rendimientos', tipo: 'ingreso' },
+    ]);
   });
 
   it('no se puede desmarcar el onboarding ni repetirlo', async () => {
