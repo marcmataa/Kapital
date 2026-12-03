@@ -66,7 +66,16 @@ Ten en cuenta que el cron mensual (`analisis-mensual`) también generará el an�
 
 Si un auditor añade bancos o cierra alguno en la demo y después se regenera, puede saltar el límite de 5 bancos abiertos al reabrirlos. El script falla sin cambiar nada. En ese caso, usa `local-eliminar` (o el paso 5) y vuelve a crearla.
 
-## Qué contiene (configuración por defecto: 6 meses y unos 500 movimientos)
+## Qué contiene (6 meses, unos 500 movimientos y `--hoy` a final de mes)
+
+Las cifras de esta sección son las de `npm run demo -- resumen --hoy 2026-11-30` (semilla por defecto). El último mes llega solo hasta `--hoy`. Con la fecha por defecto (hoy en Madrid) a principios de mes, ese mes está casi vacío. Por ejemplo, con `--hoy 2026-12-03` salen:
+
+- 434 movimientos;
+- 5 objetivos, porque no se crea ningún límite cuyo importe sea 0;
+- ningún ajuste (va el día 20);
+- categorías de gasto sin movimientos en el mes en curso.
+
+Para reproducir lo que se describe aquí, pasa un `--hoy` de los últimos días del mes.
 
 La demo se parece a un usuario que acaba de salir del onboarding: solo bancos y efectivo, y las 11 categorías por defecto. Lo que antes iba en categorías propias (vivienda, salud, regalos, tecnología, comisiones…) va en «Otros gastos» o en la categoría por defecto más cercana.
 
@@ -75,12 +84,12 @@ La demo se parece a un usuario que acaba de salir del onboarding: solo bancos y 
 | 1 | Moderado | Nómina y paga extra (si es junio), promoción de ING, comisión de BBVA (devuelta el mes 2), clases de pádel devueltas en grupo |
 | 2 | Fiesta | Sábado con 9 movimientos, cena compartida con 4 Bizum, festival, horas extra, Bizum de la abuela; ahorro reducido |
 | 3 | Viaje a Londres | Vuelos, hotel (libras en notas) y gastos marcados «· Londres» desde BBVA, comisión por pago en divisa, rescate del ahorro; **balance negativo** |
-| 4 | Ahorro | Bonus, venta en Wallapop, dividendo, aportación extra a Trade Republic; el mejor balance |
+| 4 | Ahorro | Bonus, venta en Wallapop, dividendo, aportación mensual a Trade Republic de 500 € (150 € los demás meses); el mejor balance |
 | 5 | Tecnología | MacBook pagado con dinero rescatado de ING, devolución total (auriculares) y parcial (pedido de Amazon), viaje de trabajo a Valencia |
 | 6 | Actual (hasta hoy) | Reembolso del viaje de trabajo con la nómina (uno parcial), taxi pendiente de reembolso (Transporte), Bizum con sobrante como ingreso, presupuestos en distintos estados, ajuste de la cartera |
 
 - **Cuentas (4):** tres bancos (BBVA principal, ING · Cuenta Naranja y Trade Republic) y el efectivo. Todas abiertas y con saldo positivo. Sin tarjeta de crédito, inversiones, cuentas por cobrar ni cuentas cerradas, así que la demo no tiene saldos negativos ni a cero, ni valoraciones.
-- **Categorías (11):** exactamente las que crea el onboarding (mismos nombres, claves, colores, iconos y orden). Ninguna archivada; todas las de gasto tienen movimientos en el mes en curso.
+- **Categorías (11):** exactamente las que crea el onboarding (mismos nombres, claves, colores, iconos y orden). Ninguna archivada. Con `--hoy 2026-11-30`, las 8 de gasto tienen movimientos en el mes en curso.
 - **Objetivos (7):**
   - Ahorro mensual de 400 €.
   - Límites de categoría en el mes en curso: consumo bajo (Ropa), ≈50 % (Suscripciones), ≈93 % (Restaurantes), agotado exactamente (Ocio) y superado (Deporte).
@@ -91,7 +100,7 @@ La demo se parece a un usuario que acaba de salir del onboarding: solo bancos y 
   - Movimientos sin hora, sin comercio o sin notas.
   - Días sin movimientos.
   - Un ajuste (se muestra aparte).
-  - Más de 500 movimientos para la paginación (50 por página).
+  - Más de 500 movimientos para la paginación (50 por página): 506 con `--hoy 2026-11-30`.
 
 Casos que la demo **ya no cubre** al limitarse a lo del onboarding: saldo negativo (pasivo), cuenta a 0,00 €, cuenta cerrada y archivada, valoraciones de inversión, cuenta por cobrar, categoría archivada, categoría sin uso, categoría con nombre de 39 caracteres, límite «sin usar (0 %)», descripción muy larga y pagos en divisa con cuenta propia.
 
