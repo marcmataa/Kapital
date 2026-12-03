@@ -12,6 +12,7 @@ import { useMovimientosListarInfiniteQuery, useMovimientosObtenerQuery } from '.
 import { useMovimientosSubtotalesDiaQuery, useMovimientosTotalesTipoQuery } from '../api/sqlApi';
 import { AvisoRevision } from '../components/AvisoRevision';
 import { ChipsTipo } from '../components/ChipsTipo';
+import { ConciliacionGastosNetos } from '../components/ConciliacionGastosNetos';
 import { DetalleMovimiento } from '../components/DetalleMovimiento';
 import { FiltrosActivos } from '../components/FiltrosActivos';
 import { CONSULTA_ESCRITORIO, FilaMovimiento } from '../components/FilaMovimiento';
@@ -85,6 +86,21 @@ export default function PaginaMovimientos() {
         : consulta.hasta !== null
           ? t('chips.periodoHasta', { hasta: fechaCorta(consulta.hasta) })
           : t('chips.periodoTodo');
+  // Los totales de los chips y de cada día son por fecha real (sección 8): una devolución cuenta
+  // el día del abono, no el de su compra (S4-01).
+  const periodoChips = `${periodoTotales} · ${t('lista.porFechaReal')}`;
+
+  // Destino del KPI «Gastos netos» de Inicio (solo fechas): los dos criterios conciliados (S4-02).
+  const periodoConciliable =
+    consulta.desde !== null &&
+    consulta.hasta !== null &&
+    consulta.tipo === null &&
+    consulta.q === '' &&
+    consulta.categoria === null &&
+    consulta.metodo === null &&
+    consulta.cuenta === null
+      ? { desde: consulta.desde, hasta: consulta.hasta }
+      : null;
 
   // Detalle del panel lateral: de la lista si ya está cargado; si no (enlace compartido), se pide.
   const enLista = movimientos.find((m) => m.id === seleccionado);
@@ -307,7 +323,7 @@ export default function PaginaMovimientos() {
             valor={filtros.tipo}
             onChange={(tipo) => actualizar({ tipo })}
             totales={totales.data}
-            periodo={periodoTotales}
+            periodo={periodoChips}
           />
         </div>
       </div>
@@ -315,6 +331,9 @@ export default function PaginaMovimientos() {
       <AvisoRevision />
 
       <FiltrosActivos filtros={filtros} catalogos={catalogos} onQuitar={(cambios) => actualizar(cambios)} />
+
+      {/* En móvil y en escritorio: el panel lateral no se ve en móvil (S4-02). */}
+      {periodoConciliable && <ConciliacionGastosNetos desde={periodoConciliable.desde} hasta={periodoConciliable.hasta} />}
 
       {panelAbierto && (
         <PanelFiltros

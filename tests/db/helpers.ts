@@ -38,6 +38,8 @@ export const MIGRACION_DEVOLUCIONES_IMPUTADAS = leer('supabase/migrations/202611
 export const ROLLBACK_DEVOLUCIONES_IMPUTADAS = leer('supabase/rollback/20261103000000_devoluciones_imputadas.down.sql');
 export const MIGRACION_DEVOLUCIONES_VARIOS_GASTOS = leer('supabase/migrations/20261103000001_devoluciones_varios_gastos.sql');
 export const ROLLBACK_DEVOLUCIONES_VARIOS_GASTOS = leer('supabase/rollback/20261103000001_devoluciones_varios_gastos.down.sql');
+export const MIGRACION_TRAZABILIDAD_DEVOLUCIONES = leer('supabase/migrations/20261201000001_trazabilidad_devoluciones.sql');
+export const ROLLBACK_TRAZABILIDAD_DEVOLUCIONES = leer('supabase/rollback/20261201000001_trazabilidad_devoluciones.down.sql');
 /** Todas las migraciones, en orden de aplicación. */
 export const MIGRACIONES = [
   MIGRACION,
@@ -56,9 +58,11 @@ export const MIGRACIONES = [
   MIGRACION_DEVOLUCIONES_REVISION,
   MIGRACION_DEVOLUCIONES_IMPUTADAS,
   MIGRACION_DEVOLUCIONES_VARIOS_GASTOS,
+  MIGRACION_TRAZABILIDAD_DEVOLUCIONES,
 ];
 /** Todos los rollbacks, en orden inverso. */
 export const ROLLBACKS = [
+  ROLLBACK_TRAZABILIDAD_DEVOLUCIONES,
   ROLLBACK_DEVOLUCIONES_VARIOS_GASTOS,
   ROLLBACK_DEVOLUCIONES_IMPUTADAS,
   ROLLBACK_DEVOLUCIONES_REVISION,
