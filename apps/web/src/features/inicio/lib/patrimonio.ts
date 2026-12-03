@@ -5,8 +5,10 @@ import { restarImportes } from './calculos';
  * Tarjeta de patrimonio de Inicio (reglas, sección 7, «Tarjeta de patrimonio de Inicio»):
  * - Mes en curso: patrimonio(hoy) frente a patrimonio(d'), d' = min(día de hoy, último día del
  *   mes anterior).
- * - Mes cerrado: el cierre del mes frente al cierre del mes anterior (la variación patrimonial de
- *   la sección 5): septiembre 2026 = Patrimonio(30/09) − Patrimonio(31/08).
+ * - Mes cerrado: el cierre del mes frente al cierre del mes anterior: septiembre 2026 =
+ *   Patrimonio(30/09) − Patrimonio(31/08). Coincide con la variación patrimonial de la sección 5
+ *   salvo que se abran cuentas en el mes: la variación suma su saldo inicial a la base y esta
+ *   tarjeta (cierre frente a cierre) lo cuenta como subida.
  * - Si falta el valor de la fecha o el de la base: sin comparación, y la fecha base no se cita.
  * La regla d' sigue rigiendo los puntos diarios del gráfico (GraficoCapital), no esta tarjeta.
  */

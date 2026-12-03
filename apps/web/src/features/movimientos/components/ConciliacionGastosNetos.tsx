@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import { useIdioma, useT } from '@/shared/i18n';
-import { formatearEuros } from '@/shared/lib/dinero';
+import { aCentimos, formatearEuros } from '@/shared/lib/dinero';
 import { formatearFecha } from '@/shared/lib/fechas';
 import { Spinner } from '@/shared/ui';
 import { useMovimientosConciliacionGastosNetosQuery } from '../api/sqlApi';
@@ -14,7 +14,8 @@ interface Props {
  * Gastos netos de un periodo por los dos criterios (S4-01, S4-02), visible en móvil y escritorio.
  * Es el destino del KPI «Gastos netos» de Inicio (`/movimientos?desde=…&hasta=…`):
  * - por fecha de compra: la cifra de Inicio y Estadísticas (sección 3, imputación);
- * - por fecha de abono: lo que suma esta lista (sección 8, fecha real);
+ * - gastos menos devoluciones abonadas en el periodo (fecha real, sección 8). No se llama «gastos
+ *   netos»: ese nombre es solo para la cifra por fecha de compra;
  * - la diferencia, explicada devolución a devolución con su compra (sección 5, devoluciones
  *   desplazadas). Cada devolución y cada compra enlazan a su detalle.
  * Todas las cifras vienen de SQL (conciliacion_gastos_netos, devoluciones_desplazadas_periodo).
@@ -22,12 +23,15 @@ interface Props {
 export function ConciliacionGastosNetos({ desde, hasta }: Props) {
   const t = useT('movimientos');
   const { locale } = useIdioma();
-  const { data, isLoading, isError } = useMovimientosConciliacionGastosNetosQuery({ desde, hasta });
+  // currentData: al cambiar las fechas no se enseñan las cifras del rango anterior bajo el título nuevo.
+  const { currentData: data, isFetching, isError } = useMovimientosConciliacionGastosNetosQuery({ desde, hasta });
   const fecha = (f: string) => formatearFecha(f, locale, 'corta');
   const euros = (v: string, signo: 'auto' | 'siempre' = 'auto') => formatearEuros(v, locale, { signo });
+  // Lo que se resta lleva «-», salvo 0,00 € (nunca «-0,00 €»).
+  const restado = (v: string) => (aCentimos(v) === 0n ? euros(v) : `-${euros(v)}`);
 
   let cuerpo;
-  if (isLoading) {
+  if (data === undefined && isFetching) {
     cuerpo = (
       <div className="flex justify-center py-3">
         <Spinner />
@@ -49,11 +53,11 @@ export function ConciliacionGastosNetos({ desde, hasta }: Props) {
       <>
         <dl className="flex flex-col gap-1.5 text-sm">
           {fila(t('resumen.conciliacion.gastos'), euros(c.gastos))}
-          {fila(t('resumen.conciliacion.devolucionesCompra'), `-${euros(c.devoluciones_compra)}`)}
+          {fila(t('resumen.conciliacion.devolucionesCompra'), restado(c.devoluciones_compra))}
           {fila(t('resumen.conciliacion.porCompra'), euros(c.gastos_netos_compra), true, 'gastos-netos-compra')}
           <div className="mt-1 border-t border-borde pt-2" />
           {fila(t('resumen.conciliacion.gastos'), euros(c.gastos))}
-          {fila(t('resumen.conciliacion.devolucionesAbono'), `-${euros(c.devoluciones_abono)}`)}
+          {fila(t('resumen.conciliacion.devolucionesAbono'), restado(c.devoluciones_abono))}
           {fila(t('resumen.conciliacion.porAbono'), euros(c.gastos_netos_abono), true, 'gastos-netos-abono')}
           <div className="mt-1 border-t border-borde pt-2" />
           {fila(t('resumen.conciliacion.diferencia'), euros(c.diferencia, 'siempre'), true, 'diferencia')}

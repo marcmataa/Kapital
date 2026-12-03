@@ -194,7 +194,7 @@ Las tarjetas de ingresos y gastos del mes en curso usan la misma idea: del día 
 **Tarjeta de patrimonio de Inicio.** *(Cambio del 30/11/2026.)*
 
 - **Mes en curso:** compara patrimonio(hoy) con patrimonio(d'), con d' = min(día de hoy, último día del mes anterior). Ejemplo: el 30/11/2026 se compara con el 30/10/2026; el 31/03/2027, con el 28/02/2027.
-- **Mes cerrado:** compara el cierre del mes con el cierre del mes anterior, que es la variación patrimonial de la sección 5. Ejemplo: septiembre 2026 = Patrimonio(30/09) − Patrimonio(31/08), no Patrimonio(30/09) − Patrimonio(30/08).
+- **Mes cerrado:** compara el cierre del mes con el cierre del mes anterior. Ejemplo: septiembre 2026 = Patrimonio(30/09) − Patrimonio(31/08), no Patrimonio(30/09) − Patrimonio(30/08). Coincide con la variación patrimonial de la sección 5 salvo que se abran cuentas en el mes: la variación suma su saldo inicial al patrimonio de partida, y la tarjeta, que es cierre frente a cierre, lo cuenta como subida.
 - **Fechas visibles:** la tarjeta muestra las dos fechas comparadas junto a la diferencia (por ejemplo, «30/09/2026 frente a 31/08/2026»).
 - **Sin dato:** si falta el valor de la fecha base (por ejemplo, el primer mes con datos), la comparación queda sin dato y no se cita una fecha sin datos.
 - **El gráfico no cambia:** la regla d' sigue rigiendo los puntos diarios del gráfico.

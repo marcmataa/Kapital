@@ -44,8 +44,8 @@ const TENDENCIA: Record<-1 | 0 | 1, Tendencia> = { [-1]: 'baja', 0: 'igual', 1: 
 /**
  * Resumen del mes: Patrimonio · Ingresos · Gastos netos · Balance.
  * - En curso: patrimonio a hoy frente a d', ingresos, gastos netos y balance de 1..hoy vs 1..d'.
- * - Cerrado: patrimonio al cierre del mes frente al cierre del mes anterior (variación
- *   patrimonial de la sección 5), y el mes completo frente al anterior completo.
+ * - Cerrado: patrimonio al cierre del mes frente al cierre del mes anterior (cierre frente a
+ *   cierre; ver lib/patrimonio.ts), y el mes completo frente al anterior completo.
  * El patrimonio dice sus dos fechas junto a la diferencia («30/09/2026 frente a 31/08/2026»); sin
  * patrimonio en la base no hay comparación y no se cita esa fecha. Las cifras del mes solo llevan
  * su variación: con qué se comparan se dice UNA vez en la cabecera de Inicio.
@@ -167,8 +167,9 @@ export function TarjetasKpi({
           agrupado
           titulo={t('kpi.gastos')}
           // Sin filtro de tipo: el gasto neto incluye devoluciones. Movimientos enseña para este
-          // tramo el gasto neto por fecha de compra (esta cifra) y por fecha de abono (su lista),
-          // con las devoluciones que cruzan de periodo (ConciliacionGastosNetos).
+          // tramo cómo se llega a esta cifra (por fecha de compra) desde los gastos menos las
+          // devoluciones abonadas en el tramo (fecha real), con las devoluciones que cruzan de
+          // periodo (ConciliacionGastosNetos).
           enlace={enlaceMovimientos(periodo)}
           etiquetaEnlace={t('kpi.verMovimientos')}
           valor={formatearEuros(resumenActual.gastos_netos, locale)}

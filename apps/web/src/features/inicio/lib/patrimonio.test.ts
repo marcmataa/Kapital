@@ -98,3 +98,20 @@ describe('compararPatrimonio con la cuenta demo', () => {
     });
   });
 });
+
+describe('compararPatrimonio con una cuenta abierta a mitad de mes', () => {
+  it('cierre frente a cierre: el saldo inicial de la cuenta nueva cuenta como subida (la variación de §5 no)', () => {
+    // BBVA vale 1.000,00 todo el tiempo. El 15/09 se abre Efectivo con 200,00 de saldo inicial y
+    // no hay movimientos. variacion_patrimonial(31/08, 30/09) = 0,00 (el saldo inicial va a la
+    // base, ver tests/db/trazabilidad-devoluciones.test.ts); la tarjeta da +200,00.
+    const agosto = [{ fecha: '2026-08-31', patrimonio: '1000.00' }];
+    const septiembre = [
+      { fecha: '2026-09-14', patrimonio: '1000.00' },
+      { fecha: '2026-09-15', patrimonio: '1200.00' },
+      { fecha: '2026-09-30', patrimonio: '1200.00' },
+    ];
+    expect(compararPatrimonio('2026-09-01', '2026-12-03', septiembre, agosto)).toMatchObject({
+      fecha: '2026-09-30', base: '2026-08-31', actual: '1200.00', anterior: '1000.00', diferencia: '200.00',
+    });
+  });
+});
