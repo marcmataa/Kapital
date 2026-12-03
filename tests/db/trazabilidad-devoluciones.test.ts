@@ -271,3 +271,98 @@ describe('rollback', () => {
     }
   });
 });
+
+/*
+ * Bordes del periodo, devoluciones parciales de una misma compra y una devolucion de varios gastos
+ * (registrar_devoluciones). Base propia, cifras inventadas. Llevado al
+ * repo desde el sondeo de la revision independiente (revision-d/sondeo.test.ts).
+ */
+describe('bordes, parciales y devoluciones de varios gastos', () => {
+  let db2: PGlite;
+  let w: string;
+
+  async function como<T extends Record<string, unknown> = Record<string, unknown>>(sql: string, p: unknown[] = []): Promise<T[]> {
+    await actuarComo(db2, w);
+    return conRol(db2, 'authenticated', async () => (await db2.query<T>(sql, p)).rows);
+  }
+
+  beforeAll(async () => {
+    db2 = await crearDb();
+    w = await crearUsuario(db2);
+    const cuenta = await crearCuenta(db2, w, { nombre: 'BBVA', saldoInicial: '1000.00' });
+    const cat = await crearCategoria(db2, w, 'Ocio', 'gasto');
+    await crearCategoria(db2, w, 'Extra', 'ingreso');
+    const g = (importe: string, fecha: string, concepto: string) =>
+      mov(db2, w, { tipo: 'gasto', importe, fecha, cuenta, categoria: cat, metodo: 'tarjeta', concepto });
+    const d = (de: string, importe: string, fecha: string, concepto: string) =>
+      mov(db2, w, { tipo: 'devolucion', importe, fecha, cuenta, categoria: cat, devolucionDe: de, concepto });
+    // Compras: 31/10 (borde), 01/11 (borde inicio), 30/11 (borde fin), 15/10 (fuera).
+    const g3110 = await g('100.00', '2026-10-31', 'g3110');
+    const g0111 = await g('50.00', '2026-11-01', 'g0111');
+    const g3011 = await g('40.00', '2026-11-30', 'g3011');
+    const g1510 = await g('60.00', '2026-10-15', 'g1510');
+    // Dos parciales de la compra del 31/10: una el 01/11 (desplazada) y otra el mismo 31/10.
+    await d(g3110, '10.00', '2026-11-01', 'd-parcial-1');
+    await d(g3110, '5.00', '2026-10-31', 'd-parcial-2');
+    // Compra del 30/11 devuelta el 01/12 (sale por arriba).
+    await d(g3011, '7.00', '2026-12-01', 'd-3011');
+    // Compra del 01/11 devuelta el 30/11 (dentro, en los dos bordes).
+    await d(g0111, '3.00', '2026-11-30', 'd-0111');
+    // Una devolucion de varios gastos el 15/11: 20 a g1510 y 4 a g0111, en el mismo grupo.
+    await actuarComo(db2, w);
+    await conRol(db2, 'authenticated', () =>
+      db2.query(`select * from registrar_devoluciones($1, $2, $3, $4, $5, $6::jsonb, $7, $8)`, [
+        '2026-11-15', cuenta, 'Bizum varios', 'bizum', null,
+        JSON.stringify([{ gasto: g1510, importe: '20.00' }, { gasto: g0111, importe: '4.00' }]), null, null,
+      ]),
+    );
+  });
+  afterAll(async () => { await db2.close(); });
+
+  it('noviembre: gastos 90; por compra 76 (3+4+7); por abono 53 (10+3+20+4); diferencia 23', async () => {
+    const [c] = await como<Conciliacion>(
+      `select gastos::text, devoluciones_compra::text, gastos_netos_compra::text, devoluciones_abono::text,
+              gastos_netos_abono::text, diferencia::text
+       from conciliacion_gastos_netos('2026-11-01', '2026-11-30')`);
+    expect(c).toEqual({
+      gastos: '90.00', devoluciones_compra: '14.00', gastos_netos_compra: '76.00',
+      devoluciones_abono: '37.00', gastos_netos_abono: '53.00', diferencia: '23.00',
+    });
+    const [r] = await como<{ g: string; i: string }>(
+      `select gastos_netos::text as g, ingresos::text as i from resumen_periodo('2026-11-01', '2026-11-30')`);
+    expect(r).toEqual({ g: '76.00', i: '0.00' });
+    const filas = await como<{ concepto: string; importe: string; efecto: string }>(
+      `select concepto, importe::text, efecto from devoluciones_desplazadas_periodo('2026-11-01', '2026-11-30')`);
+    expect(filas.map((f) => [f.concepto, f.importe, f.efecto]).sort()).toEqual([
+      ['Bizum varios', '20.00', 'abonada_en_periodo'],
+      ['d-3011', '7.00', 'comprada_en_periodo'],
+      ['d-parcial-1', '10.00', 'abonada_en_periodo'],
+    ]);
+  });
+
+  it('en cualquier periodo, incluidos bordes de un dia, sum(desplazadas) = diferencia', async () => {
+    for (const [a, b] of [['2026-10-01', '2026-10-31'], ['2026-11-01', '2026-11-30'], ['2026-12-01', '2026-12-31'],
+      ['2026-10-31', '2026-11-01'], ['2026-10-31', '2026-10-31'], ['2026-11-30', '2026-11-30']] as const) {
+      const [c] = await como<{ diferencia: string }>(`select diferencia::text from conciliacion_gastos_netos($1, $2)`, [a, b]);
+      const [s] = await como<{ s: string }>(
+        `select coalesce(sum(case when efecto = 'abonada_en_periodo' then importe else -importe end), 0.00)::text as s
+         from devoluciones_desplazadas_periodo($1, $2)`, [a, b]);
+      expect(s?.s, `${a}..${b}`).toBe(c?.diferencia);
+    }
+  });
+});
+
+/*
+ * Tarjeta de patrimonio de Inicio (S2-02, reglas §7): cierre frente a cierre. Con una cuenta abierta
+ * a mitad de mes no coincide con variacion_patrimonial (§5), que suma su saldo inicial a la base.
+ */
+describe('tarjeta de patrimonio con una cuenta abierta a mitad de mes', () => {
+  it('P(30/09) - P(31/08) = +200,00; variacion_patrimonial(31/08, 30/09) = 0,00', async () => {
+    await crearCuenta(db, u, { nombre: 'Efectivo', tipo: 'efectivo', saldoInicial: '200.00', fechaInicial: '2026-09-15' });
+    const [p] = await comoUsuario<{ d: string }>(`select (patrimonio('2026-09-30') - patrimonio('2026-08-31'))::text as d`);
+    expect(p?.d).toBe('200.00');
+    const [v] = await comoUsuario<{ variacion: string; saldos_iniciales: string }>(
+      `select variacion::text, saldos_iniciales::text from variacion_patrimonial('2026-08-31', '2026-09-30')`);
+    expect(v).toEqual({ variacion: '0.00', saldos_iniciales: '200.00' });
+  });
+});

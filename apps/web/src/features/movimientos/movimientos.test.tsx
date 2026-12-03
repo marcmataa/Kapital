@@ -361,12 +361,20 @@ describe('Lista de movimientos', () => {
     const bloque = await screen.findByTestId('conciliacion-gastos-netos');
     // Fuera del panel lateral (oculto en móvil): se ve en móvil y en escritorio.
     expect(bloque.closest('aside')).toBeNull();
-    expect(within(bloque).getByRole('heading', { name: 'Gastos netos del 01/11/2026 al 30/11/2026' })).toBeInTheDocument();
+    expect(
+      within(bloque).getByRole('heading', { name: 'Cómo se llega a tus gastos netos del 01/11/2026 al 30/11/2026' }),
+    ).toBeInTheDocument();
     expect(await within(bloque).findByTestId('gastos-netos-compra')).toHaveTextContent('1.371,47 €');
     expect(within(bloque).getByTestId('gastos-netos-abono')).toHaveTextContent('1.153,67 €');
     expect(within(bloque).getByTestId('diferencia')).toHaveTextContent('+217,80 €');
     expect(within(bloque).getByText('Gastos netos por fecha de compra (Inicio y Estadísticas)')).toBeInTheDocument();
-    expect(within(bloque).getByText('Gastos netos por fecha de abono (esta lista)')).toBeInTheDocument();
+    expect(within(bloque).getByText('Gastos menos devoluciones abonadas en el periodo (fecha real)')).toBeInTheDocument();
+    // §8: «Gastos netos» solo nombra la cifra por fecha de compra; la lista no muestra la otra cifra.
+    expect(within(bloque).getAllByText(/gastos netos/i).map((n) => n.textContent)).toEqual([
+      'Cómo se llega a tus gastos netos del 01/11/2026 al 30/11/2026',
+      'Gastos netos por fecha de compra (Inicio y Estadísticas)',
+    ]);
+    expect(bloque.textContent).not.toContain('esta lista)');
     const filas = within(bloque).getAllByTestId('devolucion-desplazada').map((f) => f.textContent?.replace(/\s/g, ' '));
     expect(filas).toEqual([
       'Reembolso hotel (54,80 €) abonada el 30/11/2026, de una compra del 23/10/2026 de 54,80 €: «Hotel congreso»+54,80 €',
@@ -396,6 +404,52 @@ describe('Lista de movimientos', () => {
     expect(filas[0]).toBe(
       'Reembolso hotel (54,80 €) de una compra del 23/10/2026 de 54,80 €, abonada fuera del periodo, el 30/11/2026: «Hotel congreso»-54,80 €',
     );
+  });
+
+  it('sin devoluciones: «0,00 €», nunca «-0,00 €», y lo dice', async () => {
+    responderCon(LISTA, (l) => {
+      if (l.tabla === 'rpc:conciliacion_gastos_netos') {
+        return {
+          data: [{ gastos: '80.00', devoluciones_compra: '0.00', gastos_netos_compra: '80.00', devoluciones_abono: '0.00', gastos_netos_abono: '80.00', diferencia: '0.00' }],
+          error: null,
+        };
+      }
+      return l.tabla === 'rpc:devoluciones_desplazadas_periodo' ? { data: [], error: null } : undefined;
+    });
+    renderRuta('/movimientos?desde=2026-09-01&hasta=2026-09-30');
+    const bloque = await screen.findByTestId('conciliacion-gastos-netos');
+    await within(bloque).findByTestId('gastos-netos-compra');
+    expect(bloque.textContent).not.toContain('-0,00');
+    expect(within(bloque).getByText('Devoluciones de compras de este periodo').nextElementSibling).toHaveTextContent(/^0,00\s€$/);
+    expect(within(bloque).getByText('Ninguna devolución cruza de periodo: los dos criterios coinciden.')).toBeInTheDocument();
+  });
+
+  it('al cambiar las fechas no enseña las cifras del rango anterior bajo el título nuevo', async () => {
+    let soltar: () => void = () => {};
+    const pendiente = new Promise<void>((r) => {
+      soltar = r;
+    });
+    responderCon(LISTA, (l) => {
+      const args = paso(l, 'rpc')?.[1] as { p_desde?: string } | undefined;
+      if (args?.p_desde === '2026-10-01' && ['rpc:conciliacion_gastos_netos', 'rpc:devoluciones_desplazadas_periodo'].includes(l.tabla)) {
+        // Octubre tarda: mientras tanto no puede verse noviembre.
+        return pendiente.then(() => conciliacionDemo(l)) as unknown as Respuesta;
+      }
+      return conciliacionDemo(l);
+    });
+    renderRuta('/movimientos?desde=2026-11-01&hasta=2026-11-30');
+    const bloque = await screen.findByTestId('conciliacion-gastos-netos');
+    expect(await within(bloque).findByTestId('gastos-netos-compra')).toHaveTextContent('1.371,47 €');
+    await userEvent.click(screen.getByRole('button', { name: /^Filtros/ }));
+    const dialogo = await screen.findByRole('dialog', { name: 'Filtros' });
+    fireEvent.change(within(dialogo).getByLabelText('Desde'), { target: { value: '2026-10-01' } });
+    fireEvent.change(within(dialogo).getByLabelText('Hasta'), { target: { value: '2026-10-31' } });
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Aplicar' }));
+    const nuevo = await screen.findByRole('heading', { name: 'Cómo se llega a tus gastos netos del 01/10/2026 al 31/10/2026' });
+    const bloqueNuevo = nuevo.closest('section') as HTMLElement;
+    expect(within(bloqueNuevo).queryByText(/1\.371,47/)).not.toBeInTheDocument();
+    soltar();
+    expect(await within(bloqueNuevo).findByTestId('gastos-netos-compra')).toHaveTextContent('3.019,45 €');
   });
 
   it('sin rango de fechas completo, o con más filtros, no hay conciliación', async () => {
