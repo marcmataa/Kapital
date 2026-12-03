@@ -1,6 +1,10 @@
 -- Rollback de 20261201000000_ajuste_pasivos.sql
 --
--- ORDEN: los scripts down se ejecutan en orden inverso; este va el primero.
+-- ORDEN: los scripts down se ejecutan en orden inverso al de las migraciones.
+-- Este va el SEGUNDO (el último), después de 20261201000001_trazabilidad_devoluciones.down.sql.
+-- Ejecútalo entero en una transacción: psql -1 -v ON_ERROR_STOP=1 -f <este fichero>.
+-- Revertir el esquema NO cambia el historial de migraciones: después de los dos
+-- down, repáralo (docs/despliegue.md §10.6) o un db push posterior no reaplicará nada.
 -- Los ajustes ya creados son movimientos normales y se conservan. Vuelven
 -- calcular_ajuste y crear_ajuste de 20261024000001_movimientos_ux.sql (sin
 -- p_tipo_saldo): en un pasivo, el saldo vuelve a leerse con su signo.

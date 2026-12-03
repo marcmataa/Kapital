@@ -291,37 +291,214 @@ Si se llega a guardar un ajuste en un pasivo, el aviso es «Ajuste guardado. {ta
 
 Con la 000000 sin aplicar o sin recargar, la hoja de ajuste de una tarjeta muestra (ensayo del 03/12, rama C) «No se ha podido guardar. Inténtalo de nuevo.» (PostgREST 404 `PGRST202`).
 
-### 10.4 Volver a la web anterior (con la base migrada)
+### 10.4 Antes de cualquier vuelta atrás: identifica el estado
 
-Es viable y es la vuelta atrás recomendada: **revierte solo la web y deja la migración puesta.** Se probó:
-- banco: consultar y guardar funcionan;
-- tarjeta en deuda: cuadra con «52,51» y con «-52,51».
+Todo lo de §10.4–10.7 se ensayó el 03/12/2026 en un stack Supabase local completo y descartable (db, kong, rest y auth), con `npx -y supabase@2.121.0`, un usuario descartable (banco 1.000,00 €, tarjeta con 52,51 € de deuda y efectivo), la web anterior (46ec576) y la web nueva. **Nada de esto se ha ensayado contra producción ni con `--linked`**: en remoto, cada comando lleva `--linked` donde aquí se usó `--db-url` local.
 
-Riesgos comprobados:
-- **La web anterior no sabe declarar «a favor».** Con la base migrada, cualquier importe que se escriba en un pasivo se lee como deuda.
-- **El caso de una tarjeta que ya tiene saldo a favor.** Si la web nueva la dejó en +52,51, la web anterior muestra con «52,51» (y también con «-52,51»):
-  - «Se creará un ajuste de -105,02 €»
-  - «Saldo en la app: 52,51 € · Saldo real: -52,51 €»
-  - con Guardar habilitado.
+Regla de todo el procedimiento: **los datos registrados no se tocan.** Ningún paso borra ni modifica movimientos ni ajustes. Si un paso exige hacerlo, es una señal de parada.
 
-  Si se guarda, la tarjeta vuelve a deuda (−52,51) y el patrimonio baja 105,02 €. Se comprobó con la llamada exacta de la web anterior, en una transacción que se deshizo.
-- **Los textos de la web anterior no encajan con la regla nueva.** Pregunta «¿Cuánto tienes ahora en…?» y su ayuda dice «Si estás en descubierto, empieza por «-»». En una deuda el resultado es correcto, pero el texto confunde.
+En el SQL Editor (rol `postgres`), antes de empezar y después de cada paso:
 
-Mientras esté puesta la web anterior, no hagas ajustes en tarjetas o préstamos con saldo a favor.
+```sql
+-- F) Firmas. Migrado: calcular_ajuste(uuid,text,date,text), crear_ajuste(uuid,text,text,text,date,text)
+--    y las tres de 000001. Sin migrar o revertido: calcular_ajuste(uuid,text,date),
+--    crear_ajuste(uuid,text,text,text,date) y ninguna de las tres.
+select p.oid::regprocedure,
+       has_function_privilege('anon', p.oid, 'execute')          as anon,
+       has_function_privilege('authenticated', p.oid, 'execute') as authenticated
+from pg_proc p
+where proname in ('calcular_ajuste','crear_ajuste','devoluciones_desplazadas_periodo',
+                  'conciliacion_gastos_netos','entradas_salidas_filtro')
+order by 1::text;
 
-### 10.5 Rollback de la base (`supabase/rollback/20261201000000_ajuste_pasivos.down.sql`)
+-- H) Historial de migraciones (las filas que mira db push)
+select version from supabase_migrations.schema_migrations
+where version in ('20261201000000','20261201000001') order by version;
 
-Úsalo solo si la migración misma da problemas. Qué hace:
-- **Conserva los ajustes ya creados**, también los de la web nueva. En el ensayo, los 6 movimientos y los valores de las cuentas quedaron idénticos.
-- Vuelven las funciones originales, con el mismo cuerpo que `20261024000001_movimientos_ux.sql`, y los permisos `anon = false` y `authenticated = true`.
+-- C) Condición de bloqueo: pasivos con saldo a favor a hoy, en la zona horaria de cada usuario.
+--    Solo devuelve recuentos: ningún dato personal.
+select count(*) as pasivos_a_favor, count(distinct c.user_id) as usuarios
+from cuentas c
+left join perfiles p on p.user_id = c.user_id
+where c.tipo = 'pasivo'
+  and valor_cuenta(c.id, fecha_local(now(), coalesce(p.zona_horaria, 'Europe/Madrid'))) > 0;
 
-Lo que hay que tener en cuenta:
-- **Vuelve el bug de S3-01.** En un pasivo, «52,51» vuelve a leerse como saldo a favor. Con la tarjeta en −52,51, la web anterior vuelve a proponer +105,02 €.
-- Con la tarjeta a +52,51, ahora «52,51» cuadra y «-52,51» propone «-105,02 €». **El mismo texto cambia de significado según la versión de la base.**
-- **La web nueva no funciona en pasivos con la base revertida:** «No se ha podido guardar. Inténtalo de nuevo.».
-- Justo después del rollback, y antes de recargar, la llamada con `p_tipo_saldo` devolvió 404 (`42883`).
+-- D) Huella de los datos: apúntala antes y compárala después de cada paso. Debe ser idéntica.
+select count(*) as movimientos,
+       count(*) filter (where tipo = 'ajuste') as ajustes,
+       sum(importe) as suma_importes
+from movimientos;
+```
 
-Por eso, en un rollback completo:
-1. Primero, vuelve a la web anterior.
-2. Después, ejecuta el `.down.sql` y lanza `notify pgrst, 'reload schema';`.
-3. Comprueba las firmas originales: `calcular_ajuste(uuid,text,date)` y `crear_ajuste(uuid,text,text,text,date)`.
+| Estado | Firmas (F) | Historial (H) | Web activa | Condición (C) | Vuelta atrás |
+|---|---|---|---|---|---|
+| 1. Migraciones sin aplicar | antiguas | 0 filas | anterior | — | Nada que deshacer |
+| 2. Aplicadas, web anterior | nuevas | 2 filas | anterior | 0 | Ya es la vuelta atrás de §10.5 |
+| 3. Aplicadas, web nueva, sin saldos a favor | nuevas | 2 filas | nueva | 0 | §10.5: volver a la web anterior |
+| 4. Aplicadas, web nueva, algún saldo a favor | nuevas | 2 filas | nueva | > 0 | **Parada.** §10.5, caso C > 0 |
+| 5. Esquema revertido, historial sin reparar | antiguas | 2 filas | anterior | cualquiera | §10.7 |
+| 6. Historial reparado, esquema sin revertir | nuevas | 0 filas | cualquiera | cualquiera | §10.7. **No hagas `db push`** |
+
+**Señal de parada:** cualquier combinación que no esté en la tabla. Por ejemplo, solo una de las dos versiones en el historial, o las firmas de 000000 sin las tres funciones de 000001. No se ensayó: compara cada migración por separado con F y H antes de hacer nada.
+
+Para la comprobación previa del despliegue, la vía normal y la señal de «listo», ver §10.0–10.3.
+
+### 10.5 Volver a la web anterior (con la base migrada)
+
+Es la vuelta atrás preferida, **pero solo si la condición C da 0.** Revierte solo la web y deja las migraciones puestas.
+
+**Paso 1.** Ejecuta C y apunta D.
+- Si C da 0, sigue.
+- Si C da más de 0, **para**: ve al caso C > 0, más abajo.
+
+**Paso 2.** Publica la web anterior.
+
+**Paso 3.** Ejecuta C otra vez justo después de publicar. Tiene que seguir en 0, y D tiene que ser igual.
+
+**Comprobación en la web anterior** (sin guardar nada en las tarjetas):
+- `/configuracion/bancos` → «¿No cuadra? Hacer un ajuste» → una tarjeta → escribe su deuda sin signo.
+- Tiene que salir «El saldo cuadra: no hace falta ningún ajuste.» con Guardar deshabilitado.
+
+**Ensayado con C = 0 (estado 3 → 2): APROBADO.** Base migrada; antes, la web nueva había guardado un ajuste de banco de +10,00 € («Ajuste guardado. El saldo ya cuadra.»). Con la web anterior:
+
+| Acción | Resultado |
+|---|---|
+| Tarjeta en −52,51, «52,51» | «El saldo cuadra: no hace falta ningún ajuste.», Guardar deshabilitado |
+| Tarjeta en −52,51, «-52,51» | «El saldo cuadra: no hace falta ningún ajuste.», Guardar deshabilitado |
+| Banco, 1.020,00 | «Se creará un ajuste de +10,00 €» · «Saldo en la app: 1.010,00 € · Saldo real: 1.020,00 €» |
+| Guardar el banco | «Ajuste guardado. El saldo ya cuadra.» |
+| Reintento del banco con 1.020,00 | «El saldo cuadra: no hace falta ningún ajuste.», Guardar deshabilitado |
+
+Datos del usuario de prueba:
+- Antes: banco 1.010,00, tarjeta −52,51, patrimonio 957,49, 1 ajuste.
+- Después: banco 1.020,00, tarjeta −52,51, patrimonio 967,49, 2 ajustes.
+- C = 0 antes y después.
+
+**Caso C > 0 (estado 4): no vuelvas a la web anterior.**
+
+La web anterior no sabe declarar «a favor». Con la base migrada, cualquier importe que se escriba en un pasivo se lee como deuda.
+
+En el ensayo, la web nueva guardó «Tengo saldo a favor» 52,51 en la tarjeta:
+- aviso: «Ajuste guardado. Tarjeta B: antes debes 52,51 €, ahora 52,51 € a favor. Efecto en tu patrimonio: +105,02 €.»;
+- la tarjeta pasó a +52,51 y el patrimonio, de 967,49 a 1.072,51;
+- C pasó de `0|0` a `1|1`.
+
+Después, la web anterior mostró con «52,51», y también con «-52,51»:
+- «Se creará un ajuste de -105,02 €»
+- «Saldo en la app: 52,51 € · Saldo real: -52,51 €»
+- **Guardar habilitado.**
+
+No se pulsó Guardar: los datos quedaron idénticos. Guardar devolvería la tarjeta a deuda y bajaría el patrimonio 105,02 €; está comprobado en el ensayo anterior (c-paso5) con la llamada exacta, en una transacción que se deshizo.
+
+Vías de recuperación que conservan los ajustes:
+
+| Vía | Qué es | Ensayado | Resultado |
+|---|---|---|---|
+| (a) Arreglar hacia delante (**recomendada**) | Mantén la web nueva y corrige el fallo con una versión nueva de la web, sin volver atrás. | Sí, la web nueva con la tarjeta a +52,51 | Al abrir la hoja, el selector sale en «Debo dinero». Con «Tengo saldo a favor» + 52,51: «El saldo cuadra», Guardar deshabilitado. Con «Debo dinero» + 52,51: «Se creará un ajuste de -105,02 €» · «Ahora: 52,51 € a favor · Después: debes 52,51 €» · «Efecto en tu patrimonio: -105,02 €». Es explícito. Inicio muestra el patrimonio de 1.072,51. |
+| (b) Volver a la web anterior solo con C = 0 | Lo de arriba: se decide con C, no a ojo. | Sí (C = 0) | APROBADO |
+| (c) Esperar a que C dé 0 por el uso normal | Los movimientos normales (gastos con la tarjeta) devuelven el pasivo a deuda sin tocar ningún ajuste. Cuando C da 0, se aplica (b). | Sí: un gasto nuevo de 60,00 € con la tarjeta | Tarjeta +52,51 → −7,49, C `1\|1` → `0\|0`, los 3 ajustes intactos. La web anterior, con «7,49» y con «-7,49»: «El saldo cuadra», Guardar deshabilitado. |
+| Volver a la web anterior con C > 0 y «no hacer ajustes en esas tarjetas» | Depende solo de la disciplina: Guardar sigue habilitado. | Reproducido el riesgo | **No aceptada** |
+
+No ensayado:
+- Que un pasivo pase a saldo a favor por otras vías mientras la web anterior está activa (pagar la tarjeta de más, una devolución o un traspaso). Por eso C se vuelve a ejecutar justo después de publicar (paso 3).
+- La ventana del caché de PostgREST durante el cambio de web (ver §10.0–10.3).
+
+### 10.6 Revertir el esquema y reparar el historial (dos pasos distintos)
+
+Úsalo solo si las migraciones mismas dan problemas y arreglar hacia delante no es posible. **Revertir el esquema** (los `.down.sql`) y **reparar el historial** (`migration repair`) son dos operaciones distintas. Cada una deja un estado intermedio con sus propias señales (§10.7).
+
+Antes de revertir, ten en cuenta:
+- **Vuelve el bug de S3-01.** Con el esquema revertido, en un pasivo el signo del texto vuelve a decidir: «52,51» se lee como saldo a favor. En el ensayo, con la tarjeta en −7,49, la llamada de la web anterior con «7.49» pasó de `diferencia 0` a `diferencia 14.98, sentido suma`.
+- **La web nueva no funciona en pasivos con el esquema revertido.** La llamada con `p_tipo_saldo` devolvió 404 `PGRST202` («Could not find the function public.calcular_ajuste(p_cuenta, p_saldo_real, p_tipo_saldo) in the schema cache»). Por eso la web anterior va primero.
+- Con un pasivo a favor y el esquema revertido, «52,51» cuadra y «-52,51» propone «-105,02 €». **El mismo texto cambia de significado según la versión de la base.** Esto se observó en el ensayo anterior (c-paso6), no en este.
+
+**Paso 0.** Publica la web anterior (§10.5). Ejecuta F, H, C y D y apúntalos.
+
+**Paso 1. Revertir el esquema, en orden inverso y cada fichero en una transacción:**
+
+```bash
+psql "<cadena de conexión>" -1 -v ON_ERROR_STOP=1 -f supabase/rollback/20261201000001_trazabilidad_devoluciones.down.sql
+psql "<cadena de conexión>" -1 -v ON_ERROR_STOP=1 -f supabase/rollback/20261201000000_ajuste_pasivos.down.sql
+```
+
+```sql
+notify pgrst, 'reload schema';
+```
+
+La cadena de conexión la escribes tú; no pasa por ninguna conversación. Ensayado (con `docker exec … psql -1 -v ON_ERROR_STOP=1`):
+- 000001: tres `DROP FUNCTION`, exit 0.
+- 000000: `DROP`, `DROP`, `CREATE`, `CREATE`, `REVOKE`, `GRANT`, exit 0.
+
+**Comprobación:**
+- F solo da `calcular_ajuste(uuid,text,date)` y `crear_ajuste(uuid,text,text,text,date)`, con anon = false y authenticated = true.
+- H **sigue dando las 2 filas**: ahora estás en el estado 5.
+- D es idéntica. En el ensayo: 4 movimientos, 3 ajustes, Σ 185,02 antes y después; tarjeta −7,49 y patrimonio 1.012,51 sin cambios.
+
+**Señal de parada:** si un `.down.sql` falla, su transacción se deshace entera. No sigas con el siguiente. Vuelve a ejecutar F y H y decide con la tabla de §10.4.
+
+**Paso 2. Reparar el historial** (solo después del paso 1 y con F ya en las firmas antiguas):
+
+```bash
+npx -y supabase@2.121.0 migration repair --status reverted 20261201000001 20261201000000 --linked
+```
+
+Ensayado con `--db-url` local. En la 2.121.0, `migration repair --help` admite `--db-url`, `--linked` y `--local`. Salida:
+
+```
+Repaired migration history: [20261201000001 20261201000000] => reverted
+{"versions":["20261201000001","20261201000000"],"status":"reverted","repairAll":false,"message":"Migration history repaired"}
+```
+
+**Comprobación:**
+- H da 0 filas.
+- F y D, sin cambios.
+- El estado equivale al 1, «migraciones sin aplicar», con los datos conservados.
+
+**Volver a aplicar más adelante.** Es la vía normal de §10.0–10.3. En el ensayo, tras reparar:
+
+```
+$ db push --dry-run
+Would push these migrations:
+ • 20261201000000_ajuste_pasivos.sql
+ • 20261201000001_trazabilidad_devoluciones.sql
+$ db push
+Applying migration 20261201000000_ajuste_pasivos.sql...
+Applying migration 20261201000001_trazabilidad_devoluciones.sql...
+{"upToDate":false,...,"message":"Finished supabase db push."}
+```
+
+Después, con el NOTIFY:
+- F volvió a las firmas nuevas, con anon = false y authenticated = true.
+- H volvió a 2 filas, en orden 000000 y 000001.
+- D quedó idéntica.
+- La llamada con `p_tipo_saldo` volvió a dar 200.
+
+### 10.7 Estados intermedios: señales y recuperación
+
+**Estado 5: esquema revertido con el historial sin reparar.**
+- Señales: F en las firmas antiguas y H con 2 filas.
+- `db push` no hace nada. En el ensayo: `{"upToDate":true,...,"message":"Local database is up to date."}`. En remoto, el mensaje equivalente es «Remote database is up to date.», según la revisión r6, que no se ensayó aquí con `--linked`.
+- **«Up to date» con F en las firmas antiguas es una señal de parada:** la base no tiene las migraciones aunque el historial diga que sí.
+- Recuperación ensayada: el paso 2 de §10.6 (`migration repair --status reverted …`) y, si se quiere volver a aplicar, `db push`. Los datos quedaron idénticos.
+
+**Estado 6: historial reparado con el esquema sin revertir.** Por ejemplo, alguien ejecutó `migration repair --status reverted` sin haber ejecutado los `.down.sql`.
+- Señales: F en las firmas nuevas y H con 0 filas. `db push --dry-run` lista las dos migraciones.
+- **Señal de parada: no hagas `db push`.**
+- En el ensayo, `db push` falló con `DbPushApplyError: ERROR: function "calcular_ajuste" already exists with same argument types (SQLSTATE 42723)`, al aplicar 000000.
+- No se aplicó nada: tampoco 000001. F, H (0 filas) y D quedaron sin cambios, y la llamada con `p_tipo_saldo` siguió dando 200.
+- Si ves `42723` en un `db push`, para. Significa que el historial no coincide con el esquema.
+- Recuperación ensayada: devolver el historial a la realidad, sin tocar el esquema ni los datos:
+
+  ```bash
+  npx -y supabase@2.121.0 migration repair --status applied 20261201000000 20261201000001 --linked
+  ```
+
+  En el ensayo: `Repaired migration history: [20261201000000 20261201000001] => applied`. Después, `db push` → `{"upToDate":true,...}`, H con 2 filas y D idéntica.
+
+**Mezcla de métodos.** Si una migración se aplicó a mano en el SQL Editor sin `db push`, el historial no la registra y se llega al estado 6. La recuperación es la misma, `repair --status applied` (revisión r7).
+
+**Pendiente en remoto (no ensayado):**
+- `migration repair` y `db push` con `--linked` contra el proyecto real, a través de su pooler.
+- Los `.down.sql` contra producción: con `psql -1`, o en el SQL Editor, donde no se ha comprobado que el fichero se ejecute en una sola transacción.
+- El mensaje exacto de «up to date» en remoto.
+- La consulta C sobre los datos reales. Se probó con 0 y con 1 pasivo a favor, en una base con un solo usuario.
