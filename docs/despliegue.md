@@ -130,70 +130,166 @@ Variables de la web: solo `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` (la cla
 - [ ] El atajo del iPhone registra un movimiento con su token.
 - [ ] Una llamada manual al cron sin `x-cron-secret` → 401.
 
-## 10. Ajuste de tarjetas y préstamos (S3-01): `20261201000000_ajuste_pasivos.sql`
+## 10. Ajuste de pasivos (S3-01) y trazabilidad de devoluciones: migraciones `20261201000000` y `20261201000001`
 
-La migración cambia `calcular_ajuste` y `crear_ajuste`: añade el parámetro `p_tipo_saldo` (`'deuda'` / `'a_favor'`) al final, con valor por defecto `NULL`. En un pasivo, `NULL` equivale a deuda. Las cuentas que no son pasivos no cambian.
+Este despliegue lleva **dos migraciones** y una web nueva que necesita las dos:
 
-Este procedimiento se ensayó en local (03/12/2026) con un usuario descartable y una tarjeta que debía 52,51 €. Lo que sigue es lo que se comprobó en ese ensayo. La migración `20261201000001` no forma parte de este ensayo.
+| Versión | Fichero | Qué cambia | Depende de |
+|---|---|---|---|
+| `20261201000000` | `20261201000000_ajuste_pasivos.sql` | `DROP` + `CREATE` de `calcular_ajuste` y `crear_ajuste` con el parámetro nuevo `p_tipo_saldo` (`'deuda'` / `'a_favor'`, por defecto `NULL`, que en un pasivo equivale a deuda). Firmas nuevas: `calcular_ajuste(uuid,text,date,text)` y `crear_ajuste(uuid,text,text,text,date,text)`. | `valor_cuenta`, `leer_saldo`, `hoy_usuario`, el tipo `sentido_ajuste` y las tablas `cuentas` y `movimientos` (migraciones anteriores) |
+| `20261201000001` | `20261201000001_trazabilidad_devoluciones.sql` | Crea tres funciones de lectura: `entradas_salidas_filtro(text,tipo_movimiento,date,date,uuid,metodo_pago,uuid)`, `conciliacion_gastos_netos(date,date)` y `devoluciones_desplazadas_periodo(date,date)`. | `movimientos_filtrados` y los tipos `tipo_movimiento` y `metodo_pago` (migraciones anteriores) |
 
-### 10.1 Orden: primero la base, después la web
+En las cinco: `security invoker`, `execute` solo para `authenticated` (`anon = false`).
 
-1. Aplica la migración y comprueba que está lista (10.2).
-2. Después, publica la web nueva y haz la comprobación del punto 10.3.
+- Las dos son **independientes**: se probaron en los dos órdenes.
+- **Las dos van antes que la web nueva.** Sin la 000000, la hoja de ajuste falla en pasivos. Sin la 000001, Movimientos no calcula el resumen (§10.3).
+- Cada fichero va en **su propia transacción**: el `DROP`, el `CREATE` y la fila del historial se confirman juntos, y si algo falla a mitad, el fichero se deshace entero.
 
-¿Por qué en este orden?
-- **La web anterior funciona con la base migrada.** Se probó: ajuste real en un banco, ajuste real en la tarjeta y reintento. En la tarjeta, la web anterior manda el saldo sin `p_tipo_saldo`, así que la base lo lee como deuda. Con la tarjeta en −52,51, tanto «52,51» como «-52,51» dan «El saldo cuadra: no hace falta ningún ajuste.».
-- **La web nueva NO funciona con la base sin migrar.** En una tarjeta, la vista previa muestra «No se ha podido guardar. Inténtalo de nuevo.» y PostgREST responde 404 `PGRST202`. En un banco sí funciona.
+Todo lo que sigue se ensayó el 03/12/2026 con `supabase@2.121.0 db push --db-url` contra un stack Supabase local completo y descartable (db, kong, PostgREST y auth), con la web anterior (`46ec576`) y la nueva. Es el mismo código de `db push` que `--linked`. **La paridad con producción está pendiente** (§10.0, al final).
 
-### 10.2 Señal de «migración lista»
+### 10.0 Reglas y señales de parada
 
-Ejecuta el fichero entero de una vez. Si lo haces con `psql`, usa `-1 -v ON_ERROR_STOP=1`: el fichero no lleva `BEGIN`/`COMMIT` y, sin `-1`, hay un instante entre el `DROP` y el `CREATE` en que las funciones no existen. Esa ventana no se midió en el ensayo.
+**Una sola vía para aplicar las migraciones:**
 
-En el SQL Editor (rol `postgres`):
-
-```sql
--- 1) Firmas nuevas (deben salir exactamente estas dos)
-select p.oid::regprocedure from pg_proc p where proname in ('calcular_ajuste','crear_ajuste');
---    calcular_ajuste(uuid,text,date,text)
---    crear_ajuste(uuid,text,text,text,date,text)
-
--- 2) Permisos: anon = false y authenticated = true en las dos
-select p.oid::regprocedure,
-       has_function_privilege('anon', p.oid, 'execute')          as anon,
-       has_function_privilege('authenticated', p.oid, 'execute') as authenticated
-from pg_proc p where proname in ('calcular_ajuste','crear_ajuste');
-
--- 3) Recarga del caché de esquema de PostgREST (siempre; no hace daño)
-notify pgrst, 'reload schema';
+```sh
+npx -y supabase@2.121.0 db push --linked
 ```
 
-**El caché de PostgREST.** Esto es lo que pasó en el ensayo:
-- Justo después de aplicar la migración, antes de recargar nada, la llamada con `p_tipo_saldo` devolvió 404 `PGRST202` («Could not find the function public.calcular_ajuste(p_cuenta, p_saldo_real, p_tipo_saldo) in the schema cache»).
-- En ese mismo instante, la llamada sin `p_tipo_saldo` (la de la web anterior) devolvió 200, ya con la regla nueva.
-- Tres segundos después, la llamada con `p_tipo_saldo` ya devolvía 200 sin hacer `NOTIFY`. En local hay un disparador de eventos (`pgrst_ddl_watch`) que recarga el caché solo.
+- Versión fija **2.121.0**: la de los scripts del repo y la del ensayo. Con otra versión, repite el ensayo antes.
+- Se lanza desde la raíz del repo, con el proyecto ya enlazado (`supabase link`, lo haces tú) y la contraseña de la base escrita por ti en tu terminal. Nunca en este documento.
+- `config.toml` no tiene `[db.vault]`, así que el push no toca secretos del Vault.
 
-No des por hecho que en producción pasa lo mismo:
-- comprueba si ese disparador existe con `select evtname from pg_event_trigger where evtname like 'pgrst%';`;
-- haz el `NOTIFY` de todas formas.
+**Prohibido aplicar estas migraciones a mano** (SQL Editor, `psql`, `psql -1`) y **prohibido mezclar** la vía manual con `db push`. Las dos mezclas se ensayaron:
+- **Aplicada a mano sin registrar.** `db push` intenta aplicarla otra vez y falla con `ERROR: function "calcular_ajuste" already exists with same argument types (SQLSTATE 42723)`. Además se para ahí, así que **la 000001 tampoco se aplica**. El `--dry-run` no lo avisa: lista las dos como pendientes.
+- **Registrada en el historial sin las funciones** (por ejemplo, un `.down.sql` manual sin reparar el historial). `db push --dry-run` lista solo la 000001: **la 000000 se salta sin avisar** y la base se queda con las funciones antiguas.
 
-**Señal final, por PostgREST.** La web nueva es la llamada de prueba. En `/configuracion/bancos` → «¿No cuadra? Hacer un ajuste», elige una tarjeta, marca «Debo dinero» y escribe lo que debe. Si la vista previa dice «El saldo cuadra: no hace falta ningún ajuste.» (o «Se creará un ajuste de …»), PostgREST ya conoce la firma nueva. Si dice «No se ha podido guardar. Inténtalo de nuevo.», vuelve a lanzar el `NOTIFY` y prueba otra vez.
+**Señales de parada.** Si sale cualquiera de estas, **no sigas, no apliques nada a mano y escala**. La reparación del historial está en §10.4–10.6.
+1. La comprobación previa (§10.1) termina con `ERROR: PARAR: …`.
+2. El `--dry-run` lista algo distinto de exactamente esos dos ficheros.
+3. `db push` termina con un error, cualquiera.
+4. Después del push y del `NOTIFY`, `comprobar-rpc.ts` sigue sin `LISTO`, o da `FALLO`.
 
-### 10.3 Comprobación de la web tras desplegar
+**Pendiente de ensayar en remoto.** No hay ningún proyecto remoto descartable, así que con `--linked` no se ha probado nada. Cuando exista uno, hay que repetir en él, con la base en el estado de producción (sin las dos migraciones):
+- **La atomicidad por fichero a través de la conexión de `--linked`.** Es el experimento `rev-despliegue`: sondeo de `pg_proc` durante el push, con `pg_sleep` entre `DROP` y `CREATE`. Debe dar 0 muestras sin las dos funciones.
+- **Si existen `pgrst_ddl_watch` y `pgrst_drop_watch`.** Se mira con `select evtname, evtenabled from pg_event_trigger where evtname like 'pgrst%';`.
+- **Los tiempos de la ventana del caché**, con y sin `NOTIFY` (§10.2).
+- **La secuencia entera de §10.1–10.2** con los dos scripts: `historial-vs-esquema.sql` debe dar «pendiente» y luego «aplicada», y `comprobar-rpc.ts` debe dar exit 1 antes y exit 0 después.
+- **Si el OpenAPI de PostgREST (`/rest/v1/`) responde a la clave anon** y qué lista.
 
-No guardes nada: basta con mirar la vista previa y cancelar.
+### 10.1 Comprobación previa (antes del push)
+
+1. **El historial frente al esquema.** En el SQL Editor (rol `postgres`), pega y ejecuta `scripts/despliegue/historial-vs-esquema.sql` entero. Solo lee.
+   - Esperado en producción hoy, las dos «pendiente»:
+
+     ```
+          version     | en_historial | firmas_nuevas_presentes | firmas_antiguas_presentes
+     ----------------+--------------+-------------------------+---------------------------
+      20261201000000 | f            |                       0 |                         2
+      20261201000001 | f            |                       0 |
+     ```
+   - Si da `ERROR: PARAR: el historial de migraciones no coincide con el esquema. …`, **para** (§10.0). Ejemplo ensayado de una 000000 aplicada a mano: `20261201000000: DISCREPANCIA (historial=f, firmas nuevas=2/2, antiguas=0/2)`.
+   - Con `psql` sirve igual: `psql "<conexión>" -X -v ON_ERROR_STOP=1 -f scripts/despliegue/historial-vs-esquema.sql`. Devuelve exit 0 si todo cuadra y exit 3 si hay que parar.
+2. **Lo que se va a aplicar:**
+
+   ```sh
+   npx -y supabase@2.121.0 db push --linked --dry-run
+   ```
+
+   Debe listar exactamente estos dos ficheros y nada más:
+
+   ```
+   DRY RUN: migrations will *not* be pushed to the database.
+   Would push these migrations:
+    • 20261201000000_ajuste_pasivos.sql
+    • 20261201000001_trazabilidad_devoluciones.sql
+   ```
+
+   El `--dry-run` no compara el historial con el esquema. Por eso el paso 1 es obligatorio.
+3. **El comprobador de PostgREST, en vacío.** Esto confirma que apunta al proyecto correcto. Prepara un fichero de entorno con `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` de producción (los escribes tú) y lanza:
+
+   ```sh
+   node --env-file=<fichero> scripts/despliegue/comprobar-rpc.ts
+   ```
+
+   Antes del push tiene que decir `NO LISTO: 5 de 5` (las 5 con `FALTA … 404 PGRST202`) y salir con exit 1.
+
+### 10.2 Aplicación y señal de «migraciones listas»
+
+1. **Aplica:** `npx -y supabase@2.121.0 db push --linked`. Confirma la lista, que deben ser los mismos dos ficheros. Salida del ensayo:
+
+   ```
+   Applying migration 20261201000000_ajuste_pasivos.sql...
+   Applying migration 20261201000001_trazabilidad_devoluciones.sql...
+   {"upToDate":false,"dryRun":false,"migrations":["20261201000000_ajuste_pasivos.sql","20261201000001_trazabilidad_devoluciones.sql"],…,"message":"Finished supabase db push."}
+   ```
+
+   Cualquier error es una señal de parada.
+2. **El historial frente al esquema, otra vez.** Vuelve a ejecutar `historial-vs-esquema.sql`. Ahora las dos deben salir con `en_historial = t`: la 000000 con `2 | 0` y la 000001 con `3`.
+3. **Recarga el caché de PostgREST, siempre:** `notify pgrst, 'reload schema';` en el SQL Editor.
+4. **Señal de «listo», por PostgREST:** `node --env-file=<fichero> scripts/despliegue/comprobar-rpc.ts`.
+   - El script llama como `anon` a las 5 RPC, con todos los parámetros de la firma nueva por nombre.
+   - `401 42501 permission denied` prueba dos cosas: que PostgREST ya tiene esa firma en su caché y que `anon` no puede ejecutarla. La función no llega a ejecutarse.
+   - Listo es esto, con exit 0:
+
+     ```
+     OK    20261201000000  calcular_ajuste(p_cuenta, p_saldo_real, p_fecha, p_tipo_saldo)  → 401 42501 permission denied for function calcular_ajuste
+     OK    20261201000000  crear_ajuste(p_cuenta, p_saldo_real, p_nota, p_concepto, p_fecha, p_tipo_saldo)  → 401 42501 permission denied for function crear_ajuste
+     OK    20261201000001  entradas_salidas_filtro(p_q, p_tipo, p_desde, p_hasta, p_categoria, p_metodo, p_cuenta)  → 401 42501 …
+     OK    20261201000001  conciliacion_gastos_netos(p_desde, p_hasta)  → 401 42501 …
+     OK    20261201000001  devoluciones_desplazadas_periodo(p_desde, p_hasta)  → 401 42501 …
+     LISTO: PostgREST sirve las 5 firmas nuevas y anon no puede ejecutarlas.
+     ```
+   - `FALTA … 404 PGRST202`: el caché no se ha recargado. Repite el `NOTIFY` y vuelve a lanzar el script. Si sigue faltando, **para**.
+   - `FALLO`: **para**. Por ejemplo, un `2xx` significaría que `anon` puede ejecutar la función.
+   - La comprobación es por PostgREST y no por `pg_proc`. En la ventana del caché (abajo), `pg_proc` ya tiene las firmas nuevas mientras PostgREST todavía responde 404.
+   - El OpenAPI de PostgREST no sirve como señal: con la clave anon solo lista lo que anon puede ejecutar. En local, `/rest/v1/` con anon mostró solo `/rpc/registrar_movimiento`, y con el JWT de un usuario mostró las 5.
+
+**La ventana del caché de PostgREST** (ensayo local):
+- **Con la recarga automática** (`pgrst_ddl_watch` activo, como en la imagen local):
+  - El push imprimió «Finished supabase db push.» y PostgREST siguió dando `404 PGRST202` a las firmas nuevas unos **0,9 s** más (sondeo cada ~25 ms). Mientras, la llamada sin `p_tipo_saldo` ya daba 200 con la regla nueva.
+- **Sin recarga automática** (disparadores desactivados solo en el stack de ensayo):
+  - La ventana **no se cierra sola**: más de 80 s después del push, las firmas nuevas seguían en `404 PGRST202`.
+  - El `NOTIFY` la cerró: 200 a los **209 ms**.
+  - Por eso el `NOTIFY` es obligatorio aunque exista el disparador.
+- **Esos disparadores no se pueden desactivar como `postgres`:**
+  - el dueño es `supabase_admin` (`ERROR: must be owner of event trigger pgrst_ddl_watch`);
+  - en producción no se tocan;
+  - solo hay que comprobar si existen (§10.0).
+- **La web anterior dentro de la ventana** (COMMIT hecho y caché sin recargar) funciona, y ya con la regla nueva:
+  - `calcular_ajuste` sin `p_tipo_saldo`: 200.
+  - Tarjeta en −52,51 con «52,51»: «El saldo cuadra: no hace falta ningún ajuste.» y Guardar deshabilitado.
+  - Con «60»: «Se creará un ajuste de -7,49 €» → «Ajuste guardado. El saldo ya cuadra.», y la tarjeta queda en −60,00.
+  - La llamada exacta de la web anterior a `crear_ajuste`, repetida, devuelve 200 con `id` NULL.
+- **La web nueva dentro de la ventana** recibe 404 `PGRST202` en las 5 RPC nuevas. Por eso se publica solo después del «listo».
+
+### 10.3 Activación de la web nueva
+
+**Solo después de `LISTO` (exit 0)** en el paso 4 de §10.2. Después, comprueba en la web sin guardar nada: mira la vista previa y cancela.
 
 - [ ] `/configuracion/bancos` → «¿No cuadra? Hacer un ajuste» → en «Cuenta a corregir», una **tarjeta**:
   - [ ] Aparecen «Debo dinero» (marcado por defecto) y «Tengo saldo a favor».
   - [ ] La pregunta dice «¿Cuánto debes ahora en {tarjeta}?».
   - [ ] Con «Debo dinero» y la deuda actual escrita sin signo: «El saldo cuadra: no hace falta ningún ajuste.» y Guardar deshabilitado.
-  - [ ] Con «Tengo saldo a favor» y el mismo importe, la vista previa anticipa el efecto antes de confirmar. Con 52,51 € de deuda, el ensayo mostró:
+  - [ ] Con «Tengo saldo a favor» y el mismo importe, la pregunta pasa a «¿Cuánto tienes a favor en {tarjeta}?» y la vista previa anticipa el efecto antes de confirmar. Con 52,51 € de deuda, el ensayo mostró:
     - «Se creará un ajuste de +105,02 €»
     - «Ahora: debes 52,51 € · Después: 52,51 € a favor»
     - «Efecto en tu patrimonio: +105,02 €»
     - «La cuenta pasará de deber dinero a tener saldo a favor. Comprueba que es lo que te muestra el banco.»
-- [ ] La misma hoja con un **banco**: no hay selector deuda/a favor, la pregunta es «¿Cuánto tienes ahora en {banco}?» y la vista previa dice «Saldo en la app: … · Saldo real: …».
+- [ ] La misma hoja con un **banco**: no hay selector deuda/a favor, la pregunta es «¿Cuánto tienes ahora en {banco}?» y la vista previa dice «Saldo en la app: … · Saldo real: …» (o «El saldo cuadra…»).
+- [ ] `/movimientos` sin filtros: el bloque «Resumen de tus movimientos» muestra cifras (Movimientos, Neto, Entradas, Salidas…). **No** debe aparecer «No se ha podido calcular el resumen.».
+- [ ] `/movimientos?desde=2026-11-01&hasta=2026-11-30`, o cualquier rango: aparece «Cómo se llega a tus gastos netos del 01/11/2026 al 30/11/2026». Debajo van las filas Gastos, Devoluciones… y «Diferencia (por compra menos por abono)», o la lista de devoluciones desplazadas. **No** debe aparecer «No se ha podido calcular el desglose de los gastos netos.».
 
 Si se llega a guardar un ajuste en un pasivo, el aviso es «Ajuste guardado. {tarjeta}: antes debes 52,51 €, ahora 52,51 € a favor. Efecto en tu patrimonio: +105,02 €.». Un reintento con el mismo importe da «El saldo cuadra…» y no crea nada. Si se llama dos veces a `crear_ajuste`, la segunda devuelve `id` NULL.
+
+**Por qué no se publica antes.** En el ensayo se publicó la web nueva con la 000000 aplicada y la 000001 **sin aplicar**. `comprobar-rpc.ts` daba `NO LISTO: 3 de 5`. Lo que vio el usuario:
+- **La hoja de ajuste** funcionaba: deuda 52,51 → «El saldo cuadra…» y a favor → +105,02 €.
+- **Inicio** se veía normal.
+- **`/movimientos` sin filtros:** la lista cargaba, pero el resumen decía «No se ha podido calcular el resumen.».
+- **`/movimientos` con rango:**
+  - «Cómo se llega a tus gastos netos del 01/11/2026 al 30/11/2026» seguido de «No se ha podido calcular el desglose de los gastos netos.»;
+  - y además «No se ha podido calcular el resumen.».
+
+Con la 000000 sin aplicar o sin recargar, la hoja de ajuste de una tarjeta muestra (ensayo del 03/12, rama C) «No se ha podido guardar. Inténtalo de nuevo.» (PostgREST 404 `PGRST202`).
 
 ### 10.4 Volver a la web anterior (con la base migrada)
 
