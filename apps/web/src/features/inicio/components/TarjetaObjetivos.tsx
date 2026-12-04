@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import toast from 'react-hot-toast';
 import { Pencil, Trash2 } from 'lucide-react';
@@ -31,6 +31,39 @@ export const RUTA_OBJETIVOS = '/objetivos';
 const CLASE_ICONO =
   'area-tactil inline-flex size-8 items-center justify-center rounded-lg text-apagado transition-colors hover:bg-superficie-2 hover:text-texto focus-visible:outline-2 focus-visible:outline-acento';
 
+/** Primer campo del formulario de alta (el tipo de objetivo). */
+const SELECTOR_CAMPO = 'input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])';
+
+/**
+ * El formulario de alta dentro de la tarjeta, envuelto (FormObjetivo no cambia: también lo usa
+ * Configuración): al abrirse lleva el foco a su primer campo y Escape lo cierra como Cancelar.
+ */
+function AltaEnLinea({ onCerrar }: { onCerrar: () => void }) {
+  const caja = useRef<HTMLDivElement>(null);
+  const cerrarRef = useRef(onCerrar);
+  useEffect(() => {
+    cerrarRef.current = onCerrar;
+  }, [onCerrar]);
+  useEffect(() => {
+    const el = caja.current;
+    if (!el) return;
+    el.querySelector<HTMLElement>(SELECTOR_CAMPO)?.focus();
+    // Escape desde cualquier campo del formulario (el evento sube hasta aquí).
+    const alPulsar = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      cerrarRef.current();
+    };
+    el.addEventListener('keydown', alPulsar);
+    return () => el.removeEventListener('keydown', alPulsar);
+  }, []);
+  return (
+    <div ref={caja}>
+      <FormObjetivo onHecho={onCerrar} onCancelar={onCerrar} />
+    </div>
+  );
+}
+
 function esErrorRed(e: unknown): boolean {
   return typeof e === 'object' && e !== null && (e as { codigo?: unknown }).codigo === 'red';
 }
@@ -54,6 +87,20 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
   const { locale } = useIdioma();
   const progreso = useInicioProgresoObjetivosQuery(hoy);
   const [formAbierto, setFormAbierto] = useState(false);
+  const botonAnadir = useRef<HTMLButtonElement>(null);
+  // Al cerrar el alta (guardar, Cancelar o Escape), el foco vuelve a «+ Añadir objetivo», que
+  // reaparece en ese render: se enfoca después de pintarlo.
+  const devolverFoco = useRef(false);
+  const cerrarAlta = () => {
+    devolverFoco.current = true;
+    setFormAbierto(false);
+  };
+  useEffect(() => {
+    if (!formAbierto && devolverFoco.current) {
+      devolverFoco.current = false;
+      botonAnadir.current?.focus();
+    }
+  }, [formAbierto]);
   const [editando, setEditando] = useState<ProgresoObjetivo | null>(null);
   const [eliminando, setEliminando] = useState<ProgresoObjetivo | null>(null);
   const [errorEliminar, setErrorEliminar] = useState<string | null>(null);
@@ -81,16 +128,27 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
   };
 
   return (
-    <Card
-      titulo={t('objetivos.titulo', { mes: mesLargo(hoy, locale) })}
-      accion={
-        !formAbierto && (
-          <Button variante="secundario" tamano="sm" onClick={() => setFormAbierto(true)}>
+    <Card>
+      {/*
+        Cabecera propia (no la de Card, que deja caer la acción a otra línea): el botón se queda
+        siempre a la derecha del título, en la misma fila; si no cabe, el título se parte.
+      */}
+      <header className="mb-3 flex items-center justify-between gap-2">
+        <h2 className="min-w-0 text-base font-semibold text-texto">
+          {t('objetivos.titulo', { mes: mesLargo(hoy, locale) })}
+        </h2>
+        {!formAbierto && (
+          <Button
+            ref={botonAnadir}
+            variante="secundario"
+            tamano="sm"
+            className="shrink-0 px-2.5! whitespace-nowrap"
+            onClick={() => setFormAbierto(true)}
+          >
             {t('objetivos.anadir')}
           </Button>
-        )
-      }
-    >
+        )}
+      </header>
       <div className="flex flex-col gap-4">
         {progreso.isError ? (
           <ErrorCarga onReintentar={() => void progreso.refetch()} />
@@ -183,7 +241,7 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
           </div>
         )}
 
-        {formAbierto && <FormObjetivo onHecho={() => setFormAbierto(false)} onCancelar={() => setFormAbierto(false)} />}
+        {formAbierto && <AltaEnLinea onCerrar={cerrarAlta} />}
       </div>
 
       <Sheet abierto={editando !== null} onCerrar={() => setEditando(null)} titulo={t('form.tituloEditar')}>

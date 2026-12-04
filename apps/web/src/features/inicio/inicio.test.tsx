@@ -783,6 +783,45 @@ describe('PaginaInicio · objetivos en Inicio (hasta 3)', () => {
     expect(await screen.findByLabelText('Ahorro al mes')).toBeInTheDocument();
   });
 
+  it('«+ Añadir objetivo» comparte fila con el título y va a la derecha (sin partirse)', async () => {
+    escenario({ progreso: [PROGRESO_LIMITE] });
+    pintar();
+    const titulo = await screen.findByRole('heading', { name: 'Objetivos · octubre' });
+    const boton = screen.getByRole('button', { name: '+ Añadir objetivo' });
+    const cabecera = titulo.parentElement;
+    expect(cabecera).toContainElement(boton);
+    expect(cabecera).toHaveClass('flex', 'justify-between');
+    expect(cabecera).not.toHaveClass('flex-wrap');
+    expect(cabecera?.lastElementChild).toBe(boton);
+    expect(boton).toHaveClass('shrink-0', 'whitespace-nowrap');
+  });
+
+  it('al abrir el alta, el foco va a su primer campo', async () => {
+    escenario({ progreso: [PROGRESO_LIMITE] });
+    pintar();
+    await userEvent.click(await screen.findByRole('button', { name: '+ Añadir objetivo' }));
+    const form = await screen.findByRole('form');
+    const primero = form.querySelector('input:not([type=hidden]), select, textarea');
+    expect(primero).not.toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(primero));
+  });
+
+  it('Escape cierra el alta como Cancelar y el foco vuelve a «+ Añadir objetivo»', async () => {
+    escenario({ progreso: [PROGRESO_LIMITE] });
+    pintar();
+    await userEvent.click(await screen.findByRole('button', { name: '+ Añadir objetivo' }));
+    await screen.findByRole('form');
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('form')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: '+ Añadir objetivo' })).toHaveFocus());
+    // Cancelar hace lo mismo.
+    await userEvent.click(screen.getByRole('button', { name: '+ Añadir objetivo' }));
+    await userEvent.click(within(await screen.findByRole('form')).getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('form')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: '+ Añadir objetivo' })).toHaveFocus());
+    expect(sb.llamadas.some((l) => l.insert)).toBe(false);
+  });
+
   it('sin objetivos: el vacío de siempre y el botón de alta', async () => {
     escenario({ progreso: [] });
     pintar();
