@@ -76,7 +76,10 @@ describe('TarjetaCuentas', () => {
     expect(filas()[5]).toHaveTextContent('Efectivo');
     expect(filas()[4]).toHaveTextContent('Banco b4');
     expect(screen.queryByText('Banco b5')).not.toBeInTheDocument();
-    const boton = screen.getByRole('button', { name: /Ver todas las cuentas \(9\)/ });
+    // Centrado al pie, sin contador ni chevron.
+    const boton = screen.getByRole('button', { name: 'Ver todas las cuentas' });
+    expect(boton).toHaveClass('justify-center');
+    expect(boton.querySelector('svg')).toBeNull();
     expect(boton).toHaveAttribute('aria-expanded', 'false');
     await usuario.click(boton);
     expect(filas()).toHaveLength(9);

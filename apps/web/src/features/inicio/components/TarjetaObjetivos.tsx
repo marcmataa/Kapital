@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import toast from 'react-hot-toast';
 import { Pencil, Trash2 } from 'lucide-react';
 import { useEliminarObjetivoMutation } from '@/shared/api/catalogos';
@@ -8,14 +9,23 @@ import { Button, Card, Sheet } from '@/shared/ui';
 import { useInicioProgresoObjetivosQuery, type ProgresoObjetivo } from '../api/inicioApi';
 import { useTextosObjetivo } from '../hooks/useTextosObjetivo';
 import { mesLargo } from '../lib/calculos';
-import { estadoObjetivo } from '../lib/objetivos';
+import { iconoObjetivo } from '../lib/iconosObjetivo';
+import { estadoObjetivo, objetivosDeInicio } from '../lib/objetivos';
 import { BarraObjetivo, enRojo, PastillaEstado } from './BarraObjetivo';
 import { ErrorCarga, Esqueleto } from './Estados';
 import { FormObjetivo } from './FormObjetivo';
 
 interface Props {
   hoy: string;
+  /**
+   * En Inicio: cuántos se ven (3), elegidos por `objetivosDeInicio` (ahorro, excedidos, próximos),
+   * con «Ver todos los objetivos» al pie. Sin límite (página /objetivos): todos, en su orden.
+   */
+  limite?: number;
 }
+
+/** Ruta del listado completo de objetivos, con su gestión (añadir, editar y eliminar). */
+export const RUTA_OBJETIVOS = '/objetivos';
 
 /** Botón de icono de cada objetivo: área táctil de 44 px en móvil (area-tactil) y foco visible. */
 const CLASE_ICONO =
@@ -31,12 +41,14 @@ function esErrorRed(e: unknown): boolean {
  *   (un balance negativo se dibuja hacia la izquierda) y la marca del objetivo; si falta, cuánto,
  *   cuántos días quedan y cuánto hay que ahorrar al día.
  * - Límite de categoría: gasto neto de la categoría frente al límite; pasarse es «Te has pasado X».
- * Cada objetivo lleva su estado con icono, texto y color (nunca solo el color), y dos botones:
+ * Cada fila: icono de línea grande (hucha o el de su categoría, `iconoObjetivo`), nombre con
+ * Editar y Borrar al extremo derecho (alineados con el final de la barra), estado y cifras, barra
+ * y la línea de ayuda. El estado lleva icono, texto y color (nunca solo el color). Los dos botones:
  * editar (todos los campos, en una hoja con el mismo formulario del alta) y eliminar (pide
  * confirmación nombrando el objetivo). Eliminar lo borra de la base, igual que en Configuración: deja de
  * contar en Inicio y en el análisis. Al guardar, la etiqueta 'Objetivos' refresca la lista sola.
  */
-export function TarjetaObjetivos({ hoy }: Props) {
+export function TarjetaObjetivos({ hoy, limite }: Props) {
   const t = useT('inicio');
   const tc = useT('common');
   const { locale } = useIdioma();
@@ -47,9 +59,10 @@ export function TarjetaObjetivos({ hoy }: Props) {
   const [errorEliminar, setErrorEliminar] = useState<string | null>(null);
   const [eliminarObjetivo, estadoEliminar] = useEliminarObjetivoMutation();
 
-  const { nombre, progreso: textoProgreso, detalle } = useTextosObjetivo();
+  const { nombre, progreso: textoProgreso, detalle, categoriaDe } = useTextosObjetivo();
 
   const datos = progreso.currentData;
+  const visibles = datos === undefined || limite === undefined ? datos : objetivosDeInicio(datos, limite);
 
   const pedirEliminar = (o: ProgresoObjetivo) => {
     setErrorEliminar(null);
@@ -89,19 +102,32 @@ export function TarjetaObjetivos({ hoy }: Props) {
         ) : datos.length === 0 ? (
           !formAbierto && <p className="text-sm text-apagado">{t('objetivos.vacio')}</p>
         ) : (
-          <ul className="flex flex-col gap-4">
-            {datos.map((o) => {
+          <ul className="flex flex-col">
+            {(visibles ?? []).map((o) => {
               const estado = estadoObjetivo(o);
               const titulo = nombre(o);
               const linea = detalle(o);
               const texto = textoProgreso(o);
               const textoEstado = t(`objetivos.estado.${estado}`);
+              const { icono: Icono, origen } = iconoObjetivo(o, categoriaDe(o));
               return (
-                <li key={o.objetivo_id} className="flex flex-col gap-2">
-                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
-                    <span className="flex min-w-0 items-center gap-1">
-                      <span className="text-texto">{titulo}</span>
-                      <span className="flex shrink-0 items-center">
+                <li
+                  key={o.objetivo_id}
+                  data-testid="objetivo"
+                  className="flex gap-3 border-t border-borde py-3 first:border-t-0 first:pt-0"
+                >
+                  <Icono
+                    aria-hidden="true"
+                    data-testid="icono-objetivo"
+                    data-icono={origen}
+                    strokeWidth={1.5}
+                    className="mt-1 size-9 shrink-0 text-apagado"
+                  />
+                  <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="min-w-0 pt-1 text-sm font-semibold text-texto">{titulo}</span>
+                      {/* Al extremo derecho: su borde derecho coincide con el final de la barra. */}
+                      <span data-testid="acciones-objetivo" className="flex shrink-0 items-center gap-1">
                         <button
                           type="button"
                           className={CLASE_ICONO}
@@ -119,32 +145,42 @@ export function TarjetaObjetivos({ hoy }: Props) {
                           <Trash2 aria-hidden="true" className="size-4" />
                         </button>
                       </span>
-                    </span>
-                    <span className="flex flex-wrap items-center gap-2">
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
                       <PastillaEstado estado={estado} />
-                      <span className={cx('cifras', enRojo(estado) ? 'text-negativo' : 'text-apagado')}>
-                        {texto}
-                      </span>
-                    </span>
+                      <span className={cx('cifras', enRojo(estado) ? 'text-negativo' : 'text-apagado')}>{texto}</span>
+                    </div>
+                    <BarraObjetivo
+                      objetivo={o}
+                      estado={estado}
+                      etiqueta={titulo}
+                      texto={[texto, textoEstado, ...(linea === null ? [] : [linea])].join(' · ')}
+                    />
+                    {linea !== null && (
+                      <p
+                        data-testid="detalle-objetivo"
+                        className={cx('cifras text-xs', enRojo(estado) ? 'text-negativo' : 'text-apagado')}
+                      >
+                        {linea}
+                      </p>
+                    )}
                   </div>
-                  <BarraObjetivo
-                    objetivo={o}
-                    estado={estado}
-                    etiqueta={titulo}
-                    texto={[texto, textoEstado, ...(linea === null ? [] : [linea])].join(' · ')}
-                  />
-                  {linea !== null && (
-                    <p
-                      data-testid="detalle-objetivo"
-                      className={cx('cifras text-xs', enRojo(estado) ? 'text-negativo' : 'text-apagado')}
-                    >
-                      {linea}
-                    </p>
-                  )}
                 </li>
               );
             })}
           </ul>
+        )}
+
+        {/* En Inicio, al pie y centrado: el listado completo con su gestión. */}
+        {limite !== undefined && datos !== undefined && datos.length > 0 && (
+          <div className="-mt-1 border-t border-borde pt-1">
+            <Link
+              to={RUTA_OBJETIVOS}
+              className="flex min-h-10 items-center justify-center rounded-lg text-sm font-medium text-enlace hover:underline focus-visible:outline-2 focus-visible:outline-acento"
+            >
+              {t('objetivos.verTodos')}
+            </Link>
+          </div>
         )}
 
         {formAbierto && <FormObjetivo onHecho={() => setFormAbierto(false)} onCancelar={() => setFormAbierto(false)} />}

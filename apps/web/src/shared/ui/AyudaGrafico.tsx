@@ -8,12 +8,8 @@ interface Props {
   unidad?: 'dia' | 'mes' | 'categoria';
   /** Qué mide el gráfico («Gasto neto = gastos − devoluciones…»): va antes de cómo usarlo. */
   definicion?: string;
-  /**
-   * Hacia dónde se abre el texto: 'derecha' (por defecto, esquina de una tarjeta), 'izquierda'
-   * (junto a un título) o 'contenedor': a todo el ancho del antepasado posicionado más cercano
-   * (p. ej. la fila `relative` de un título centrado), para que no se salga de la pantalla.
-   */
-  alinear?: 'derecha' | 'izquierda' | 'contenedor';
+  /** Hacia dónde se abre el texto: 'derecha' (por defecto, esquina de una tarjeta) o 'izquierda' (junto a un título). */
+  alinear?: 'derecha' | 'izquierda';
   className?: string;
 }
 
@@ -28,7 +24,7 @@ export function AyudaGrafico({ unidad, definicion, alinear = 'derecha', classNam
   const id = useId();
   const [abierta, setAbierta] = useState(false);
   return (
-    <span className={cx('group inline-flex', alinear !== 'contenedor' && 'relative', className)}>
+    <span className={cx('group relative inline-flex', className)}>
       <button
         type="button"
         aria-label={t(unidad === undefined ? 'grafico.ayudaDefinicionEtiqueta' : 'grafico.ayudaEtiqueta')}
@@ -47,10 +43,8 @@ export function AyudaGrafico({ unidad, definicion, alinear = 'derecha', classNam
         id={id}
         role="tooltip"
         className={cx(
-          'absolute top-full z-10 mt-1 rounded-lg border border-borde bg-superficie-3 px-3 py-2 text-left text-xs font-normal text-texto shadow-tarjeta',
-          alinear === 'contenedor'
-            ? 'inset-x-0 w-auto'
-            : cx('w-64 max-w-[calc(100vw-2rem)]', alinear === 'derecha' ? 'right-0' : 'left-0'),
+          'absolute top-full z-10 mt-1 w-64 max-w-[calc(100vw-2rem)] rounded-lg border border-borde bg-superficie-3 px-3 py-2 text-left text-xs font-normal text-texto shadow-tarjeta',
+          alinear === 'derecha' ? 'right-0' : 'left-0',
           abierta ? 'block' : 'hidden group-hover:block',
         )}
       >

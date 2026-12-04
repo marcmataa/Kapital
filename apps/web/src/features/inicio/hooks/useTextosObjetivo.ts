@@ -6,8 +6,7 @@ import type { ProgresoObjetivo } from '../api/inicioApi';
 import { restarImportes } from '../lib/calculos';
 
 /**
- * Textos de un objetivo, comunes a la tarjeta completa (`TarjetaObjetivos`) y al resumen de
- * Inicio (`ResumenObjetivos`). Las cifras vienen de SQL (`progreso_objetivos`); aquí solo se
+ * Textos de un objetivo, comunes a la tarjeta completa (`TarjetaObjetivos`, en Inicio y en /objetivos). Las cifras vienen de SQL (`progreso_objetivos`); aquí solo se
  * formatean (y el margen de un límite es una resta exacta en céntimos).
  */
 export function useTextosObjetivo() {
@@ -31,10 +30,6 @@ export function useTextosObjetivo() {
       ? t('objetivos.ahorro', { importe: euros(o.importe) })
       : t('objetivos.limite', { categoria: nombreCategoria(o), importe: euros(o.importe) });
 
-  /** Nombre corto (resumen de Inicio): «Ahorro» / «Restaurantes». */
-  const nombreCorto = (o: ProgresoObjetivo) =>
-    o.tipo === 'ahorro_mensual' ? t('objetivos.nombreAhorro') : nombreCategoria(o);
-
   /** «100,00 € / 500,00 €». */
   const progreso = (o: ProgresoObjetivo) => t('objetivos.progreso', { actual: euros(o.actual), objetivo: euros(o.importe) });
 
@@ -57,13 +52,5 @@ export function useTextosObjetivo() {
     return null;
   };
 
-  /** Versión corta del detalle (resumen de Inicio): «Te faltan 400,00 €», «Te quedan 80,00 € este mes»… */
-  const detalleCorto = (o: ProgresoObjetivo): string | null => {
-    if (o.tipo === 'ahorro_mensual' && o.exceso === null) {
-      return o.restante === null ? null : t('objetivos.faltanCorto', { importe: euros(o.restante) });
-    }
-    return detalle(o);
-  };
-
-  return { nombre, nombreCorto, progreso, detalle, detalleCorto, categoriaDe };
+  return { nombre, progreso, detalle, categoriaDe };
 }

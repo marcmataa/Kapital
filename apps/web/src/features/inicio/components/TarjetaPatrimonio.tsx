@@ -2,7 +2,8 @@ import { useId } from 'react';
 import { useIdioma, useT } from '@/shared/i18n';
 import { aCentimos, compararImportes, formatearEuros, formatearPorcentaje, variacionPorcentual } from '@/shared/lib/dinero';
 import { formatearFecha } from '@/shared/lib/fechas';
-import { AyudaGrafico, Card, type VariacionStat } from '@/shared/ui';
+import { Card, type VariacionStat } from '@/shared/ui';
+import { AyudaPatrimonio } from './AyudaPatrimonio';
 import { restarImportes } from '../lib/calculos';
 import { fechasPatrimonio } from '../lib/patrimonio';
 import { TENDENCIA, Variacion } from './Variacion';
@@ -61,7 +62,7 @@ export function TarjetaPatrimonio({ hoy, mes, patrimonioHoy, patrimonioAnterior 
       {/* relative + 'contenedor': el texto del (i) se abre a todo el ancho de la tarjeta, sin salirse de la pantalla. */}
       <div className="relative flex w-full items-center justify-center gap-1">
         <h2 id={idTitulo} className="text-sm text-apagado">{t('kpi.patrimonio', { fecha: fechaCorta(fecha) })}</h2>
-        <AyudaGrafico alinear="contenedor" definicion={ayuda} />
+        <AyudaPatrimonio definicion={ayuda} />
       </div>
       <p
         data-testid="patrimonio-valor"
