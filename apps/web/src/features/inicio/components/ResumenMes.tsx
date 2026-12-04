@@ -42,7 +42,7 @@ function Columna({ titulo, enlace, valor, tono = 'text-texto', testid }: Columna
       <Link
         to={enlace}
         aria-label={t('kpi.enlaceColumna', { titulo, valor })}
-        className="flex min-h-11 flex-col items-center justify-center rounded-xl px-1 py-2.5 text-center hover:bg-superficie-2 focus-visible:outline-2 focus-visible:outline-acento"
+        className="flex min-h-11 flex-col items-center justify-center rounded-xl px-1 py-2.5 text-center lg:py-1.5 hover:bg-superficie-2 focus-visible:outline-2 focus-visible:outline-acento"
       >
         <h3 className="max-w-full text-[13px] text-apagado">{titulo}</h3>
         <p

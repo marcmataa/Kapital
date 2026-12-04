@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import toast from 'react-hot-toast';
 import { Pencil, Trash2 } from 'lucide-react';
 import { useEliminarObjetivoMutation } from '@/shared/api/catalogos';
@@ -26,6 +26,14 @@ interface Props {
 
 /** Ruta del listado completo de objetivos, con su gestión (añadir, editar y eliminar). */
 export const RUTA_OBJETIVOS = '/objetivos';
+
+/** id de la sección de Objetivos de Inicio: la vuelta desde /objetivos (`#objetivos`) se desplaza ahí. */
+export const ID_OBJETIVOS = 'objetivos';
+
+/** Estado con el que se llega a /objetivos desde Inicio: adónde volver (mes incluido). */
+export interface EstadoVueltaObjetivos {
+  volverA: string;
+}
 
 /** Botón de icono de cada objetivo: área táctil de 44 px en móvil (area-tactil) y foco visible. */
 const CLASE_ICONO =
@@ -109,6 +117,9 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
   const { nombre, progreso: textoProgreso, detalle, categoriaDe } = useTextosObjetivo();
 
   const datos = progreso.currentData;
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
+  const vuelta: EstadoVueltaObjetivos = { volverA: `${pathname}${search}#${ID_OBJETIVOS}` };
   const visibles = datos === undefined || limite === undefined ? datos : objetivosDeInicio(datos, limite);
 
   const pedirEliminar = (o: ProgresoObjetivo) => {
@@ -179,7 +190,7 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
                     data-testid="icono-objetivo"
                     data-icono={origen}
                     strokeWidth={1.5}
-                    className="size-9 shrink-0 text-apagado"
+                    className="size-9 shrink-0 text-acento"
                   />
                   <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                     <div className="flex items-start justify-between gap-2">
@@ -234,6 +245,11 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
           <div className="-mt-1 border-t border-borde pt-1">
             <Link
               to={RUTA_OBJETIVOS}
+              state={vuelta satisfies EstadoVueltaObjetivos}
+              // Antes de ir, la entrada actual del historial pasa a llevar #objetivos (replace; el Link
+              // hace después su push a /objetivos en el mismo clic): así «Volver» (atrás) y el botón
+              // atrás del navegador vuelven a esta sección con el mismo ?mes=.
+              onClick={() => void navigate(vuelta.volverA, { replace: true })}
               className="flex min-h-10 items-center justify-center rounded-lg text-sm font-medium text-enlace hover:underline focus-visible:outline-2 focus-visible:outline-acento"
             >
               {t('objetivos.verTodos')}

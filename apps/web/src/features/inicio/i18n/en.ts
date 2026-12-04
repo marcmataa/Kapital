@@ -3,6 +3,8 @@ import type es from './es';
 
 export default {
   'titulo': 'Hello',
+  'tituloConNombre': 'Hello, {nombre}',
+  'datosHasta': 'Data up to {fecha}',
 
   'error.cargar': "We couldn't load this data.",
 

@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useLocation } from 'react-router';
+import { Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderConApp, sesionFalsa } from '@/test/render';
 
@@ -284,7 +284,7 @@ describe('PaginaInicio · datos', () => {
 });
 
 describe('PaginaInicio · cabecera', () => {
-  it('sin saludo ni nombre: el h1 (solo para lectores de pantalla) es «Inicio» y la pestaña sigue en «Hola · Kapital»', async () => {
+  it('móvil: sin saludo visible (solo desde lg); el h1 es «Inicio» (lectores) y la pestaña sigue en «Hola · Kapital»', async () => {
     renderConApp(<PaginaInicio />, {
       sesion: sesionFalsa('u1', { user_metadata: { given_name: 'Lucía', full_name: 'Lucía Prueba Gómez' } }),
     });
@@ -292,8 +292,33 @@ describe('PaginaInicio · cabecera', () => {
     const h1 = screen.getByRole('heading', { level: 1 });
     expect(h1).toHaveTextContent(/^Inicio$/);
     expect(h1).toHaveClass('sr-only');
-    expect(screen.queryByText(/Hola|Lucía/)).not.toBeInTheDocument();
+    // El saludo existe solo para escritorio: oculto por debajo de lg.
+    expect(screen.getByTestId('saludo-inicio')).toHaveClass('hidden', 'lg:block');
     expect(document.title).toBe('Hola · Kapital');
+  });
+
+  it('escritorio: «Hola, {nombre}» y «Datos hasta el …» con la fecha del patrimonio (hoy en curso)', async () => {
+    renderConApp(<PaginaInicio />, {
+      sesion: sesionFalsa('u1', { user_metadata: { given_name: 'Lucía', full_name: 'Lucía Prueba Gómez' } }),
+    });
+    const saludo = await screen.findByTestId('saludo-inicio');
+    expect(saludo).toHaveTextContent('Hola, Lucía');
+    expect(saludo).toHaveTextContent('Datos hasta el 19 de octubre');
+  });
+
+  it('escritorio, mes cerrado: «Datos hasta el 30 de septiembre»; sin nombre, solo «Hola»', async () => {
+    pintarEn('/?mes=2026-09');
+    const saludo = await screen.findByTestId('saludo-inicio');
+    expect(saludo.firstElementChild).toHaveTextContent(/^Hola$/);
+    await waitFor(() => expect(saludo).toHaveTextContent('Datos hasta el 30 de septiembre'));
+  });
+
+  it('el resumen del mes no se repite: UNA sola tarjeta, que en escritorio se coloca en la cabecera', async () => {
+    pintar();
+    await screen.findByTestId('kpi-ingresos-valor');
+    expect(screen.getAllByRole('region', { name: 'Resumen del mes' })).toHaveLength(1);
+    const colocacion = screen.getByRole('region', { name: 'Resumen del mes' }).parentElement;
+    expect(colocacion).toHaveClass('xl:row-start-1', 'xl:col-start-2');
   });
 
   it('«Recargar» sigue ahí, con su nombre, fuera del grupo del mes (no lo descentra)', async () => {
@@ -302,8 +327,73 @@ describe('PaginaInicio · cabecera', () => {
     const recargar = screen.getByRole('button', { name: 'Recargar' });
     const grupo = screen.getByRole('group', { name: 'Mes' });
     expect(grupo).not.toContainElement(recargar);
-    expect(recargar.parentElement).toHaveClass('absolute');
+    expect(recargar.parentElement).toHaveClass('absolute', 'lg:static');
     expect(grupo.parentElement).toHaveClass('justify-center');
+  });
+});
+
+/** Ruta completa (con hash) para comprobar adónde se vuelve. */
+function UbicacionCompleta() {
+  const { pathname, search, hash } = useLocation();
+  return <output data-testid="ubicacion-completa">{pathname + search + hash}</output>;
+}
+
+describe('Vuelta desde /objetivos a la sección de Objetivos de Inicio', () => {
+  const pintarApp = (ruta: string) =>
+    renderConApp(
+      <>
+        <Routes>
+          <Route path="/" element={<PaginaInicio />} />
+          <Route path="/objetivos" element={<PaginaObjetivos />} />
+        </Routes>
+        <UbicacionCompleta />
+      </>,
+      { sesion: sesionFalsa('u1'), ruta },
+    );
+  let desplazar: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    desplazar = vi.fn();
+    Element.prototype.scrollIntoView = desplazar as unknown as Element['scrollIntoView'];
+  });
+
+  it('«Ver todos» → «Volver»: vuelve atrás, al mismo ?mes= y a #objetivos, y se desplaza a la sección', async () => {
+    escenario({ progreso: [PROGRESO_LIMITE] });
+    pintarApp('/?mes=2026-09');
+    await userEvent.click(await screen.findByRole('link', { name: 'Ver todos los objetivos' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Objetivos' })).toBeInTheDocument();
+    expect(screen.getByTestId('ubicacion-completa')).toHaveTextContent(/^\/objetivos$/);
+    await userEvent.click(screen.getByRole('button', { name: 'Volver' }));
+    // navigate(-1): la entrada anterior ya lleva #objetivos (y la misma para el botón atrás del navegador).
+    await waitFor(() => expect(screen.getByTestId('ubicacion-completa')).toHaveTextContent(/^\/\?mes=2026-09#objetivos$/));
+    await waitFor(() => expect(desplazar).toHaveBeenCalled());
+    expect(desplazar.mock.contexts.at(-1)).toHaveAttribute('id', 'objetivos');
+  });
+
+  it('entrada directa a /objetivos: «Volver» lleva a /#objetivos', async () => {
+    escenario({ progreso: [PROGRESO_LIMITE] });
+    pintarApp('/objetivos');
+    await userEvent.click(await screen.findByRole('button', { name: 'Volver' }));
+    await waitFor(() => expect(screen.getByTestId('ubicacion-completa')).toHaveTextContent(/^\/#objetivos$/));
+    await waitFor(() => expect(desplazar).toHaveBeenCalledTimes(1));
+  });
+
+  it('Inicio con #objetivos solo se desplaza cuando ya ha cargado lo de encima, y una sola vez', async () => {
+    escenario({ progreso: [PROGRESO_LIMITE] });
+    pintarApp('/?mes=2026-09#objetivos');
+    expect(desplazar).not.toHaveBeenCalled();
+    await screen.findByTestId('kpi-ingresos-valor');
+    await screen.findByTestId('objetivo');
+    await waitFor(() => expect(desplazar).toHaveBeenCalledTimes(1));
+    expect(desplazar.mock.calls[0]?.[0]).toEqual({ block: 'start' });
+    // La sección deja hueco para la cabecera fija.
+    expect(document.getElementById('objetivos')?.className).toMatch(/scroll-mt-/);
+  });
+
+  it('sin #objetivos no se desplaza', async () => {
+    escenario({ progreso: [PROGRESO_LIMITE] });
+    pintarApp('/');
+    await screen.findByTestId('objetivo');
+    expect(desplazar).not.toHaveBeenCalled();
   });
 });
 
@@ -746,6 +836,8 @@ describe('PaginaInicio · objetivos en Inicio (hasta 3)', () => {
     expect(texto(filas[2] as HTMLElement)).toContain('Ropa por debajo de 200,00 €');
     // Icono de línea por tipo/categoría: hucha, ticket (ocio), camiseta (ropa).
     expect(screen.getAllByTestId('icono-objetivo').map((i) => i.getAttribute('data-icono'))).toEqual(['ahorro', 'ocio', 'ropa']);
+    // En el verde de acento de la app (el del + central y los enlaces de acento).
+    for (const icono of screen.getAllByTestId('icono-objetivo')) expect(icono).toHaveClass('text-acento');
     expect(screen.getByRole('link', { name: 'Ver todos los objetivos' })).toHaveAttribute('href', '/objetivos');
   });
 
@@ -842,7 +934,7 @@ describe('PaginaInicio · objetivos en Inicio (hasta 3)', () => {
     expect(screen.getAllByTestId('acciones-objetivo')).toHaveLength(4);
     expect(screen.getByRole('button', { name: '+ Añadir objetivo' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Ver todos los objetivos' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Volver' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('button', { name: 'Volver' })).toBeInTheDocument();
   });
 });
 

@@ -1,6 +1,7 @@
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { useIdioma, useT } from '@/shared/i18n';
 import { aCentimos, compararImportes, formatearEuros, formatearPorcentaje, variacionPorcentual } from '@/shared/lib/dinero';
+import { cx } from '@/shared/lib/cx';
 import { formatearFecha } from '@/shared/lib/fechas';
 import { Card, type VariacionStat } from '@/shared/ui';
 import { AyudaPatrimonio } from './AyudaPatrimonio';
@@ -18,6 +19,9 @@ interface Props {
    */
   patrimonioHoy: string | null;
   patrimonioAnterior: string | null;
+  /** Solo en escritorio (lg): arriba a la derecha, junto al título (la leyenda del gráfico). */
+  leyenda?: ReactNode;
+  className?: string;
 }
 
 /**
@@ -29,8 +33,10 @@ interface Props {
  * Las dos fechas comparadas y la regla se explican dentro del (i), no en una línea visible.
  * Sin patrimonio en la fecha base no hay comparación y no se cita esa fecha (B-04).
  * El patrimonio no es el balance del mes (secciones 3–5): también se explica en el (i) (F10).
+ * Escritorio (lg): título a la izquierda (con `leyenda` a la derecha) y la cifra a la izquierda
+ * con la variación en su misma línea. En móvil, todo centrado (sin cambios).
  */
-export function TarjetaPatrimonio({ hoy, mes, patrimonioHoy, patrimonioAnterior }: Props) {
+export function TarjetaPatrimonio({ hoy, mes, patrimonioHoy, patrimonioAnterior, leyenda, className }: Props) {
   const t = useT('inicio');
   const { locale } = useIdioma();
   const idTitulo = useId();
@@ -58,21 +64,29 @@ export function TarjetaPatrimonio({ hoy, mes, patrimonioHoy, patrimonioAnterior 
     : t('kpi.patrimonioAyudaSinBase', { fecha: fechaCorta(fecha) });
 
   return (
-    <Card as="section" aria-labelledby={idTitulo} className="flex flex-col items-center text-center">
-      {/* relative + 'contenedor': el texto del (i) se abre a todo el ancho de la tarjeta, sin salirse de la pantalla. */}
-      <div className="relative flex w-full items-center justify-center gap-1">
+    <Card
+      as="section"
+      aria-labelledby={idTitulo}
+      className={cx('flex flex-col items-center text-center lg:items-stretch lg:text-left', className)}
+    >
+      {/* relative: el texto del (i) se abre a todo el ancho de la tarjeta, sin salirse de la pantalla. */}
+      <div className="relative flex w-full items-center justify-center gap-1 lg:justify-start">
         <h2 id={idTitulo} className="text-sm text-apagado">{t('kpi.patrimonio', { fecha: fechaCorta(fecha) })}</h2>
         <AyudaPatrimonio definicion={ayuda} />
+        {leyenda !== undefined && <span className="ml-auto hidden lg:flex">{leyenda}</span>}
       </div>
-      <p
-        data-testid="patrimonio-valor"
-        className="cifras mt-1 max-w-full text-4xl font-semibold tracking-tight text-texto lg:text-2xl xl:text-3xl"
-      >
-        {patrimonioHoy !== null ? formatearEuros(patrimonioHoy, locale) : t('kpi.sinValor')}
-      </p>
-      <p data-testid="patrimonio-variacion" className="mt-1 text-[13px]">
-        {variacion ? <Variacion variacion={variacion} /> : <span className="text-apagado">{t('kpi.sinAnterior')}</span>}
-      </p>
+      {/* Escritorio: la cifra y, en la misma línea a su derecha, la variación. Móvil: una debajo de otra. */}
+      <div className="flex flex-col items-center lg:flex-row lg:items-baseline lg:gap-4">
+        <p
+          data-testid="patrimonio-valor"
+          className="cifras mt-1 max-w-full text-4xl font-semibold tracking-tight text-texto lg:text-2xl xl:text-3xl"
+        >
+          {patrimonioHoy !== null ? formatearEuros(patrimonioHoy, locale) : t('kpi.sinValor')}
+        </p>
+        <p data-testid="patrimonio-variacion" className="mt-1 text-[13px] lg:text-sm">
+          {variacion ? <Variacion variacion={variacion} /> : <span className="text-apagado">{t('kpi.sinAnterior')}</span>}
+        </p>
+      </div>
     </Card>
   );
 }
