@@ -383,18 +383,19 @@ describe('Vuelta desde /objetivos a la sección de Objetivos de Inicio', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Objetivos' })).toBeInTheDocument();
     expect(screen.getByTestId('ubicacion-completa')).toHaveTextContent(/^\/objetivos$/);
     await userEvent.click(screen.getByRole('button', { name: 'Volver' }));
-    // navigate(-1): la entrada anterior ya lleva #objetivos (y la misma para el botón atrás del navegador).
-    await waitFor(() => expect(screen.getByTestId('ubicacion-completa')).toHaveTextContent(/^\/\?mes=2026-09#objetivos$/));
+    // navigate(-1): la entrada anterior lleva #objetivos (la misma para el botón atrás del navegador);
+    // tras colocar la sección, el hash se quita (replace) conservando ?mes=.
     await waitFor(() => expect(desplazar).toHaveBeenCalled());
     expect(desplazar.mock.contexts.at(-1)).toHaveAttribute('id', 'objetivos');
+    await waitFor(() => expect(screen.getByTestId('ubicacion-completa')).toHaveTextContent(/^\/\?mes=2026-09$/));
   });
 
   it('entrada directa a /objetivos: «Volver» lleva a /#objetivos', async () => {
     escenario({ progreso: [PROGRESO_LIMITE] });
     pintarApp('/objetivos');
     await userEvent.click(await screen.findByRole('button', { name: 'Volver' }));
-    await waitFor(() => expect(screen.getByTestId('ubicacion-completa')).toHaveTextContent(/^\/#objetivos$/));
     await waitFor(() => expect(desplazar).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByTestId('ubicacion-completa')).toHaveTextContent(/^\/$/));
   });
 
   it('Inicio con #objetivos solo se desplaza cuando ya ha cargado lo de encima, y una sola vez', async () => {
@@ -408,6 +409,102 @@ describe('Vuelta desde /objetivos a la sección de Objetivos de Inicio', () => {
     // La sección deja hueco para la cabecera fija.
     expect(document.getElementById('objetivos')?.className).toContain('scroll-mt-[calc(var(--alto-header-movil)+env(safe-area-inset-top)+0.75rem)]');
     expect(document.getElementById('objetivos')).toHaveClass('lg:scroll-mt-3');
+  });
+
+  it('tres idas y vueltas seguidas (flecha, flecha, flecha): siempre vuelve a Objetivos y sin hash al final', async () => {
+    escenario({ progreso: [PROGRESO_LIMITE] });
+    pintarApp('/?mes=2026-09');
+    for (let i = 1; i <= 3; i++) {
+      await userEvent.click(await screen.findByRole('link', { name: 'Ver todos los objetivos' }));
+      expect(await screen.findByRole('heading', { level: 1, name: 'Objetivos' })).toBeInTheDocument();
+      expect(screen.getByTestId('ubicacion-completa')).toHaveTextContent(/^\/objetivos$/);
+      await userEvent.click(screen.getByRole('button', { name: 'Volver' }));
+      await waitFor(() => expect(desplazar).toHaveBeenCalledTimes(i));
+      await waitFor(() => expect(screen.getByTestId('ubicacion-completa')).toHaveTextContent(/^\/\?mes=2026-09$/));
+    }
+  });
+
+  it('mientras vuelve a #objetivos el navegador no restaura el scroll (scrollRestoration manual); al acabar, como estaba', async () => {
+    window.history.scrollRestoration = 'auto';
+    escenario({ progreso: [PROGRESO_LIMITE] });
+    pintarApp('/?mes=2026-09#objetivos');
+    await waitFor(() => expect(window.history.scrollRestoration).toBe('manual'));
+    await waitFor(() => expect(desplazar).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByTestId('ubicacion-completa')).toHaveTextContent(/^\/\?mes=2026-09$/));
+    expect(window.history.scrollRestoration).toBe('auto');
+  });
+
+  it('«Ver todos» deja la entrada de Inicio en scrollRestoration manual antes de irse (es de cada entrada)', async () => {
+    window.history.scrollRestoration = 'auto';
+    escenario({ progreso: [PROGRESO_LIMITE] });
+    pintarApp('/?mes=2026-09');
+    await userEvent.click(await screen.findByRole('link', { name: 'Ver todos los objetivos' }));
+    await screen.findByRole('heading', { level: 1, name: 'Objetivos' });
+    expect(window.history.scrollRestoration).toBe('manual');
+  });
+
+  it('una restauración tardía del scroll (no del usuario) se corrige', async () => {
+    escenario({ progreso: [PROGRESO_LIMITE] });
+    pintarApp('/?mes=2026-09#objetivos');
+    await waitFor(() => expect(desplazar).toHaveBeenCalledTimes(1));
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 1234 });
+    window.dispatchEvent(new Event('scroll'));
+    expect(desplazar).toHaveBeenCalledTimes(2);
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 });
+  });
+
+  describe('con el layout cambiando (ResizeObserver)', () => {
+    let avisar: () => void = () => undefined;
+    const original = globalThis.ResizeObserver;
+    beforeEach(() => {
+      // Solo cuenta el observador de la página (el que mira <main> o <body>), no el del gráfico.
+      globalThis.ResizeObserver = class {
+        private cb: ResizeObserverCallback;
+        constructor(cb: ResizeObserverCallback) {
+          this.cb = cb;
+        }
+        observe(el: Element) {
+          if (el !== document.body && el.tagName !== 'MAIN') return;
+          avisar = () => this.cb([], this as unknown as ResizeObserver);
+          avisar(); // como el navegador: una primera llamada al observar
+        }
+        unobserve() {}
+        disconnect() {
+          avisar = () => undefined;
+        }
+      } as unknown as typeof ResizeObserver;
+    });
+    afterEach(() => {
+      globalThis.ResizeObserver = original;
+    });
+
+    it('si el alto cambia tras colocarla, la vuelve a colocar (reajuste)', async () => {
+      escenario({ progreso: [PROGRESO_LIMITE] });
+      pintarApp('/?mes=2026-09#objetivos');
+      await waitFor(() => expect(desplazar).toHaveBeenCalledTimes(1));
+      avisar();
+      expect(desplazar).toHaveBeenCalledTimes(2);
+      await waitFor(() => expect(screen.getByTestId('ubicacion-completa')).toHaveTextContent(/^\/\?mes=2026-09$/));
+    });
+
+    it('si el usuario hace scroll (rueda), deja de reajustar', async () => {
+      escenario({ progreso: [PROGRESO_LIMITE] });
+      pintarApp('/?mes=2026-09#objetivos');
+      await waitFor(() => expect(desplazar).toHaveBeenCalledTimes(1));
+      window.dispatchEvent(new Event('wheel'));
+      avisar();
+      expect(desplazar).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(screen.getByTestId('ubicacion-completa')).toHaveTextContent(/^\/\?mes=2026-09$/));
+    });
+
+    it('un toque o una tecla también cancelan el reajuste', async () => {
+      escenario({ progreso: [PROGRESO_LIMITE] });
+      pintarApp('/?mes=2026-09#objetivos');
+      await waitFor(() => expect(desplazar).toHaveBeenCalledTimes(1));
+      window.dispatchEvent(new Event('touchstart'));
+      avisar();
+      expect(desplazar).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('sin #objetivos no se desplaza', async () => {

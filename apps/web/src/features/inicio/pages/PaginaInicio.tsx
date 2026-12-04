@@ -1,5 +1,3 @@
-import { useEffect, useRef } from 'react';
-import { useLocation } from 'react-router';
 import { skipToken } from '@reduxjs/toolkit/query';
 import { useListarCuentasQuery } from '@/shared/api/catalogos';
 import { useHoyUsuario } from '@/shared/hooks/useHoyUsuario';
@@ -26,6 +24,7 @@ import { ID_OBJETIVOS, TarjetaObjetivos } from '../components/TarjetaObjetivos';
 import { TarjetaPatrimonio } from '../components/TarjetaPatrimonio';
 import { UltimosMovimientos } from '../components/UltimosMovimientos';
 import { useMesSeleccionado } from '../hooks/useMesSeleccionado';
+import { useVueltaAObjetivos } from '../hooks/useVueltaAObjetivos';
 import type { CuentaDesglose } from '../lib/desglose';
 import { compararPatrimonio } from '../lib/patrimonio';
 
@@ -107,21 +106,15 @@ export default function PaginaInicio() {
   const resumenCargando = !resuelto || pendiente(resumen);
   const resumenError = resumen.isError;
 
-  // Vuelta a Objetivos (#objetivos): una vez por entrada en el historial, cuando ya está todo lo
-  // de encima (si no, la sección se movería al cargar).
-  const { hash, key } = useLocation();
+  // Vuelta a Objetivos (#objetivos): cuando ya está todo lo de encima, y reajustando hasta que el
+  // layout es estable (ver useVueltaAObjetivos).
   const progresoObjetivos = useInicioProgresoObjetivosQuery(hoy);
   const listo =
     !patrimonioCargando &&
     !resumenCargando &&
     (cuentasDesglose !== undefined || cuentas.isError || valoresCierre.isError) &&
     (progresoObjetivos.currentData !== undefined || progresoObjetivos.isError);
-  const desplazadoEn = useRef<string | null>(null);
-  useEffect(() => {
-    if (hash !== `#${ID_OBJETIVOS}` || !listo || desplazadoEn.current === key) return;
-    desplazadoEn.current = key;
-    document.getElementById(ID_OBJETIVOS)?.scrollIntoView({ block: 'start' });
-  }, [hash, key, listo]);
+  useVueltaAObjetivos(listo);
   const reintentar = (...qs: { refetch: () => unknown; isUninitialized: boolean }[]) => () => {
     for (const q of qs) if (!q.isUninitialized) void q.refetch();
   };
@@ -199,7 +192,7 @@ export default function PaginaInicio() {
         Resumen del mes. Móvil: aquí, entre las cuentas y los objetivos. Escritorio: en la cabecera
         (centro desde xl; entre lg y xl, en su propia fila bajo la cabecera, centrado).
       */}
-      <div className="lg:col-span-full lg:row-start-2 lg:w-full lg:max-w-md lg:justify-self-center xl:col-span-1 xl:col-start-2 xl:row-start-1 xl:w-[26rem]">
+      <div className="lg:col-span-full lg:row-start-2 lg:w-full lg:max-w-md lg:justify-self-center xl:col-span-1 xl:col-start-2 xl:row-start-1 xl:w-[24rem]">
         {resumenCargando ? (
           <Esqueleto className="h-28 lg:h-16" />
         ) : resumenError || !datosResumen ? (

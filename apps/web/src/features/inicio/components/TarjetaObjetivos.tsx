@@ -9,6 +9,7 @@ import { Button, Card, Sheet } from '@/shared/ui';
 import { useInicioProgresoObjetivosQuery, type ProgresoObjetivo } from '../api/inicioApi';
 import { useTextosObjetivo } from '../hooks/useTextosObjetivo';
 import { mesLargo } from '../lib/calculos';
+import { restauracionScroll } from '../hooks/useVueltaAObjetivos';
 import { iconoObjetivo } from '../lib/iconosObjetivo';
 import { estadoObjetivo, objetivosDeInicio } from '../lib/objetivos';
 import { BarraObjetivo, enRojo, PastillaEstado } from './BarraObjetivo';
@@ -249,7 +250,12 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
               // Antes de ir, la entrada actual del historial pasa a llevar #objetivos (replace; el Link
               // hace después su push a /objetivos en el mismo clic): así «Volver» (atrás) y el botón
               // atrás del navegador vuelven a esta sección con el mismo ?mes=.
-              onClick={() => void navigate(vuelta.volverA, { replace: true })}
+              onClick={() => {
+                // La entrada de Inicio, en 'manual': al volver, el navegador no restaura su scroll
+                // (lo coloca Inicio en esta sección; ver useVueltaAObjetivos).
+                restauracionScroll('manual');
+                void navigate(vuelta.volverA, { replace: true });
+              }}
               className="flex min-h-10 items-center justify-center rounded-lg text-sm font-medium text-enlace hover:underline focus-visible:outline-2 focus-visible:outline-acento"
             >
               {t('objetivos.verTodos')}
