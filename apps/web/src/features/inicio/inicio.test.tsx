@@ -760,6 +760,9 @@ describe('PaginaInicio · objetivos en Inicio (hasta 3)', () => {
     pintar();
     const fila = await screen.findByTestId('objetivo');
     const acciones = within(fila).getByTestId('acciones-objetivo');
+    // El icono, centrado en vertical respecto a todo el bloque (nombre, estado, barra y ayuda).
+    expect(fila).toHaveClass('flex', 'items-center');
+    expect(within(fila).getByTestId('icono-objetivo')).not.toHaveClass('mt-1');
     const cabecera = acciones.parentElement;
     if (!cabecera) throw new Error('sin cabecera');
     expect(cabecera).toHaveClass('justify-between');

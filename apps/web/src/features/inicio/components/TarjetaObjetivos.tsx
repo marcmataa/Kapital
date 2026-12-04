@@ -172,14 +172,14 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
                 <li
                   key={o.objetivo_id}
                   data-testid="objetivo"
-                  className="flex gap-3 border-t border-borde py-3 first:border-t-0 first:pt-0"
+                  className="flex items-center gap-3 border-t border-borde py-3 first:border-t-0 first:pt-0"
                 >
                   <Icono
                     aria-hidden="true"
                     data-testid="icono-objetivo"
                     data-icono={origen}
                     strokeWidth={1.5}
-                    className="mt-1 size-9 shrink-0 text-apagado"
+                    className="size-9 shrink-0 text-apagado"
                   />
                   <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                     <div className="flex items-start justify-between gap-2">
