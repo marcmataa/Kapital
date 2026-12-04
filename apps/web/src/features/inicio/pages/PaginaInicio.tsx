@@ -212,7 +212,7 @@ export default function PaginaInicio() {
       {/* id: la vuelta desde /objetivos (#objetivos) se desplaza hasta aquí, por debajo de la cabecera fija. */}
       <div
         id={ID_OBJETIVOS}
-        className="scroll-mt-[calc(var(--alto-header-movil)+env(safe-area-inset-top)+1rem)] lg:col-span-full lg:scroll-mt-8"
+        className="scroll-mt-[calc(var(--alto-header-movil)+env(safe-area-inset-top)+0.75rem)] lg:col-span-full lg:scroll-mt-3"
       >
         <TarjetaObjetivos hoy={hoy} limite={3} />
       </div>

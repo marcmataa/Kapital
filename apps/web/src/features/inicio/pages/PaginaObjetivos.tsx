@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { ArrowLeft } from 'lucide-react';
 import { useHoyUsuario } from '@/shared/hooks/useHoyUsuario';
@@ -25,6 +26,11 @@ export default function PaginaObjetivos() {
   const navigate = useNavigate();
   const titulo = t('objetivos.paginaTitulo');
   useTituloDocumento(titulo);
+  // Se abre arriba del todo: sin esto heredaría el scroll de Inicio (la app no restaura el scroll
+  // al cambiar de ruta). Antes de pintar (layout effect): no se ve ningún salto.
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
 
   const volver = () => {
     if (esEstadoVuelta(state)) void navigate(-1);

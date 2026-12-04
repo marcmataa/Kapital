@@ -351,9 +351,29 @@ describe('Vuelta desde /objetivos a la sección de Objetivos de Inicio', () => {
       { sesion: sesionFalsa('u1'), ruta },
     );
   let desplazar: ReturnType<typeof vi.fn>;
+  let arriba: ReturnType<typeof vi.fn>;
   beforeEach(() => {
     desplazar = vi.fn();
     Element.prototype.scrollIntoView = desplazar as unknown as Element['scrollIntoView'];
+    arriba = vi.fn();
+    window.scrollTo = arriba as unknown as typeof window.scrollTo;
+  });
+
+  it('«Ver todos los objetivos» abre /objetivos arriba del todo, sin hash y sin desplazarse a la sección', async () => {
+    escenario({ progreso: [PROGRESO_LIMITE] });
+    pintarApp('/?mes=2026-09');
+    await userEvent.click(await screen.findByRole('link', { name: 'Ver todos los objetivos' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Objetivos' })).toBeInTheDocument();
+    expect(arriba).toHaveBeenCalledWith(0, 0);
+    expect(screen.getByTestId('ubicacion-completa')).toHaveTextContent(/^\/objetivos$/);
+    expect(desplazar).not.toHaveBeenCalled();
+  });
+
+  it('entrada directa a /objetivos: también arriba del todo', async () => {
+    escenario({ progreso: [PROGRESO_LIMITE] });
+    pintarApp('/objetivos');
+    await screen.findByRole('heading', { level: 1, name: 'Objetivos' });
+    expect(arriba).toHaveBeenCalledWith(0, 0);
   });
 
   it('«Ver todos» → «Volver»: vuelve atrás, al mismo ?mes= y a #objetivos, y se desplaza a la sección', async () => {
@@ -386,7 +406,8 @@ describe('Vuelta desde /objetivos a la sección de Objetivos de Inicio', () => {
     await waitFor(() => expect(desplazar).toHaveBeenCalledTimes(1));
     expect(desplazar.mock.calls[0]?.[0]).toEqual({ block: 'start' });
     // La sección deja hueco para la cabecera fija.
-    expect(document.getElementById('objetivos')?.className).toMatch(/scroll-mt-/);
+    expect(document.getElementById('objetivos')?.className).toContain('scroll-mt-[calc(var(--alto-header-movil)+env(safe-area-inset-top)+0.75rem)]');
+    expect(document.getElementById('objetivos')).toHaveClass('lg:scroll-mt-3');
   });
 
   it('sin #objetivos no se desplaza', async () => {
@@ -854,6 +875,9 @@ describe('PaginaInicio · objetivos en Inicio (hasta 3)', () => {
     const acciones = within(fila).getByTestId('acciones-objetivo');
     // El icono, centrado en vertical respecto a todo el bloque (nombre, estado, barra y ayuda).
     expect(fila).toHaveClass('flex', 'items-center');
+    // También el primero lleva la línea de arriba (la misma que entre objetivos).
+    expect(fila).toHaveClass('border-t', 'border-borde');
+    expect(fila.className).not.toMatch(/first:border-t-0/);
     expect(within(fila).getByTestId('icono-objetivo')).not.toHaveClass('mt-1');
     const cabecera = acciones.parentElement;
     if (!cabecera) throw new Error('sin cabecera');

@@ -183,7 +183,7 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
                 <li
                   key={o.objetivo_id}
                   data-testid="objetivo"
-                  className="flex items-center gap-3 border-t border-borde py-3 first:border-t-0 first:pt-0"
+                  className="flex items-center gap-3 border-t border-borde py-3"
                 >
                   <Icono
                     aria-hidden="true"
