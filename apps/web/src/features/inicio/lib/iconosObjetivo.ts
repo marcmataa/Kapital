@@ -1,13 +1,21 @@
 import {
   Briefcase,
-  Bus,
+  Car,
+  CircleEllipsis,
   Coins,
   Dumbbell,
-  Package,
+  Gift,
+  GraduationCap,
+  House,
+  Monitor,
+  PawPrint,
   PiggyBank,
+  Plane,
   Repeat,
+  Scissors,
   Shirt,
   ShoppingCart,
+  SquarePlus,
   Tag,
   Ticket,
   TrendingUp,
@@ -18,10 +26,13 @@ import { esClaveCategoria, type ClaveCategoria } from '@/shared/lib/categorias';
 import type { ProgresoObjetivo } from '../api/inicioApi';
 
 /*
- * Icono de línea de cada objetivo (lucide-react, el set de toda la app). La app no tenía un mapeo
- * categoría → icono de línea (las categorías llevan un emoji opcional en `icono`): este es el
- * mínimo, por la `clave` de las categorías por defecto. Las del usuario (sin clave) llevan el
- * icono por defecto.
+ * Iconos de línea de las categorías (lucide-react, el set de toda la app), para las filas de
+ * objetivos y para el selector de categoría del alta. La app no tenía un mapeo categoría → icono
+ * de línea (las categorías llevan un emoji opcional en `icono`):
+ * 1. Las categorías por defecto, por su `clave`.
+ * 2. Las del usuario (sin clave: renombradas o creadas, como «Vivienda» o «Salud y farmacia»),
+ *    por palabras de su nombre, sin mayúsculas ni acentos.
+ * 3. Si no, el icono por defecto (una etiqueta).
  */
 
 export const ICONO_AHORRO: LucideIcon = PiggyBank;
@@ -30,9 +41,9 @@ export const ICONO_POR_DEFECTO: LucideIcon = Tag;
 export const ICONO_CATEGORIA: Record<ClaveCategoria, LucideIcon> = {
   restaurantes: UtensilsCrossed,
   ocio: Ticket,
-  transporte: Bus,
+  transporte: Car,
   suscripciones: Repeat,
-  otros_gastos: Package,
+  otros_gastos: CircleEllipsis,
   supermercado: ShoppingCart,
   deporte: Dumbbell,
   ropa: Shirt,
@@ -41,18 +52,72 @@ export const ICONO_CATEGORIA: Record<ClaveCategoria, LucideIcon> = {
   rendimientos: TrendingUp,
 };
 
-export interface IconoDeObjetivo {
-  icono: LucideIcon;
-  /** De dónde sale: 'ahorro', la clave de la categoría o 'defecto' (para tests y depuración). */
-  origen: 'ahorro' | ClaveCategoria | 'defecto';
+/** Palabras del nombre (normalizado) → icono, en orden: gana la primera que aparezca. */
+export const ICONO_POR_NOMBRE: readonly (readonly [string, string, LucideIcon])[] = [
+  ['vivienda', 'vivienda', House],
+  ['hogar', 'vivienda', House],
+  ['alquiler', 'vivienda', House],
+  ['hipoteca', 'vivienda', House],
+  ['salud', 'salud', SquarePlus],
+  ['farmacia', 'salud', SquarePlus],
+  ['medic', 'salud', SquarePlus],
+  ['tecnolog', 'tecnologia', Monitor],
+  ['electronic', 'tecnologia', Monitor],
+  ['cuidado personal', 'cuidado_personal', Scissors],
+  ['peluquer', 'cuidado_personal', Scissors],
+  ['estetica', 'cuidado_personal', Scissors],
+  ['mascota', 'mascotas', PawPrint],
+  ['viaje', 'viajes', Plane],
+  ['educacion', 'educacion', GraduationCap],
+  ['formacion', 'educacion', GraduationCap],
+  ['regalo', 'regalos', Gift],
+  ['restaurante', 'restaurantes', UtensilsCrossed],
+  ['ocio', 'ocio', Ticket],
+  ['transporte', 'transporte', Car],
+  ['coche', 'transporte', Car],
+  ['gasolina', 'transporte', Car],
+  ['suscrip', 'suscripciones', Repeat],
+  ['supermercado', 'supermercado', ShoppingCart],
+  ['compra', 'supermercado', ShoppingCart],
+  ['deporte', 'deporte', Dumbbell],
+  ['gimnasio', 'deporte', Dumbbell],
+  ['ropa', 'ropa', Shirt],
+  ['otros', 'otros_gastos', CircleEllipsis],
+];
+
+/** Minúsculas y sin acentos («Tecnología» → «tecnologia»), para buscar y para el mapeo por nombre. */
+export function normalizarTexto(texto: string): string {
+  return texto
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLocaleLowerCase('es')
+    .trim();
 }
 
-/** Hucha para el ahorro; para un límite, el icono de la clave de su categoría o el de por defecto. */
+export interface IconoDe {
+  icono: LucideIcon;
+  /** De dónde sale: 'ahorro', la clave (o el grupo por nombre) o 'defecto' (para tests y depuración). */
+  origen: string;
+}
+
+/** Icono de línea de una categoría: por su clave, por su nombre o el de por defecto. */
+export function iconoCategoria(categoria: { clave?: string | null; nombre?: string | null } | undefined): IconoDe {
+  const clave = categoria?.clave;
+  if (esClaveCategoria(clave)) return { icono: ICONO_CATEGORIA[clave], origen: clave };
+  const nombre = normalizarTexto(categoria?.nombre ?? '');
+  if (nombre !== '') {
+    for (const [palabra, origen, icono] of ICONO_POR_NOMBRE) {
+      if (nombre.includes(palabra)) return { icono, origen };
+    }
+  }
+  return { icono: ICONO_POR_DEFECTO, origen: 'defecto' };
+}
+
+/** Hucha para el ahorro; para un límite, el icono de su categoría (`iconoCategoria`). */
 export function iconoObjetivo(
   objetivo: Pick<ProgresoObjetivo, 'tipo'>,
-  categoria: { clave?: string | null } | undefined,
-): IconoDeObjetivo {
+  categoria: { clave?: string | null; nombre?: string | null } | undefined,
+): IconoDe {
   if (objetivo.tipo === 'ahorro_mensual') return { icono: ICONO_AHORRO, origen: 'ahorro' };
-  const clave = categoria?.clave;
-  return esClaveCategoria(clave) ? { icono: ICONO_CATEGORIA[clave], origen: clave } : { icono: ICONO_POR_DEFECTO, origen: 'defecto' };
+  return iconoCategoria(categoria);
 }

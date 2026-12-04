@@ -928,7 +928,8 @@ describe('PaginaInicio · objetivos en Inicio (hasta 3)', () => {
   const CATS = [
     { id: 'ocio', nombre: 'Ocio', clave: 'ocio', tipo: 'gasto', color: '#9b6bff', icono: null, orden: 1, archivada: false },
     { id: 'ropa', nombre: 'Ropa', clave: 'ropa', tipo: 'gasto', color: '#ff9b6b', icono: null, orden: 2, archivada: false },
-    { id: 'mia', nombre: 'Mascotas', clave: null, tipo: 'gasto', color: '#6bffd3', icono: null, orden: 3, archivada: false },
+    { id: 'mia', nombre: 'Varios míos', clave: null, tipo: 'gasto', color: '#6bffd3', icono: null, orden: 3, archivada: false },
+    { id: 'salud', nombre: 'Salud y farmacia', clave: null, tipo: 'gasto', color: '#6bd3ff', icono: null, orden: 4, archivada: false },
   ];
 
   it('ahorro primero, luego el límite excedido y luego el más próximo, con el nombre largo y los textos de siempre', async () => {
@@ -959,7 +960,11 @@ describe('PaginaInicio · objetivos en Inicio (hasta 3)', () => {
     expect(screen.getByRole('link', { name: 'Ver todos los objetivos' })).toHaveAttribute('href', '/objetivos');
   });
 
-  it('una categoría sin clave lleva el icono por defecto', async () => {
+  it('una categoría sin clave: el icono por su nombre («Salud y farmacia») o, si no encaja, el de por defecto', async () => {
+    escenario({ categorias: CATS, progreso: [LIMITE('s', 'salud', '10.00')] });
+    const { unmount } = pintar();
+    expect(await screen.findByTestId('icono-objetivo')).toHaveAttribute('data-icono', 'salud');
+    unmount();
     escenario({ categorias: CATS, progreso: [LIMITE('m', 'mia', '10.00')] });
     pintar();
     expect(await screen.findByTestId('icono-objetivo')).toHaveAttribute('data-icono', 'defecto');
@@ -991,12 +996,18 @@ describe('PaginaInicio · objetivos en Inicio (hasta 3)', () => {
     expect(screen.getByRole('dialog', { name: 'Eliminar objetivo' })).toBeInTheDocument();
   });
 
-  it('«+ Añadir objetivo» en la cabecera abre el alta en Inicio', async () => {
+  it('«+ Añadir objetivo» abre el alta en un diálogo propio (no dentro de la tarjeta), titulado «Nuevo objetivo»', async () => {
     escenario({ progreso: [PROGRESO_LIMITE] });
     pintar();
     await screen.findAllByTestId('objetivo');
     await userEvent.click(screen.getByRole('button', { name: '+ Añadir objetivo' }));
-    expect(await screen.findByLabelText('Ahorro al mes')).toBeInTheDocument();
+    const dialogo = await screen.findByRole('dialog', { name: 'Nuevo objetivo' });
+    expect(dialogo).toHaveAttribute('aria-modal', 'true');
+    expect(within(dialogo).getByLabelText('Ahorro al mes')).toBeInTheDocument();
+    // Fuera de la tarjeta de Objetivos y con su icono de etiqueta en el título.
+    expect(document.getElementById('objetivos') ?? screen.getByRole('heading', { name: 'Objetivos · octubre' }).closest('section')).not.toContainElement(dialogo);
+    expect(within(dialogo).getByRole('heading', { name: 'Nuevo objetivo' }).querySelector('svg')).toHaveClass('text-acento');
+    expect(document.body.style.overflow).toBe('hidden');
   });
 
   it('«+ Añadir objetivo» comparte fila con el título y va a la derecha (sin partirse)', async () => {
@@ -1012,21 +1023,22 @@ describe('PaginaInicio · objetivos en Inicio (hasta 3)', () => {
     expect(boton).toHaveClass('shrink-0', 'whitespace-nowrap');
   });
 
-  it('al abrir el alta, el foco va a su primer campo', async () => {
+  it('al abrir el alta, el foco va al primer control del formulario', async () => {
     escenario({ progreso: [PROGRESO_LIMITE] });
     pintar();
     await userEvent.click(await screen.findByRole('button', { name: '+ Añadir objetivo' }));
-    const form = await screen.findByRole('form');
-    const primero = form.querySelector('input:not([type=hidden]), select, textarea');
+    const form = await screen.findByRole('form', { name: 'Nuevo objetivo' });
+    const primero = form.querySelector('button, input:not([type=hidden]), select, textarea');
     expect(primero).not.toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(primero));
   });
 
-  it('Escape cierra el alta como Cancelar y el foco vuelve a «+ Añadir objetivo»', async () => {
+  it('Escape cierra el diálogo de alta como Cancelar y el foco vuelve a «+ Añadir objetivo»', async () => {
     escenario({ progreso: [PROGRESO_LIMITE] });
     pintar();
     await userEvent.click(await screen.findByRole('button', { name: '+ Añadir objetivo' }));
     await screen.findByRole('form');
+    await waitFor(() => expect(screen.getByRole('form')).toContainElement(document.activeElement as HTMLElement));
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: '+ Añadir objetivo' })).toHaveFocus());
@@ -1036,6 +1048,60 @@ describe('PaginaInicio · objetivos en Inicio (hasta 3)', () => {
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: '+ Añadir objetivo' })).toHaveFocus());
     expect(sb.llamadas.some((l) => l.insert)).toBe(false);
+  });
+
+  it('selector de categoría del alta: hoja en móvil, búsqueda sin acentos, ✓ en la elegida, y Escape que solo cierra el selector', async () => {
+    escenario({ categorias: CATS, progreso: [PROGRESO_AHORRO] });
+    pintar();
+    await userEvent.click(await screen.findByRole('button', { name: '+ Añadir objetivo' }));
+    const dialogo = await screen.findByRole('dialog', { name: 'Nuevo objetivo' });
+    await userEvent.click(within(dialogo).getByRole('radio', { name: 'Límite de categoría' }));
+    const disparador = await within(dialogo).findByTestId('disparador-categoria');
+    expect(disparador).toHaveTextContent('Elige una categoría');
+    await userEvent.click(disparador);
+    const hoja = await screen.findByRole('dialog', { name: 'Elegir categoría' });
+    const buscar = within(hoja).getByRole('combobox');
+    await waitFor(() => expect(buscar).toHaveFocus());
+    await userEvent.type(buscar, 'FARMACIA');
+    expect(within(hoja).getAllByRole('option').map((o) => o.textContent)).toEqual(['Salud y farmacia']);
+    await userEvent.keyboard('{Enter}');
+    expect(screen.queryByRole('dialog', { name: 'Elegir categoría' })).not.toBeInTheDocument();
+    expect(disparador).toHaveTextContent('Salud y farmacia');
+    expect(disparador).toHaveFocus();
+    // Reabierto: la elegida, marcada.
+    await userEvent.click(disparador);
+    const otra = await screen.findByRole('dialog', { name: 'Elegir categoría' });
+    expect(within(otra).getByRole('option', { name: 'Salud y farmacia' })).toHaveAttribute('aria-selected', 'true');
+    // Escape: solo el selector; el diálogo del alta sigue. Un segundo Escape cierra el diálogo.
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Elegir categoría' })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Nuevo objetivo' })).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Nuevo objetivo' })).not.toBeInTheDocument();
+    expect(sb.llamadas.some((l) => l.insert)).toBe(false);
+  });
+
+  it('el alta con el selector nuevo guarda la categoría elegida (mock, sin base)', async () => {
+    escenario({ categorias: CATS, progreso: [PROGRESO_AHORRO] });
+    pintar();
+    await userEvent.click(await screen.findByRole('button', { name: '+ Añadir objetivo' }));
+    const dialogo = await screen.findByRole('dialog', { name: 'Nuevo objetivo' });
+    await userEvent.click(within(dialogo).getByRole('radio', { name: 'Límite de categoría' }));
+    // Sin categoría no se puede guardar.
+    await userEvent.type(within(dialogo).getByLabelText('Límite al mes'), '80');
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Guardar' }));
+    expect(await within(dialogo).findByText('Elige una categoría.')).toBeInTheDocument();
+    expect(sb.llamadas.some((l) => l.insert)).toBe(false);
+    await userEvent.click(within(dialogo).getByTestId('disparador-categoria'));
+    const hoja = await screen.findByRole('dialog', { name: 'Elegir categoría' });
+    await userEvent.click(within(hoja).getByRole('option', { name: 'Ropa' }));
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Nuevo objetivo' })).not.toBeInTheDocument());
+    expect(sb.llamadas.find((l) => l.origen === 'objetivos' && l.insert)?.insert).toEqual({
+      tipo: 'limite_categoria',
+      categoria_id: 'ropa',
+      importe: '80.00',
+    });
   });
 
   it('sin objetivos: el vacío de siempre y el botón de alta', async () => {
@@ -1127,6 +1193,14 @@ describe('FormObjetivo', () => {
     return { onHecho, onCancelar };
   };
 
+  it('sin la prop selectorCategoria (Configuración): sigue el <select> de siempre, sin el selector nuevo', async () => {
+    pintarForm();
+    await userEvent.click(await screen.findByRole('radio', { name: 'Límite de categoría' }));
+    const select = await screen.findByLabelText('Categoría');
+    expect(select.tagName).toBe('SELECT');
+    expect(screen.queryByTestId('disparador-categoria')).not.toBeInTheDocument();
+  });
+
   it('el ahorro lleva un ejemplo en el campo («200,00»)', async () => {
     pintarForm();
     expect(await screen.findByLabelText('Ahorro al mes')).toHaveAttribute('placeholder', '200,00');
@@ -1210,18 +1284,18 @@ describe('TarjetaObjetivos · editar y eliminar', () => {
     const form = within(hoja).getByRole('form', { name: 'Editar objetivo' });
     // Precargado con sus valores; su propia categoría sigue disponible.
     expect(within(form).getByRole('radio', { name: 'Límite de categoría' })).toBeChecked();
-    const select = await within(form).findByLabelText('Categoría');
-    expect(select).toHaveValue('ocio');
-    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual([
-      'Elige una categoría',
-      'Ocio',
-      'Transporte',
-    ]);
+    // Selector de categoría nuevo (el mismo del alta): muestra la suya y ofrece las mismas que antes.
+    const disparador = await within(form).findByTestId('disparador-categoria');
+    expect(disparador).toHaveTextContent('Ocio');
     const importe = within(form).getByLabelText('Límite al mes');
     expect(importe).toHaveValue('200,00');
 
     const antes = pedidasProgreso();
-    await userEvent.selectOptions(select, 'trans');
+    await userEvent.click(disparador);
+    const lista = await screen.findByRole('dialog', { name: 'Elegir categoría' });
+    expect(within(lista).getAllByRole('option').map((o) => o.textContent)).toEqual(['Ocio', 'Transporte']);
+    expect(within(lista).getByRole('option', { name: 'Ocio' })).toHaveAttribute('aria-selected', 'true');
+    await userEvent.click(within(lista).getByRole('option', { name: 'Transporte' }));
     await userEvent.clear(importe);
     await userEvent.type(importe, '250,5');
     await userEvent.click(within(form).getByRole('button', { name: 'Guardar' }));
@@ -1244,8 +1318,10 @@ describe('TarjetaObjetivos · editar y eliminar', () => {
     expect(within(hoja).getByRole('radio', { name: 'Ahorro mensual' })).toBeChecked();
     // Pasar el ahorro a límite: Ocio ya tiene uno, así que solo queda Transporte, y hay que elegirla.
     await userEvent.click(within(hoja).getByRole('radio', { name: 'Límite de categoría' }));
-    const select = await within(hoja).findByLabelText('Categoría');
-    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Elige una categoría', 'Transporte']);
+    await userEvent.click(await within(hoja).findByTestId('disparador-categoria'));
+    const lista = await screen.findByRole('dialog', { name: 'Elegir categoría' });
+    expect(within(lista).getAllByRole('option').map((o) => o.textContent)).toEqual(['Transporte']);
+    await userEvent.click(within(lista).getByRole('button', { name: 'Cerrar' }));
     await userEvent.clear(within(hoja).getByLabelText('Límite al mes'));
     await userEvent.click(within(hoja).getByRole('button', { name: 'Guardar' }));
     expect(await within(hoja).findByText('Elige una categoría.')).toBeInTheDocument();

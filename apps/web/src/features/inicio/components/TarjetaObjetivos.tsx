@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import toast from 'react-hot-toast';
-import { Pencil, Trash2 } from 'lucide-react';
+import { Pencil, Tag, Trash2 } from 'lucide-react';
 import { useEliminarObjetivoMutation } from '@/shared/api/catalogos';
 import { useIdioma, useT } from '@/shared/i18n';
 import { cx } from '@/shared/lib/cx';
@@ -40,36 +40,35 @@ export interface EstadoVueltaObjetivos {
 const CLASE_ICONO =
   'area-tactil inline-flex size-8 items-center justify-center rounded-lg text-apagado transition-colors hover:bg-superficie-2 hover:text-texto focus-visible:outline-2 focus-visible:outline-acento';
 
-/** Primer campo del formulario de alta (el tipo de objetivo). */
-const SELECTOR_CAMPO = 'input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])';
+/** Primer control del formulario (el tipo de objetivo). */
+const SELECTOR_CONTROL = 'button:not([disabled]), input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])';
 
 /**
- * El formulario de alta dentro de la tarjeta, envuelto (FormObjetivo no cambia: también lo usa
- * Configuración): al abrirse lleva el foco a su primer campo y Escape lo cierra como Cancelar.
+ * Formulario de alta o edición dentro del diálogo (la `Sheet` de shared/ui, la misma de Borrar):
+ * al abrirse, el foco va al primer control del formulario. La `Sheet` enfoca antes su ✕ (su efecto
+ * corre después del de los hijos), por eso se espera un turno. FormObjetivo no cambia para
+ * Configuración: aquí se le pide el selector de categoría con buscador.
  */
-function AltaEnLinea({ onCerrar }: { onCerrar: () => void }) {
+function FormularioDialogo(props: { objetivo?: Parameters<typeof FormObjetivo>[0]['objetivo']; onHecho: () => void; onCancelar: () => void }) {
   const caja = useRef<HTMLDivElement>(null);
-  const cerrarRef = useRef(onCerrar);
   useEffect(() => {
-    cerrarRef.current = onCerrar;
-  }, [onCerrar]);
-  useEffect(() => {
-    const el = caja.current;
-    if (!el) return;
-    el.querySelector<HTMLElement>(SELECTOR_CAMPO)?.focus();
-    // Escape desde cualquier campo del formulario (el evento sube hasta aquí).
-    const alPulsar = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.stopPropagation();
-      cerrarRef.current();
-    };
-    el.addEventListener('keydown', alPulsar);
-    return () => el.removeEventListener('keydown', alPulsar);
+    const id = window.setTimeout(() => caja.current?.querySelector<HTMLElement>(SELECTOR_CONTROL)?.focus(), 0);
+    return () => window.clearTimeout(id);
   }, []);
   return (
     <div ref={caja}>
-      <FormObjetivo onHecho={onCerrar} onCancelar={onCerrar} />
+      <FormObjetivo plano selectorCategoria="buscable" {...props} />
     </div>
+  );
+}
+
+/** Título del diálogo: icono de etiqueta en acento y «Nuevo objetivo» / «Editar objetivo». */
+function TituloDialogo({ texto }: { texto: string }) {
+  return (
+    <span className="flex items-center gap-2.5">
+      <Tag aria-hidden="true" strokeWidth={1.75} className="size-6 shrink-0 text-acento" />
+      {texto}
+    </span>
   );
 }
 
@@ -95,21 +94,10 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
   const tc = useT('common');
   const { locale } = useIdioma();
   const progreso = useInicioProgresoObjetivosQuery(hoy);
+  // Alta en un diálogo propio (no dentro de la tarjeta). Al cerrarlo, la Sheet devuelve el foco
+  // al elemento que lo abrió: «+ Añadir objetivo».
   const [formAbierto, setFormAbierto] = useState(false);
-  const botonAnadir = useRef<HTMLButtonElement>(null);
-  // Al cerrar el alta (guardar, Cancelar o Escape), el foco vuelve a «+ Añadir objetivo», que
-  // reaparece en ese render: se enfoca después de pintarlo.
-  const devolverFoco = useRef(false);
-  const cerrarAlta = () => {
-    devolverFoco.current = true;
-    setFormAbierto(false);
-  };
-  useEffect(() => {
-    if (!formAbierto && devolverFoco.current) {
-      devolverFoco.current = false;
-      botonAnadir.current?.focus();
-    }
-  }, [formAbierto]);
+  const cerrarAlta = () => setFormAbierto(false);
   const [editando, setEditando] = useState<ProgresoObjetivo | null>(null);
   const [eliminando, setEliminando] = useState<ProgresoObjetivo | null>(null);
   const [errorEliminar, setErrorEliminar] = useState<string | null>(null);
@@ -149,17 +137,15 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
         <h2 className="min-w-0 text-base font-semibold text-texto">
           {t('objetivos.titulo', { mes: mesLargo(hoy, locale) })}
         </h2>
-        {!formAbierto && (
-          <Button
-            ref={botonAnadir}
-            variante="secundario"
-            tamano="sm"
-            className="shrink-0 px-2.5! whitespace-nowrap"
-            onClick={() => setFormAbierto(true)}
-          >
-            {t('objetivos.anadir')}
-          </Button>
-        )}
+        <Button
+          variante="secundario"
+          tamano="sm"
+          aria-haspopup="dialog"
+          className="shrink-0 px-2.5! whitespace-nowrap"
+          onClick={() => setFormAbierto(true)}
+        >
+          {t('objetivos.anadir')}
+        </Button>
       </header>
       <div className="flex flex-col gap-4">
         {progreso.isError ? (
@@ -170,7 +156,7 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
             <Esqueleto className="h-10" />
           </>
         ) : datos.length === 0 ? (
-          !formAbierto && <p className="text-sm text-apagado">{t('objetivos.vacio')}</p>
+          <p className="text-sm text-apagado">{t('objetivos.vacio')}</p>
         ) : (
           <ul className="flex flex-col">
             {(visibles ?? []).map((o) => {
@@ -263,13 +249,16 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
           </div>
         )}
 
-        {formAbierto && <AltaEnLinea onCerrar={cerrarAlta} />}
+
       </div>
 
-      <Sheet abierto={editando !== null} onCerrar={() => setEditando(null)} titulo={t('form.tituloEditar')}>
+      <Sheet abierto={formAbierto} onCerrar={cerrarAlta} titulo={<TituloDialogo texto={t('form.titulo')} />}>
+        {formAbierto && <FormularioDialogo onHecho={cerrarAlta} onCancelar={cerrarAlta} />}
+      </Sheet>
+
+      <Sheet abierto={editando !== null} onCerrar={() => setEditando(null)} titulo={<TituloDialogo texto={t('form.tituloEditar')} />}>
         {editando !== null && (
-          <FormObjetivo
-            plano
+          <FormularioDialogo
             objetivo={{
               id: editando.objetivo_id,
               tipo: editando.tipo,

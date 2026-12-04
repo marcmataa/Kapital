@@ -86,6 +86,10 @@ export default {
   'otros.recategorizar': 'Recategoritza',
   'objetivos.categoriaDesconocida': 'Categoria',
 
+  'selectorCategoria.titulo': 'Tria una categoria',
+  'selectorCategoria.buscar': 'Cerca una categoria…',
+  'selectorCategoria.sinResultados': 'Sense resultats',
+
   'form.titulo': 'Nou objectiu',
   'form.tituloEditar': 'Editar objectiu',
   'form.tipo': "Tipus d'objectiu",

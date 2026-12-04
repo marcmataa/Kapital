@@ -85,6 +85,10 @@ export default {
   'otros.recategorizar': 'Recategorizar',
   'objetivos.categoriaDesconocida': 'Categoría',
 
+  'selectorCategoria.titulo': 'Elegir categoría',
+  'selectorCategoria.buscar': 'Buscar categoría…',
+  'selectorCategoria.sinResultados': 'Sin resultados',
+
   'form.titulo': 'Nuevo objetivo',
   'form.tituloEditar': 'Editar objetivo',
   'form.tipo': 'Tipo de objetivo',
