@@ -47,3 +47,34 @@ describe('iconoCategoria', () => {
     expect(iconoCategoria({ clave: 'ocio', nombre: 'Vivienda' }).icono).toBe(Ticket);
   });
 });
+
+describe('iconoCategoria · por palabras completas (no subcadenas)', () => {
+  it('«Negocio» no es ocio ni «Europa» es ropa: icono por defecto', () => {
+    expect(iconoCategoria({ clave: null, nombre: 'Negocio' })).toEqual({ icono: Tag, origen: 'defecto' });
+    expect(iconoCategoria({ clave: null, nombre: 'Viaje a Europa' }).origen).toBe('viajes');
+    expect(iconoCategoria({ clave: null, nombre: 'Europa' })).toEqual({ icono: Tag, origen: 'defecto' });
+  });
+
+  it('«Otros gastos varios» → otros gastos; los plurales siguen valiendo («Viajes», «Regalos y familia»)', () => {
+    expect(iconoCategoria({ clave: null, nombre: 'Otros gastos varios' })).toEqual({ icono: CircleEllipsis, origen: 'otros_gastos' });
+    expect(iconoCategoria({ clave: null, nombre: 'Viajes' }).origen).toBe('viajes');
+    expect(iconoCategoria({ clave: null, nombre: 'Regalos y familia' }).origen).toBe('regalos');
+  });
+
+  it('las categorías de la demo conservan su icono', () => {
+    const esperado: [string, string][] = [
+      ['Vivienda', 'vivienda'],
+      ['Salud y farmacia', 'salud'],
+      ['Tecnología', 'tecnologia'],
+      ['Formación', 'educacion'],
+      ['Regalos y familia', 'regalos'],
+      ['Cuidado personal, peluquería y estética', 'cuidado_personal'],
+      ['Viajes', 'viajes'],
+      ['Seguros', 'defecto'],
+      ['Comisiones bancarias', 'defecto'],
+      ['Imprevistos', 'defecto'],
+      ['Gastos de trabajo (reembolsables)', 'defecto'],
+    ];
+    for (const [nombre, origen] of esperado) expect(iconoCategoria({ clave: null, nombre }).origen).toBe(origen);
+  });
+});

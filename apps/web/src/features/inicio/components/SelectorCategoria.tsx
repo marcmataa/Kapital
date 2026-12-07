@@ -185,7 +185,7 @@ export function SelectorCategoria({ etiqueta, opciones, valor, onChange, onBlur,
         </p>
       )}
       {abierto === 'hoja' && (
-        <HojaCategorias titulo={t('selectorCategoria.titulo')} cerrar={tc('accion.cerrar')} onCerrar={cerrar}>
+        <HojaCategorias titulo={t('selectorCategoria.titulo')} cerrar={tc('accion.cerrar')} onCerrar={cerrar} ancla={disparador}>
           {panel}
         </HojaCategorias>
       )}
@@ -228,6 +228,10 @@ function PanelLista({
   sinResultados,
 }: PanelProps) {
   const lista = useRef<HTMLUListElement>(null);
+  // Última posición del puntero: solo un movimiento REAL activa la opción de debajo. Al desplazar la
+  // lista con el teclado, el navegador lanza mouseenter/mousemove sobre la opción que queda bajo un
+  // puntero quieto (mismas coordenadas) y no debe pisar la activa del teclado.
+  const puntero = useRef<{ x: number; y: number } | null>(null);
   const entrada = useRef<HTMLInputElement>(null);
   useEffect(() => {
     entrada.current?.focus();
@@ -238,7 +242,7 @@ function PanelLista({
   }, [activa]);
 
   return (
-    <div className="flex min-h-0 flex-col gap-2">
+    <div className={cx("flex min-h-0 flex-col gap-2", separadores && "flex-1")}>
       <label className="relative block">
         <span className="sr-only">{etiquetaBusqueda}</span>
         <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-apagado" />
@@ -257,7 +261,12 @@ function PanelLista({
           className="h-11 w-full rounded-xl border border-borde-input bg-superficie pr-3 pl-9 text-sm text-texto placeholder:text-apagado focus-visible:outline-2 focus-visible:outline-acento"
         />
       </label>
-      <ul ref={lista} id={idLista} role="listbox" className="flex max-h-72 min-h-0 flex-col overflow-y-auto overscroll-contain">
+      <ul
+        ref={lista}
+        id={idLista}
+        role="listbox"
+        className={cx("flex min-h-0 flex-col overflow-y-auto overscroll-contain", separadores ? "flex-1" : "max-h-72")}
+      >
         {opciones.length === 0 ? (
           <li role="presentation" className="px-3 py-4 text-center text-sm text-apagado">
             {sinResultados}
@@ -275,7 +284,12 @@ function PanelLista({
                 data-activa={i === activa}
                 tabIndex={-1}
                 onKeyDown={onTecla}
-                onMouseEnter={() => onActiva(i)}
+                onMouseMove={(e) => {
+                  const antes = puntero.current;
+                  puntero.current = { x: e.clientX, y: e.clientY };
+                  if (antes && antes.x === e.clientX && antes.y === e.clientY) return;
+                  if (i !== activa) onActiva(i);
+                }}
                 // mousedown: que el buscador no pierda el foco antes de elegir.
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => onElegir(o)}
@@ -352,6 +366,9 @@ function Popover({ ancla, onCerrar, children }: { ancla: RefObject<HTMLButtonEle
   );
 }
 
+/** La hoja nunca baja de este alto (cabecera, buscador y ~3 filas). */
+const ALTO_MINIMO_HOJA = 240;
+
 const SELECTOR_FOCO =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -360,7 +377,26 @@ const SELECTOR_FOCO =
  * shared/ui escucha Escape en document y cerraría también el diálogo). Asa, título centrado, ✕,
  * foco atrapado; Escape y la ✕ la cierran (el foco vuelve al disparador).
  */
-function HojaCategorias({ titulo, cerrar, onCerrar, children }: { titulo: string; cerrar: string; onCerrar: () => void; children: ReactNode }) {
+function HojaCategorias({
+  titulo,
+  cerrar,
+  onCerrar,
+  ancla,
+  children,
+}: {
+  titulo: string;
+  cerrar: string;
+  onCerrar: () => void;
+  ancla: RefObject<HTMLButtonElement | null>;
+  children: ReactNode;
+}) {
+  // Alto: hasta el 65 % de la pantalla, sin tapar el disparador (el diálogo «Nuevo objetivo», con
+  // su título y el campo, sigue viéndose arriba, atenuado) y nunca menos de un mínimo usable.
+  const [alto] = useState(() => {
+    const abajo = ancla.current?.getBoundingClientRect().bottom ?? 0;
+    const libre = window.innerHeight - abajo - 8;
+    return Math.round(Math.max(Math.min(window.innerHeight * 0.65, libre), ALTO_MINIMO_HOJA));
+  });
   const idTitulo = useId();
   const panel = useRef<HTMLDivElement>(null);
   const cerrarRef = useRef(onCerrar);
@@ -405,7 +441,8 @@ function HojaCategorias({ titulo, cerrar, onCerrar, children }: { titulo: string
         aria-modal="true"
         aria-labelledby={idTitulo}
         data-testid="hoja-categoria"
-        className="relative flex max-h-[85dvh] w-full flex-col gap-3 rounded-t-3xl border border-borde bg-superficie px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-tarjeta"
+        style={{ maxHeight: alto }}
+        className="relative flex w-full flex-col gap-3 rounded-t-3xl border border-borde bg-superficie px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-tarjeta"
       >
         <span aria-hidden="true" className="mx-auto h-1 w-10 rounded-full bg-borde-fuerte" />
         <header className="relative flex min-h-11 items-center justify-center">

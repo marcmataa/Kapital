@@ -11,6 +11,7 @@ import { useTextosObjetivo } from '../hooks/useTextosObjetivo';
 import { mesLargo } from '../lib/calculos';
 import { restauracionScroll } from '../hooks/useVueltaAObjetivos';
 import { iconoObjetivo } from '../lib/iconosObjetivo';
+import { precargarPaginaObjetivos } from '../precarga';
 import { estadoObjetivo, objetivosDeInicio } from '../lib/objetivos';
 import { BarraObjetivo, enRojo, PastillaEstado } from './BarraObjetivo';
 import { ErrorCarga, Esqueleto } from './Estados';
@@ -62,6 +63,13 @@ function FormularioDialogo(props: { objetivo?: Parameters<typeof FormObjetivo>[0
   );
 }
 
+/**
+ * En móvil el diálogo del alta y de la edición va ARRIBA (no como hoja inferior, como Borrar): así
+ * el selector de categoría abre su hoja abajo y el formulario sigue viéndose encima, atenuado (como
+ * en la referencia), y el teclado no lo tapa. Desde sm, el modal centrado de siempre.
+ */
+const CLASE_DIALOGO_FORMULARIO = 'max-sm:self-start max-sm:rounded-t-none max-sm:rounded-b-3xl max-sm:pt-[env(safe-area-inset-top)]';
+
 /** Título del diálogo: icono de etiqueta en acento y «Nuevo objetivo» / «Editar objetivo». */
 function TituloDialogo({ texto }: { texto: string }) {
   return (
@@ -98,6 +106,22 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
   // al elemento que lo abrió: «+ Añadir objetivo».
   const [formAbierto, setFormAbierto] = useState(false);
   const cerrarAlta = () => setFormAbierto(false);
+  // «Ver todos los objetivos» a la vista: se precarga /objetivos.
+  const enlaceVerTodos = useRef<HTMLAnchorElement>(null);
+  const hayEnlace = limite !== undefined && (progreso.currentData?.length ?? 0) > 0;
+  useEffect(() => {
+    const el = enlaceVerTodos.current;
+    if (!hayEnlace || !el) return;
+    if (typeof IntersectionObserver === 'undefined') return;
+    const observador = new IntersectionObserver((entradas) => {
+      if (entradas.some((e) => e.isIntersecting)) {
+        precargarPaginaObjetivos();
+        observador.disconnect();
+      }
+    });
+    observador.observe(el);
+    return () => observador.disconnect();
+  }, [hayEnlace]);
   const [editando, setEditando] = useState<ProgresoObjetivo | null>(null);
   const [eliminando, setEliminando] = useState<ProgresoObjetivo | null>(null);
   const [errorEliminar, setErrorEliminar] = useState<string | null>(null);
@@ -231,7 +255,12 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
         {limite !== undefined && datos !== undefined && datos.length > 0 && (
           <div className="-mt-1 border-t border-borde pt-1">
             <Link
+              ref={enlaceVerTodos}
               to={RUTA_OBJETIVOS}
+              // Precarga del chunk de /objetivos: con hover, foco o toque (y al verse, más abajo).
+              onMouseEnter={precargarPaginaObjetivos}
+              onFocus={precargarPaginaObjetivos}
+              onTouchStart={precargarPaginaObjetivos}
               state={vuelta satisfies EstadoVueltaObjetivos}
               // Antes de ir, la entrada actual del historial pasa a llevar #objetivos (replace; el Link
               // hace después su push a /objetivos en el mismo clic): así «Volver» (atrás) y el botón
@@ -252,11 +281,21 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
 
       </div>
 
-      <Sheet abierto={formAbierto} onCerrar={cerrarAlta} titulo={<TituloDialogo texto={t('form.titulo')} />}>
+      <Sheet
+        abierto={formAbierto}
+        onCerrar={cerrarAlta}
+        titulo={<TituloDialogo texto={t('form.titulo')} />}
+        className={CLASE_DIALOGO_FORMULARIO}
+      >
         {formAbierto && <FormularioDialogo onHecho={cerrarAlta} onCancelar={cerrarAlta} />}
       </Sheet>
 
-      <Sheet abierto={editando !== null} onCerrar={() => setEditando(null)} titulo={<TituloDialogo texto={t('form.tituloEditar')} />}>
+      <Sheet
+        abierto={editando !== null}
+        onCerrar={() => setEditando(null)}
+        titulo={<TituloDialogo texto={t('form.tituloEditar')} />}
+        className={CLASE_DIALOGO_FORMULARIO}
+      >
         {editando !== null && (
           <FormularioDialogo
             objetivo={{

@@ -31,7 +31,9 @@ import type { ProgresoObjetivo } from '../api/inicioApi';
  * de línea (las categorías llevan un emoji opcional en `icono`):
  * 1. Las categorías por defecto, por su `clave`.
  * 2. Las del usuario (sin clave: renombradas o creadas, como «Vivienda» o «Salud y farmacia»),
- *    por palabras de su nombre, sin mayúsculas ni acentos.
+ *    por palabras de su nombre (sin mayúsculas ni acentos): cada clave tiene que empezar una
+ *    palabra del nombre (así «viaje» vale para «Viajes», pero «ocio» no casa con «Negocio» ni
+ *    «ropa» con «Europa»). Las de varias palabras («cuidado personal») van seguidas.
  * 3. Si no, el icono por defecto (una etiqueta).
  */
 
@@ -52,7 +54,7 @@ export const ICONO_CATEGORIA: Record<ClaveCategoria, LucideIcon> = {
   rendimientos: TrendingUp,
 };
 
-/** Palabras del nombre (normalizado) → icono, en orden: gana la primera que aparezca. */
+/** Inicio de palabra (o frase) del nombre normalizado → icono, en orden: gana la primera que case. */
 export const ICONO_POR_NOMBRE: readonly (readonly [string, string, LucideIcon])[] = [
   ['vivienda', 'vivienda', House],
   ['hogar', 'vivienda', House],
@@ -94,6 +96,12 @@ export function normalizarTexto(texto: string): string {
     .trim();
 }
 
+/** ' salud y farmacia': palabras del nombre normalizado, separadas por un espacio y con uno delante. */
+function palabrasDe(nombre: string): string {
+  const palabras = normalizarTexto(nombre).split(/[^a-z0-9ñ]+/).filter(Boolean);
+  return palabras.length === 0 ? '' : ` ${palabras.join(' ')}`;
+}
+
 export interface IconoDe {
   icono: LucideIcon;
   /** De dónde sale: 'ahorro', la clave (o el grupo por nombre) o 'defecto' (para tests y depuración). */
@@ -104,10 +112,11 @@ export interface IconoDe {
 export function iconoCategoria(categoria: { clave?: string | null; nombre?: string | null } | undefined): IconoDe {
   const clave = categoria?.clave;
   if (esClaveCategoria(clave)) return { icono: ICONO_CATEGORIA[clave], origen: clave };
-  const nombre = normalizarTexto(categoria?.nombre ?? '');
-  if (nombre !== '') {
-    for (const [palabra, origen, icono] of ICONO_POR_NOMBRE) {
-      if (nombre.includes(palabra)) return { icono, origen };
+  const palabras = palabrasDe(categoria?.nombre ?? '');
+  if (palabras !== '') {
+    for (const [inicio, origen, icono] of ICONO_POR_NOMBRE) {
+      // ' ' + inicio: solo al principio de una palabra (palabras va precedida de un espacio).
+      if (palabras.includes(` ${inicio}`)) return { icono, origen };
     }
   }
   return { icono: ICONO_POR_DEFECTO, origen: 'defecto' };

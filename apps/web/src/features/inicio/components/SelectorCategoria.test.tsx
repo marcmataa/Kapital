@@ -71,6 +71,28 @@ describe('SelectorCategoria · popover (escritorio)', () => {
     expect(disparador).toHaveFocus();
   });
 
+  it('un puntero quieto no pisa la navegación con teclado (mouseenter / mousemove sin movimiento)', async () => {
+    renderConApp(<Probar modo="popover" />);
+    await userEvent.click(screen.getByTestId('disparador-categoria'));
+    const buscar = screen.getByRole('combobox');
+    const op = (nombre: string) => screen.getByRole('option', { name: nombre });
+    // El ratón llega de verdad a «Supermercado»: se activa.
+    fireEvent.mouseMove(op('Supermercado'), { clientX: 40, clientY: 120 });
+    expect(buscar.getAttribute('aria-activedescendant')).toMatch(/-op-s$/);
+    // Fin con el teclado: la lista se desplaza bajo el puntero quieto y el navegador lanza
+    // mouseenter/mousemove con las MISMAS coordenadas sobre otra opción: la activa no cambia.
+    await userEvent.keyboard('{End}');
+    fireEvent.mouseEnter(op('Vivienda'));
+    fireEvent.mouseMove(op('Vivienda'), { clientX: 40, clientY: 120 });
+    expect(buscar.getAttribute('aria-activedescendant')).toMatch(/-op-c$/);
+    await userEvent.keyboard('{Home}');
+    fireEvent.mouseMove(op('Otros gastos'), { clientX: 40, clientY: 120 });
+    expect(buscar.getAttribute('aria-activedescendant')).toMatch(/-op-t$/);
+    // Un movimiento real del ratón vuelve a mandar.
+    fireEvent.mouseMove(op('Otros gastos'), { clientX: 44, clientY: 126 });
+    expect(buscar.getAttribute('aria-activedescendant')).toMatch(/-op-o$/);
+  });
+
   it('la elegida sale marcada (aria-selected y ✓ en acento)', async () => {
     renderConApp(<Probar modo="popover" inicial="f" />);
     await userEvent.click(screen.getByTestId('disparador-categoria'));

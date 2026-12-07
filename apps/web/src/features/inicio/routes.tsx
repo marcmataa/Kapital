@@ -1,8 +1,10 @@
 import { lazy } from 'react';
 import type { RutasFeature } from '@/app/rutas';
+import { cargarPaginaObjetivos } from './precarga';
 
 const PaginaInicio = lazy(() => import('./pages/PaginaInicio'));
-const PaginaObjetivos = lazy(() => import('./pages/PaginaObjetivos'));
+// Con el mismo cargador que precarga «Ver todos los objetivos» (precarga.ts).
+const PaginaObjetivos = lazy(cargarPaginaObjetivos);
 
 /** Rutas de la feature «inicio». Solo esta feature edita este fichero. */
 const rutas: RutasFeature = {
