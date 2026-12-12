@@ -14,7 +14,7 @@
 import type { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
-  MIGRACION_TRAZABILIDAD_DEVOLUCIONES, ROLLBACK_TRAZABILIDAD_DEVOLUCIONES, actuarComo, conRol, crearCategoria,
+  MIGRACIONES, MIGRACION_TRAZABILIDAD_DEVOLUCIONES, ROLLBACK_TRAZABILIDAD_DEVOLUCIONES, actuarComo, conRol, crearCategoria,
   crearCuenta, crearDb, crearUsuario, mov, resumen, todas, una,
 } from './helpers.js';
 
@@ -236,7 +236,8 @@ describe('entradas_salidas_filtro (sección 8)', () => {
 describe('permisos', () => {
   it('solo authenticated las ejecuta; anon no', async () => {
     for (const fn of [
-      'entradas_salidas_filtro(text, tipo_movimiento, date, date, uuid, metodo_pago, uuid)',
+      // 20261212000001_filtro_varios_tipos le añade p_tipos al final.
+      'entradas_salidas_filtro(text, tipo_movimiento, date, date, uuid, metodo_pago, uuid, tipo_movimiento[])',
       'conciliacion_gastos_netos(date, date)',
       'devoluciones_desplazadas_periodo(date, date)',
     ]) {
@@ -257,7 +258,9 @@ describe('permisos', () => {
 
 describe('rollback', () => {
   it('el down quita las tres funciones sin tocar datos y la migración se puede volver a aplicar', async () => {
-    const limpia = await crearDb();
+    // La base hasta esta migración: 20261212000001_filtro_varios_tipos cambia después la firma
+    // de entradas_salidas_filtro (su propio down la devuelve a la de aquí).
+    const limpia = await crearDb({ hasta: MIGRACIONES.indexOf(MIGRACION_TRAZABILIDAD_DEVOLUCIONES) + 1 });
     try {
       await limpia.exec(ROLLBACK_TRAZABILIDAD_DEVOLUCIONES);
       expect(await todas(limpia, `select 1 from pg_proc where proname in
