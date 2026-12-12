@@ -32,12 +32,36 @@ describe.skipIf(sinStack)('análisis mensual', () => {
     expect(borrar.error?.code).toBe('42501');
   });
 
-  it('datos_analisis devuelve los importes como strings', async () => {
-    const { data, error } = await a.cliente.rpc('datos_analisis', { p_mes: '2026-10-01' });
+  // completar_onboarding abre las cuentas con fecha de partida = hoy_usuario()
+  // (20261102000000_eliminar_categorias.sql, completar_onboarding). Antes de esa
+  // fecha la cuenta no existe para la app (sección 4), así que el patrimonio
+  // depende del mes que se pida respecto a HOY: el test lo calcula, no lo fija.
+  it('datos_analisis devuelve los importes como strings (mes en curso: las cuentas del onboarding ya existen)', async () => {
+    const [fila] = await sql()<{ hoy: string }[]>`select fecha_local(now(), 'Europe/Madrid')::text as hoy`;
+    if (!fila) throw new Error('Sin fecha de hoy');
+    const { hoy } = fila;
+    const cuentas = await a.cliente.from('cuentas').select('fecha_inicial::text');
+    expect(cuentas.data).toEqual([{ fecha_inicial: hoy }, { fecha_inicial: hoy }]);
+
+    const mes = `${hoy.slice(0, 7)}-01`;
+    const { data, error } = await a.cliente.rpc('datos_analisis', { p_mes: mes });
     expect(error).toBeNull();
     const datos = data as { resumen: Record<string, string | null>; variacion: Record<string, string | null> };
     expect(datos.resumen).toMatchObject({ ingresos: '0.00', gastos: '0.00', balance: '0.00', ahorro_pct: null });
-    expect(datos.variacion.patrimonio_final).toBe('1050.00');
+    // BBVA 1.000,00 + Efectivo 50,00, abiertas dentro del mes: entran como saldo
+    // inicial en el patrimonio de partida (sección 5), así que la variación es 0.
+    expect(datos.variacion).toMatchObject({
+      patrimonio_inicial: '1050.00', patrimonio_final: '1050.00', saldos_iniciales: '1050.00',
+      balance: '0.00', devoluciones_desplazadas: '0.00', revalorizacion: '0.00', ajustes: '0.00', variacion: '0.00',
+    });
+  });
+
+  it('datos_analisis de un mes anterior a la fecha de partida: patrimonio 0,00 (la cuenta aún no existe)', async () => {
+    // Octubre de 2026 es anterior a cualquier fecha de partida creada hoy (≥ 03/12/2026).
+    const { data, error } = await a.cliente.rpc('datos_analisis', { p_mes: '2026-10-01' });
+    expect(error).toBeNull();
+    const datos = data as { variacion: Record<string, string | null> };
+    expect(datos.variacion).toMatchObject({ patrimonio_inicial: '0.00', patrimonio_final: '0.00', variacion: '0.00' });
   });
 
   it('datos_analisis_usuario solo lo puede llamar service_role', async () => {

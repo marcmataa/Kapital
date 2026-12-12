@@ -3,8 +3,7 @@ import type { Mensajes } from '@/shared/i18n/tipos';
 export default {
   'titulo': 'Hola',
   'tituloConNombre': 'Hola, {nombre}',
-  'comparacion.enCurso': 'Hasta hoy, comparado con el mismo punto del mes pasado.',
-  'comparacion.cerrado': 'Comparado con el mes pasado completo.',
+  'datosHasta': 'Datos hasta el {fecha}',
 
   'error.cargar': 'No se han podido cargar estos datos.',
 
@@ -15,16 +14,23 @@ export default {
   'kpi.region': 'Resumen del mes',
   'kpi.patrimonio': 'Patrimonio a {fecha}',
   'kpi.ingresos': 'Ingresos',
-  'kpi.gastos': 'Gastos netos',
-  'kpi.patrimonioAyuda': 'Compara tu patrimonio del {fecha} con el del {anterior}. No es el balance del mes: el balance solo cuenta ingresos y gastos desde el día 1, y el patrimonio también cambia con los ajustes y con la revalorización de las inversiones.',
+  'kpi.patrimonioAyudaEnCurso':
+    'Compara tu patrimonio de hoy, {fecha}, con el del {anterior}: el mismo día del mes anterior (o su último día, si ese mes es más corto). Cuando el mes termine, se comparará su cierre con el cierre del mes anterior. No es el balance del mes: el balance solo cuenta ingresos y gastos desde el día 1, y el patrimonio también cambia con los ajustes y con la revalorización de las inversiones.',
+  'kpi.patrimonioAyudaCerrado':
+    'Compara tu patrimonio al cierre del {fecha} con el del cierre del mes anterior, el {anterior}. En un mes cerrado se compara siempre el cierre del mes con el cierre del mes anterior; en el mes en curso, el patrimonio de hoy con el del mismo día del mes anterior (o su último día, si ese mes es más corto). No es el balance del mes: el balance solo cuenta ingresos y gastos desde el día 1, y el patrimonio también cambia con los ajustes y con la revalorización de las inversiones.',
+  'kpi.patrimonioAyudaSinBase': 'Tu patrimonio al cierre del {fecha}. No hay patrimonio en la fecha con la que se compararía, así que no hay comparación. No es el balance del mes: el patrimonio también cambia con los ajustes y con la revalorización de las inversiones.',
   'kpi.sinAnterior': 'Sin datos del mes anterior',
   'kpi.sinValor': '—',
   'kpi.cuentas': 'Patrimonio por cuenta',
   'kpi.verMovimientosCuenta': 'Ver los movimientos de {cuenta}',
-  'kpi.verMovimientos': 'Ver los movimientos',
+  'kpi.gastoNeto': 'Gasto neto',
+  'kpi.enlaceColumna': '{titulo}: {valor}. Ver los movimientos',
   'kpi.balance': 'Balance',
-  'kpi.ahorro': 'Tasa de ahorro {porcentaje}',
-  'kpi.ahorroSinIngresos': 'Tasa de ahorro: — · {motivo}',
+
+  'cuentas.titulo': 'Cuentas y efectivo',
+  'cuentas.verTodas': 'Ver todas las cuentas',
+  'cuentas.verMenos': 'Ver menos cuentas',
+  'cuentas.vacio': 'No hay cuentas abiertas en esta fecha.',
 
   'grafico.titulo': 'Evolución de tu capital',
   'grafico.hoy': '{fecha} (hoy)',
@@ -47,24 +53,6 @@ export default {
   'grafico.lectura.futuroAnterior': '{mes}: {valor}',
   'grafico.lectura.sinDatos': 'sin datos',
 
-  'categorias.titulo': 'Gastos por categoría',
-  'categorias.gastoNeto': 'gasto neto',
-  'categorias.vacio': 'Todavía no tienes gastos este mes.',
-  'categorias.vacioCerrado': 'No tuviste gastos en {mes}.',
-  'categorias.grafico': 'Reparto del gasto neto por categoría',
-  'categorias.lista': 'Gasto neto por categoría',
-  'categorias.resto': 'Resto ({n} categorías)',
-  'categorias.restoUna': 'Resto (1 categoría)',
-  'categorias.negativa': 'Te han devuelto más de lo que gastaste: no entra en el gráfico.',
-  'categorias.verMovimientos': 'Ver los movimientos de {categoria} de este mes',
-
-  'analisis.titulo': 'De tu análisis de {mes}',
-  'analisis.ia': 'IA',
-  'analisis.verCompleto': 'Ver el análisis completo →',
-  'analisis.pendiente': 'Tu primer análisis con IA llegará el día 1 del mes que viene.',
-  'analisis.sinAnalisisMes': 'Todavía no hay análisis de {mes}.',
-  'analisis.irAnalisis': 'Ir al análisis →',
-
   'movimientos.titulo': 'Últimos movimientos',
   'movimientos.verTodos': 'Ver todos →',
   'movimientos.vacio': 'Aún no has registrado ningún movimiento.',
@@ -76,6 +64,8 @@ export default {
   'movimientos.traspaso': '{origen} → {destino}',
 
   'objetivos.titulo': 'Objetivos · {mes}',
+  'objetivos.paginaTitulo': 'Objetivos',
+  'objetivos.verTodos': 'Ver todos los objetivos',
   'objetivos.anadir': '+ Añadir objetivo',
   'objetivos.vacio': 'Aún no tienes objetivos. Añade uno para seguirlo aquí.',
   'objetivos.ahorro': 'Ahorrar {importe} al mes',
@@ -94,6 +84,10 @@ export default {
   'otros.aviso': '«{categoria}» es el {porcentaje} de tu gasto del mes ({importe}). Recategorízalo para ver mejor en qué gastas.',
   'otros.recategorizar': 'Recategorizar',
   'objetivos.categoriaDesconocida': 'Categoría',
+
+  'selectorCategoria.titulo': 'Elegir categoría',
+  'selectorCategoria.buscar': 'Buscar categoría…',
+  'selectorCategoria.sinResultados': 'Sin resultados',
 
   'form.titulo': 'Nuevo objetivo',
   'form.tituloEditar': 'Editar objetivo',

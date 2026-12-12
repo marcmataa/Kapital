@@ -4,8 +4,7 @@ import type es from './es';
 export default {
   'titulo': 'Hello',
   'tituloConNombre': 'Hello, {nombre}',
-  'comparacion.enCurso': 'Up to today, compared with the same point last month.',
-  'comparacion.cerrado': 'Compared with the whole of last month.',
+  'datosHasta': 'Data up to {fecha}',
 
   'error.cargar': "We couldn't load this data.",
 
@@ -16,16 +15,23 @@ export default {
   'kpi.region': 'Month summary',
   'kpi.patrimonio': 'Net worth on {fecha}',
   'kpi.ingresos': 'Income',
-  'kpi.gastos': 'Net spending',
-  'kpi.patrimonioAyuda': 'Compares your net worth on {fecha} with {anterior}. It is not the month’s balance: the balance only counts income and spending since day 1, and net worth also changes with adjustments and investment revaluation.',
+  'kpi.patrimonioAyudaEnCurso':
+    'Compares your net worth today, {fecha}, with {anterior}: the same day last month (or its last day, if that month is shorter). When the month ends, its close will be compared with the close of the previous month. It is not the month’s balance: the balance only counts income and spending since day 1, and net worth also changes with adjustments and investment revaluation.',
+  'kpi.patrimonioAyudaCerrado':
+    'Compares your net worth at the close of {fecha} with the close of the previous month, {anterior}. For a closed month, the month’s close is always compared with the previous month’s close; for the current month, today’s net worth is compared with the same day last month (or its last day, if that month is shorter). It is not the month’s balance: the balance only counts income and spending since day 1, and net worth also changes with adjustments and investment revaluation.',
+  'kpi.patrimonioAyudaSinBase': 'Your net worth at the close of {fecha}. There is no net worth on the date it would be compared with, so there is no comparison. It is not the month’s balance: net worth also changes with adjustments and investment revaluation.',
   'kpi.sinAnterior': 'No data for the previous month',
   'kpi.sinValor': '—',
   'kpi.cuentas': 'Net worth by account',
   'kpi.verMovimientosCuenta': 'See {cuenta} transactions',
-  'kpi.verMovimientos': 'See the transactions',
+  'kpi.gastoNeto': 'Net spending',
+  'kpi.enlaceColumna': '{titulo}: {valor}. See the transactions',
   'kpi.balance': 'Balance',
-  'kpi.ahorro': 'Savings rate {porcentaje}',
-  'kpi.ahorroSinIngresos': 'Savings rate: — · {motivo}',
+
+  'cuentas.titulo': 'Accounts and cash',
+  'cuentas.verTodas': 'See all accounts',
+  'cuentas.verMenos': 'See fewer accounts',
+  'cuentas.vacio': 'No accounts open on this date.',
 
   'grafico.titulo': 'How your wealth is evolving',
   'grafico.hoy': '{fecha} (today)',
@@ -48,24 +54,6 @@ export default {
   'grafico.lectura.futuroAnterior': '{mes}: {valor}',
   'grafico.lectura.sinDatos': 'no data',
 
-  'categorias.titulo': 'Spending by category',
-  'categorias.gastoNeto': 'net spending',
-  'categorias.vacio': 'You have no spending this month yet.',
-  'categorias.vacioCerrado': 'You had no spending in {mes}.',
-  'categorias.grafico': 'Net spending split by category',
-  'categorias.lista': 'Net spending by category',
-  'categorias.resto': 'Rest ({n} categories)',
-  'categorias.restoUna': 'Rest (1 category)',
-  'categorias.negativa': 'You got back more than you spent: not included in the chart.',
-  'categorias.verMovimientos': 'See this month’s {categoria} transactions',
-
-  'analisis.titulo': 'From your {mes} analysis',
-  'analisis.ia': 'AI',
-  'analisis.verCompleto': 'See the full analysis →',
-  'analisis.pendiente': 'Your first AI analysis will arrive on the 1st of next month.',
-  'analisis.sinAnalisisMes': 'There is no analysis for {mes} yet.',
-  'analisis.irAnalisis': 'Go to the analysis →',
-
   'movimientos.titulo': 'Latest transactions',
   'movimientos.verTodos': 'See all →',
   'movimientos.vacio': "You haven't recorded any transactions yet.",
@@ -77,6 +65,8 @@ export default {
   'movimientos.traspaso': '{origen} → {destino}',
 
   'objetivos.titulo': 'Goals · {mes}',
+  'objetivos.paginaTitulo': 'Goals',
+  'objetivos.verTodos': 'See all goals',
   'objetivos.anadir': '+ Add goal',
   'objetivos.vacio': "You don't have any goals yet. Add one to track it here.",
   'objetivos.ahorro': 'Save {importe} a month',
@@ -95,6 +85,10 @@ export default {
   'otros.aviso': '“{categoria}” is {porcentaje} of this month’s spending ({importe}). Recategorise it to see where your money goes.',
   'otros.recategorizar': 'Recategorise',
   'objetivos.categoriaDesconocida': 'Category',
+
+  'selectorCategoria.titulo': 'Choose a category',
+  'selectorCategoria.buscar': 'Search category…',
+  'selectorCategoria.sinResultados': 'No results',
 
   'form.titulo': 'New goal',
   'form.tituloEditar': 'Edit goal',

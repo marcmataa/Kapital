@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useLocation } from 'react-router';
+import { Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderConApp, sesionFalsa } from '@/test/render';
 
@@ -16,6 +16,7 @@ interface Llamada {
   update?: Record<string, unknown>;
   delete?: boolean;
   filtros?: [string, unknown][];
+  limite?: number;
 }
 type Respuesta = { data: unknown; error: unknown };
 
@@ -49,7 +50,10 @@ vi.mock('@/shared/lib/supabase', () => {
         return q;
       },
       order: () => q,
-      limit: () => q,
+      limit: (n: number) => {
+        llamada.limite = n;
+        return q;
+      },
       maybeSingle: () => q,
       then: (ok: (r: Respuesta) => unknown, ko: (e: unknown) => unknown) =>
         Promise.resolve().then(() => sb.responder(llamada)).then(ok, ko),
@@ -66,6 +70,7 @@ vi.mock('@/shared/lib/supabase', () => {
 
 const { default: PaginaInicio } = await import('./pages/PaginaInicio');
 const { FormObjetivo } = await import('./components/FormObjetivo');
+const { default: PaginaObjetivos } = await import('./pages/PaginaObjetivos');
 
 const ok = (data: unknown): Respuesta => ({ data, error: null });
 
@@ -98,6 +103,23 @@ interface Escenario {
   ingresosCategorias?: unknown[];
   /** Filas de `categorias` (por defecto, CATEGORIAS). */
   categorias?: unknown[];
+  /**
+   * Patrimonio al cierre de algunos días. Si se da, serie_patrimonio devuelve un punto por día
+   * real del mes, desde el inicio de los datos hasta p_hoy (como SQL); los días no listados, 1,00.
+   */
+  patrimonio?: Record<string, string>;
+}
+
+/** serie_patrimonio simulada: días reales del mes, sin días anteriores a los datos ni futuros. */
+function serieSimulada(desde: string, hasta: string, hoy: string, inicioDatos: string, valores: Record<string, string>) {
+  const puntos = [];
+  for (let d = new Date(`${desde}T00:00:00Z`); d.toISOString().slice(0, 10) <= hasta; d.setUTCDate(d.getUTCDate() + 1)) {
+    const fecha = d.toISOString().slice(0, 10);
+    if (fecha >= inicioDatos && fecha <= hoy) {
+      puntos.push({ fecha, patrimonio: valores[fecha] ?? '1.00', provisional: fecha === hoy });
+    }
+  }
+  return puntos;
 }
 
 function escenario({
@@ -114,6 +136,7 @@ function escenario({
   pesoOtros = [],
   ingresosCategorias = [],
   categorias = CATEGORIAS,
+  patrimonio,
 }: Escenario = {}) {
   sb.responder = (l) => {
     switch (l.origen) {
@@ -154,6 +177,10 @@ function escenario({
           ? ok([{ ingresos: '3420.00', gastos_netos: '961.68', balance: '342.00', ahorro_pct: '10.0000000000000000' }])
           : ok([{ ingresos: '0.00', gastos_netos: '900.00', balance: '-900.00', ahorro_pct: null }]);
       case 'rpc:serie_patrimonio': {
+        if (patrimonio) {
+          const a = l.args ?? {};
+          return ok(serieSimulada(String(a.p_desde), String(a.p_hasta), String(a.p_hoy), inicioDatos, patrimonio));
+        }
         const mes = String(l.args?.p_desde).slice(0, 7);
         const dias = mes === '2026-10' ? 19 : 30;
         return ok(
@@ -186,6 +213,8 @@ afterEach(() => {
 });
 
 const pintar = () => renderConApp(<PaginaInicio />, { sesion: sesionFalsa('u1') });
+/** Listado completo de objetivos (desde «Ver todos los objetivos»), con su gestión. */
+const pintarObjetivos = () => renderConApp(<PaginaObjetivos />, { sesion: sesionFalsa('u1') });
 
 describe('PaginaInicio · datos', () => {
   it('pide todos los importes como texto (::text), también en las RPC de tabla', async () => {
@@ -202,19 +231,18 @@ describe('PaginaInicio · datos', () => {
     );
     expect(de('rpc:peso_otros_gastos')[0]?.select).toBe('categoria_id, gasto::text, porcentaje::text, supera_umbral');
     for (const l of de('rpc:serie_patrimonio')) expect(l.select).toBe('fecha, patrimonio::text, provisional');
-    for (const l of de('rpc:gasto_por_categoria')) expect(l.select).toBe('categoria_id, nombre, color, gasto::text');
     expect(de('movimientos')[0]?.select).toContain('importe::text');
-    expect(de('analisis_mensuales')[0]?.select).toBe('mes, contenido');
     // Nunca la función escalar patrimonio() (devolvería un número JSON).
     expect(sb.llamadas.some((l) => l.origen === 'rpc:patrimonio')).toBe(false);
   });
 
-  it('usa los periodos de la sección 7: 1..hoy vs 1..d′ y series con p_hoy', async () => {
+  it('usa los periodos de la sección 7: resumen de 1..hoy y series con p_hoy', async () => {
     pintar();
     await screen.findByText('Patrimonio a 19/10/2026');
     const args = sb.llamadas.filter((l) => l.origen.startsWith('rpc:')).map((l) => [l.origen, l.args]);
     expect(args).toContainEqual(['rpc:resumen_periodo', { p_desde: '2026-10-01', p_hasta: '2026-10-19' }]);
-    expect(args).toContainEqual(['rpc:resumen_periodo', { p_desde: '2026-09-01', p_hasta: '2026-09-19' }]);
+    // El resumen ya no lleva variación: no se pide el del mes anterior.
+    expect(args).not.toContainEqual(['rpc:resumen_periodo', { p_desde: '2026-09-01', p_hasta: '2026-09-19' }]);
     expect(args).toContainEqual([
       'rpc:serie_patrimonio',
       { p_desde: '2026-10-01', p_hasta: '2026-10-31', p_hoy: '2026-10-19' },
@@ -223,152 +251,281 @@ describe('PaginaInicio · datos', () => {
       'rpc:serie_patrimonio',
       { p_desde: '2026-09-01', p_hasta: '2026-09-30', p_hoy: '2026-10-19' },
     ]);
-    expect(args).toContainEqual(['rpc:gasto_por_categoria', { p_desde: '2026-10-01', p_hasta: '2026-10-19' }]);
+    // Sin «Gastos por categoría» en Inicio: no se pide su reparto.
+    expect(args.some(([o]) => o === 'rpc:gasto_por_categoria')).toBe(false);
   });
 
-  it('las tarjetas muestran patrimonio a hoy y «Sin datos del mes anterior» si los ingresos previos son 0', async () => {
+  it('las tarjetas muestran el patrimonio a hoy y el resumen de 1..hoy', async () => {
     pintar();
     const titulo = await screen.findByRole('heading', { name: 'Patrimonio a 19/10/2026' });
-    const tarjeta = titulo.closest('article');
+    const tarjeta = titulo.closest('section');
     if (!tarjeta) throw new Error('sin tarjeta');
     // Hoy = 2.018,00 €; 19 sept = 2.018,00 € → +0,0 %.
     expect(within(tarjeta).getByText(/2\.018,00/)).toBeInTheDocument();
-    const ingresos = screen.getByRole('heading', { name: 'Ingresos' }).closest('article');
-    if (!ingresos) throw new Error('sin tarjeta');
-    expect(within(ingresos).getByText('Sin datos del mes anterior')).toBeInTheDocument();
+    expect(await screen.findByTestId('kpi-ingresos-valor')).toHaveTextContent(/^3\.420,00\s€$/);
+    expect(screen.getByTestId('kpi-gastos-valor')).toHaveTextContent(/^961,68\s€$/);
+    expect(screen.getByRole('heading', { name: 'Gasto neto' })).toBeInTheDocument();
   });
 
-  it('el periodo comparado se dice UNA vez; ninguna cifra repite «vs …» ni el tramo 1–19', async () => {
+  it('con qué se compara se explica en el (i) del patrimonio; ninguna cifra repite «vs …» ni el tramo 1–19', async () => {
     escenario({ inicioDatos: '2026-09-01' });
     pintar();
-    expect(await screen.findByTestId('nota-comparacion')).toHaveTextContent(
-      'Hasta hoy, comparado con el mismo punto del mes pasado.',
+    const patrimonio = (await screen.findByRole('heading', { name: 'Patrimonio a 19/10/2026' })).closest('section');
+    if (!patrimonio) throw new Error('sin tarjeta');
+    // Mes en curso: hoy frente al mismo día del mes anterior (d′), con las dos fechas.
+    expect(within(patrimonio).getByRole('tooltip')).toHaveTextContent(
+      'Compara tu patrimonio de hoy, 19/10/2026, con el del 19/09/2026: el mismo día del mes anterior',
     );
+    expect(screen.queryByTestId('nota-comparacion')).not.toBeInTheDocument();
+    expect(screen.queryByText(/mismo punto del mes pasado|Comparado con/)).not.toBeInTheDocument();
     const resumen = await screen.findByRole('region', { name: 'Resumen del mes' });
-    await within(resumen).findByText('+6,9 %');
-    expect(resumen.textContent).not.toMatch(/\bvs\b|1–19|al día/);
-    expect(screen.getAllByText(/mismo punto del mes pasado/)).toHaveLength(1);
+    expect(resumen.textContent).not.toMatch(/\bvs\b|1–19|al día|%/);
   });
 });
 
-describe('PaginaInicio · periodo anterior parcial (sección 8)', () => {
-  it('datos desde el 25/09: el 27/10 no hay % de ingresos ni de gastos (1–27 sept está incompleto)', async () => {
-    vi.setSystemTime(new Date('2026-10-27T10:00:00Z'));
-    escenario({ inicioDatos: '2026-09-25' });
-    pintar();
-    const gastos = (await screen.findByRole('heading', { name: 'Gastos netos' })).closest('article');
-    const ingresos = screen.getByRole('heading', { name: 'Ingresos' }).closest('article');
-    if (!gastos || !ingresos) throw new Error('sin tarjeta');
-    expect(within(gastos).getByText('Sin datos del mes anterior')).toBeInTheDocument();
-    expect(within(ingresos).getByText('Sin datos del mes anterior')).toBeInTheDocument();
-    expect(within(gastos).queryByText(/%/)).not.toBeInTheDocument();
-    // Ni siquiera se pide el resumen de 1–27 sept.
-    expect(sb.llamadas).not.toContainEqual(
-      expect.objectContaining({ origen: 'rpc:resumen_periodo', args: { p_desde: '2026-09-01', p_hasta: '2026-09-27' } }),
-    );
-  });
-
-  it('datos desde el día 1 del mes anterior: sí hay % de gastos', async () => {
-    escenario({ inicioDatos: '2026-09-01' });
-    pintar();
-    const gastos = (await screen.findByRole('heading', { name: 'Gastos netos' })).closest('article');
-    if (!gastos) throw new Error('sin tarjeta');
-    // 900,00 → 961,68: +6,9 %.
-    expect(await within(gastos).findByText('+6,9 %')).toBeInTheDocument();
-  });
-});
-
-describe('PaginaInicio · saludo', () => {
-  it('sin nombre en user_metadata saluda solo con «Hola»', async () => {
-    pintar();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Hola' })).toBeInTheDocument();
-  });
-
-  it('con Google saluda con el nombre de pila y la pestaña sigue en «Hola · Kapital»', async () => {
+describe('PaginaInicio · cabecera', () => {
+  it('móvil: sin saludo visible (solo desde lg); el h1 es «Inicio» (lectores) y la pestaña sigue en «Hola · Kapital»', async () => {
     renderConApp(<PaginaInicio />, {
       sesion: sesionFalsa('u1', { user_metadata: { given_name: 'Lucía', full_name: 'Lucía Prueba Gómez' } }),
     });
-    expect(await screen.findByRole('heading', { level: 1, name: 'Hola, Lucía' })).toBeInTheDocument();
+    await screen.findByText('Patrimonio a 19/10/2026');
+    const h1 = screen.getByRole('heading', { level: 1 });
+    expect(h1).toHaveTextContent(/^Inicio$/);
+    expect(h1).toHaveClass('sr-only');
+    // El saludo existe solo para escritorio: oculto por debajo de lg.
+    expect(screen.getByTestId('saludo-inicio')).toHaveClass('hidden', 'lg:block');
     expect(document.title).toBe('Hola · Kapital');
   });
 
-  it('sin given_name usa la primera palabra de full_name, también en inglés', async () => {
+  it('escritorio: «Hola, {nombre}» y «Datos hasta el …» con la fecha del patrimonio (hoy en curso)', async () => {
     renderConApp(<PaginaInicio />, {
-      sesion: sesionFalsa('u1', { user_metadata: { full_name: 'Pau Ejemplo Ruiz' } }),
-      idioma: 'en',
+      sesion: sesionFalsa('u1', { user_metadata: { given_name: 'Lucía', full_name: 'Lucía Prueba Gómez' } }),
     });
-    expect(await screen.findByRole('heading', { level: 1, name: 'Hello, Pau' })).toBeInTheDocument();
+    const saludo = await screen.findByTestId('saludo-inicio');
+    expect(saludo).toHaveTextContent('Hola, Lucía');
+    expect(saludo).toHaveTextContent('Datos hasta el 19 de octubre');
+  });
+
+  it('escritorio, mes cerrado: «Datos hasta el 30 de septiembre»; sin nombre, solo «Hola»', async () => {
+    pintarEn('/?mes=2026-09');
+    const saludo = await screen.findByTestId('saludo-inicio');
+    expect(saludo.firstElementChild).toHaveTextContent(/^Hola$/);
+    await waitFor(() => expect(saludo).toHaveTextContent('Datos hasta el 30 de septiembre'));
+  });
+
+  it('el resumen del mes no se repite: UNA sola tarjeta, que en escritorio se coloca en la cabecera', async () => {
+    pintar();
+    await screen.findByTestId('kpi-ingresos-valor');
+    expect(screen.getAllByRole('region', { name: 'Resumen del mes' })).toHaveLength(1);
+    const colocacion = screen.getByRole('region', { name: 'Resumen del mes' }).parentElement;
+    expect(colocacion).toHaveClass('xl:row-start-1', 'xl:col-start-2');
+  });
+
+  it('«Recargar» sigue ahí, con su nombre, fuera del grupo del mes (no lo descentra)', async () => {
+    pintar();
+    await screen.findByText('Patrimonio a 19/10/2026');
+    const recargar = screen.getByRole('button', { name: 'Recargar' });
+    const grupo = screen.getByRole('group', { name: 'Mes' });
+    expect(grupo).not.toContainElement(recargar);
+    expect(recargar.parentElement).toHaveClass('absolute', 'lg:static');
+    expect(grupo.parentElement).toHaveClass('justify-center');
   });
 });
 
-describe('PaginaInicio · análisis bajo el reparto por categoría', () => {
-  it('sin análisis listo muestra el aviso del primer análisis', async () => {
-    pintar();
-    expect(await screen.findByText('Tu primer análisis con IA llegará el día 1 del mes que viene.')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Ver el análisis completo →' })).not.toBeInTheDocument();
+/** Ruta completa (con hash) para comprobar adónde se vuelve. */
+function UbicacionCompleta() {
+  const { pathname, search, hash } = useLocation();
+  return <output data-testid="ubicacion-completa">{pathname + search + hash}</output>;
+}
+
+describe('Vuelta desde /objetivos a la sección de Objetivos de Inicio', () => {
+  const pintarApp = (ruta: string) =>
+    renderConApp(
+      <>
+        <Routes>
+          <Route path="/" element={<PaginaInicio />} />
+          <Route path="/objetivos" element={<PaginaObjetivos />} />
+        </Routes>
+        <UbicacionCompleta />
+      </>,
+      { sesion: sesionFalsa('u1'), ruta },
+    );
+  let desplazar: ReturnType<typeof vi.fn>;
+  let arriba: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    desplazar = vi.fn();
+    Element.prototype.scrollIntoView = desplazar as unknown as Element['scrollIntoView'];
+    arriba = vi.fn();
+    window.scrollTo = arriba as unknown as typeof window.scrollTo;
   });
 
-  it('con análisis listo muestra UN consejo (su primera recomendación) como texto y enlaza a /analisis/YYYY-MM', async () => {
-    escenario({
-      analisis: {
-        mes: '2026-09-01',
-        contenido: {
-          resumen: 'Buen mes.',
-          destacados: ['Restaurantes fue tu primera categoría.', 'Ahorraste un 22,5 %.'],
-          recomendaciones: ['<b>Pon</b> un límite de 250 € a Restaurantes.', 'Dos.'],
-        },
-      },
-    });
-    pintar();
-    expect(await screen.findByText('De tu análisis de septiembre')).toBeInTheDocument();
-    // Texto plano: el HTML no se interpreta. Las cifras repetidas (destacados) ya no salen.
-    expect(screen.getByTestId('consejo-analisis')).toHaveTextContent('<b>Pon</b> un límite de 250 € a Restaurantes.');
-    expect(screen.queryByText('Restaurantes fue tu primera categoría.')).not.toBeInTheDocument();
-    expect(screen.queryByText('Dos.')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Ver el análisis completo →' })).toHaveAttribute('href', '/analisis/2026-09');
+  it('«Ver todos los objetivos» abre /objetivos arriba del todo, sin hash y sin desplazarse a la sección', async () => {
+    escenario({ progreso: [PROGRESO_LIMITE] });
+    pintarApp('/?mes=2026-09');
+    await userEvent.click(await screen.findByRole('link', { name: 'Ver todos los objetivos' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Objetivos' })).toBeInTheDocument();
+    expect(arriba).toHaveBeenCalledWith(0, 0);
+    expect(screen.getByTestId('ubicacion-completa')).toHaveTextContent(/^\/objetivos$/);
+    expect(desplazar).not.toHaveBeenCalled();
   });
 
-  it('sin recomendaciones muestra su primer destacado; con insights, el primer insight', async () => {
-    escenario({
-      analisis: { mes: '2026-09-01', contenido: { resumen: 'Bien.', destacados: ['Destacado.'], recomendaciones: [] } },
-    });
-    const { unmount } = pintar();
-    expect(await screen.findByTestId('consejo-analisis')).toHaveTextContent('Destacado.');
-    unmount();
-    escenario({
-      analisis: {
-        mes: '2026-09-01',
-        contenido: {
-          resumen: 'Bien.',
-          destacados: ['Destacado.'],
-          recomendaciones: ['Recomendación.'],
-          insights: ['El 40 % del ocio fue en fin de semana.'],
-        },
-      },
-    });
-    pintar();
-    expect(await screen.findByTestId('consejo-analisis')).toHaveTextContent('El 40 % del ocio fue en fin de semana.');
+  it('entrada directa a /objetivos: también arriba del todo', async () => {
+    escenario({ progreso: [PROGRESO_LIMITE] });
+    pintarApp('/objetivos');
+    await screen.findByRole('heading', { level: 1, name: 'Objetivos' });
+    expect(arriba).toHaveBeenCalledWith(0, 0);
   });
 
-  it('una recomendación estructurada ({ texto, accion }) se muestra por su texto', async () => {
-    escenario({
-      analisis: {
-        mes: '2026-09-01',
-        contenido: {
-          resumen: 'Bien.',
-          destacados: ['Destacado.'],
-          recomendaciones: [{ texto: 'Pon un límite a Ocio.', accion: { tipo: 'crear_limite' } }],
-        },
-      },
-    });
-    pintar();
-    expect(await screen.findByTestId('consejo-analisis')).toHaveTextContent('Pon un límite a Ocio.');
+  it('«Ver todos» → «Volver»: vuelve atrás, al mismo ?mes= y a #objetivos, y se desplaza a la sección', async () => {
+    escenario({ progreso: [PROGRESO_LIMITE] });
+    pintarApp('/?mes=2026-09');
+    await userEvent.click(await screen.findByRole('link', { name: 'Ver todos los objetivos' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Objetivos' })).toBeInTheDocument();
+    expect(screen.getByTestId('ubicacion-completa')).toHaveTextContent(/^\/objetivos$/);
+    await userEvent.click(screen.getByRole('button', { name: 'Volver' }));
+    // navigate(-1): la entrada anterior lleva #objetivos (la misma para el botón atrás del navegador);
+    // tras colocar la sección, el hash se quita (replace) conservando ?mes=.
+    await waitFor(() => expect(desplazar).toHaveBeenCalled());
+    expect(desplazar.mock.contexts.at(-1)).toHaveAttribute('id', 'objetivos');
+    await waitFor(() => expect(screen.getByTestId('ubicacion-completa')).toHaveTextContent(/^\/\?mes=2026-09$/));
   });
 
-  it('si el contenido no tiene la forma esperada (zod), se trata como sin análisis', async () => {
-    escenario({ analisis: { mes: '2026-09-01', contenido: { resumen: 1 } } });
+  it('entrada directa a /objetivos: «Volver» lleva a /#objetivos', async () => {
+    escenario({ progreso: [PROGRESO_LIMITE] });
+    pintarApp('/objetivos');
+    await userEvent.click(await screen.findByRole('button', { name: 'Volver' }));
+    await waitFor(() => expect(desplazar).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByTestId('ubicacion-completa')).toHaveTextContent(/^\/$/));
+  });
+
+  it('Inicio con #objetivos solo se desplaza cuando ya ha cargado lo de encima, y una sola vez', async () => {
+    escenario({ progreso: [PROGRESO_LIMITE] });
+    pintarApp('/?mes=2026-09#objetivos');
+    expect(desplazar).not.toHaveBeenCalled();
+    await screen.findByTestId('kpi-ingresos-valor');
+    await screen.findByTestId('objetivo');
+    await waitFor(() => expect(desplazar).toHaveBeenCalledTimes(1));
+    expect(desplazar.mock.calls[0]?.[0]).toEqual({ block: 'start' });
+    // La sección deja hueco para la cabecera fija.
+    expect(document.getElementById('objetivos')?.className).toContain('scroll-mt-[calc(var(--alto-header-movil)+env(safe-area-inset-top)+0.75rem)]');
+    expect(document.getElementById('objetivos')).toHaveClass('lg:scroll-mt-3');
+  });
+
+  it('tres idas y vueltas seguidas (flecha, flecha, flecha): siempre vuelve a Objetivos y sin hash al final', async () => {
+    escenario({ progreso: [PROGRESO_LIMITE] });
+    pintarApp('/?mes=2026-09');
+    for (let i = 1; i <= 3; i++) {
+      await userEvent.click(await screen.findByRole('link', { name: 'Ver todos los objetivos' }));
+      expect(await screen.findByRole('heading', { level: 1, name: 'Objetivos' })).toBeInTheDocument();
+      expect(screen.getByTestId('ubicacion-completa')).toHaveTextContent(/^\/objetivos$/);
+      await userEvent.click(screen.getByRole('button', { name: 'Volver' }));
+      await waitFor(() => expect(desplazar).toHaveBeenCalledTimes(i));
+      await waitFor(() => expect(screen.getByTestId('ubicacion-completa')).toHaveTextContent(/^\/\?mes=2026-09$/));
+    }
+  });
+
+  it('mientras vuelve a #objetivos el navegador no restaura el scroll (scrollRestoration manual); al acabar, como estaba', async () => {
+    window.history.scrollRestoration = 'auto';
+    escenario({ progreso: [PROGRESO_LIMITE] });
+    pintarApp('/?mes=2026-09#objetivos');
+    await waitFor(() => expect(window.history.scrollRestoration).toBe('manual'));
+    await waitFor(() => expect(desplazar).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByTestId('ubicacion-completa')).toHaveTextContent(/^\/\?mes=2026-09$/));
+    expect(window.history.scrollRestoration).toBe('auto');
+  });
+
+  it('«Ver todos» deja la entrada de Inicio en scrollRestoration manual antes de irse (es de cada entrada)', async () => {
+    window.history.scrollRestoration = 'auto';
+    escenario({ progreso: [PROGRESO_LIMITE] });
+    pintarApp('/?mes=2026-09');
+    await userEvent.click(await screen.findByRole('link', { name: 'Ver todos los objetivos' }));
+    await screen.findByRole('heading', { level: 1, name: 'Objetivos' });
+    expect(window.history.scrollRestoration).toBe('manual');
+  });
+
+  it('una restauración tardía del scroll (no del usuario) se corrige', async () => {
+    escenario({ progreso: [PROGRESO_LIMITE] });
+    pintarApp('/?mes=2026-09#objetivos');
+    await waitFor(() => expect(desplazar).toHaveBeenCalledTimes(1));
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 1234 });
+    window.dispatchEvent(new Event('scroll'));
+    expect(desplazar).toHaveBeenCalledTimes(2);
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 });
+  });
+
+  describe('con el layout cambiando (ResizeObserver)', () => {
+    let avisar: () => void = () => undefined;
+    const original = globalThis.ResizeObserver;
+    beforeEach(() => {
+      // Solo cuenta el observador de la página (el que mira <main> o <body>), no el del gráfico.
+      globalThis.ResizeObserver = class {
+        private cb: ResizeObserverCallback;
+        constructor(cb: ResizeObserverCallback) {
+          this.cb = cb;
+        }
+        observe(el: Element) {
+          if (el !== document.body && el.tagName !== 'MAIN') return;
+          avisar = () => this.cb([], this as unknown as ResizeObserver);
+          avisar(); // como el navegador: una primera llamada al observar
+        }
+        unobserve() {}
+        disconnect() {
+          avisar = () => undefined;
+        }
+      } as unknown as typeof ResizeObserver;
+    });
+    afterEach(() => {
+      globalThis.ResizeObserver = original;
+    });
+
+    it('si el alto cambia tras colocarla, la vuelve a colocar (reajuste)', async () => {
+      escenario({ progreso: [PROGRESO_LIMITE] });
+      pintarApp('/?mes=2026-09#objetivos');
+      await waitFor(() => expect(desplazar).toHaveBeenCalledTimes(1));
+      avisar();
+      expect(desplazar).toHaveBeenCalledTimes(2);
+      await waitFor(() => expect(screen.getByTestId('ubicacion-completa')).toHaveTextContent(/^\/\?mes=2026-09$/));
+    });
+
+    it('si el usuario hace scroll (rueda), deja de reajustar', async () => {
+      escenario({ progreso: [PROGRESO_LIMITE] });
+      pintarApp('/?mes=2026-09#objetivos');
+      await waitFor(() => expect(desplazar).toHaveBeenCalledTimes(1));
+      window.dispatchEvent(new Event('wheel'));
+      avisar();
+      expect(desplazar).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(screen.getByTestId('ubicacion-completa')).toHaveTextContent(/^\/\?mes=2026-09$/));
+    });
+
+    it('un toque o una tecla también cancelan el reajuste', async () => {
+      escenario({ progreso: [PROGRESO_LIMITE] });
+      pintarApp('/?mes=2026-09#objetivos');
+      await waitFor(() => expect(desplazar).toHaveBeenCalledTimes(1));
+      window.dispatchEvent(new Event('touchstart'));
+      avisar();
+      expect(desplazar).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('sin #objetivos no se desplaza', async () => {
+    escenario({ progreso: [PROGRESO_LIMITE] });
+    pintarApp('/');
+    await screen.findByTestId('objetivo');
+    expect(desplazar).not.toHaveBeenCalled();
+  });
+});
+
+describe('PaginaInicio · secciones que ya no están en Inicio', () => {
+  it('ni «Gastos por categoría» ni el análisis (la página de Análisis sigue en su ruta)', async () => {
+    escenario({
+      analisis: { mes: '2026-09-01', contenido: { resumen: 'Bien.', destacados: ['Uno.'], recomendaciones: ['A.'] } },
+    });
     pintar();
-    expect(await screen.findByText('Tu primer análisis con IA llegará el día 1 del mes que viene.')).toBeInTheDocument();
+    await screen.findByRole('heading', { name: 'Últimos movimientos' });
+    expect(screen.queryByRole('heading', { name: 'Gastos por categoría' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/análisis/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /análisis/i })).not.toBeInTheDocument();
+    expect(sb.llamadas.some((l) => l.origen === 'analisis_mensuales')).toBe(false);
   });
 });
 
@@ -388,6 +545,67 @@ const pintarEn = (ruta: string) =>
   );
 
 const argsRpc = () => sb.llamadas.filter((l) => l.origen.startsWith('rpc:')).map((l) => [l.origen, l.args]);
+
+/*
+ * Tarjeta de patrimonio (sección 7, «Tarjeta de patrimonio de Inicio»), con el patrimonio al
+ * cierre de la cuenta demo «Alex Demo» (scripts/demo; cifras inventadas), hoy 30/11/2026 y datos
+ * desde el 01/06/2026.
+ */
+const PATRIMONIO_DEMO: Record<string, string> = {
+  '2026-06-30': '18290.60',
+  '2026-07-31': '18391.39',
+  '2026-08-30': '16111.87',
+  '2026-08-31': '17581.42',
+  '2026-09-30': '19510.96',
+  '2026-10-30': '17897.40',
+  '2026-10-31': '17924.84',
+  '2026-11-30': '18527.18',
+};
+
+describe('PaginaInicio · tarjeta de patrimonio con la cuenta demo (sección 7)', () => {
+  beforeEach(() => {
+    vi.setSystemTime(new Date('2026-11-30T10:00:00Z'));
+    escenario({ inicioDatos: '2026-06-01', patrimonio: PATRIMONIO_DEMO });
+  });
+
+  const tarjetaPatrimonio = async (titulo: string) => {
+    const h = await screen.findByRole('heading', { name: titulo });
+    const article = h.closest('section');
+    if (!article) throw new Error('sin tarjeta');
+    return article;
+  };
+
+  it.each([
+    ['2026-09', 'Patrimonio a 30/09/2026', /^\+1\.929,54\s€ \(\+11,0\s%\)$/, '30/09/2026 frente a 31/08/2026'],
+    ['2026-10', 'Patrimonio a 31/10/2026', /^-1\.586,12\s€ \(-8,1\s%\)$/, '31/10/2026 frente a 30/09/2026'],
+    ['2026-07', 'Patrimonio a 31/07/2026', /^\+100,79\s€ \(\+0,6\s%\)$/, '31/07/2026 frente a 30/06/2026'],
+  ])('mes cerrado %s: cierre del mes frente al cierre del mes anterior', async (mes, titulo, diferencia, fechas) => {
+    pintarEn(`/?mes=${mes}`);
+    const patrimonio = await tarjetaPatrimonio(titulo);
+    expect(await within(patrimonio).findByText(diferencia)).toBeInTheDocument();
+    const [fecha, base] = fechas.split(' frente a ');
+    const ayuda = within(patrimonio).getByRole('tooltip');
+    expect(ayuda).toHaveTextContent(`al cierre del ${fecha} con el del cierre del mes anterior, el ${base}`);
+    expect(within(patrimonio).queryByText(fechas)).not.toBeInTheDocument();
+  });
+
+  it('noviembre en curso (hoy 30/11): 30/11 frente a 30/10, +629,78 €', async () => {
+    pintarEn('/');
+    const patrimonio = await tarjetaPatrimonio('Patrimonio a 30/11/2026');
+    expect(await within(patrimonio).findByText(/^\+629,78\s€ \(\+3,5\s%\)$/)).toBeInTheDocument();
+    expect(within(patrimonio).getByRole('tooltip')).toHaveTextContent('Compara tu patrimonio de hoy, 30/11/2026, con el del 30/10/2026');
+    expect(within(patrimonio).queryByText('30/11/2026 frente a 30/10/2026')).not.toBeInTheDocument();
+  });
+
+  it('junio (primer mes, sin datos a 31/05): sin comparación y sin citar una fecha sin datos (B-04)', async () => {
+    pintarEn('/?mes=2026-06');
+    const patrimonio = await tarjetaPatrimonio('Patrimonio a 30/06/2026');
+    expect(within(patrimonio).getByText(/18\.290,60/)).toBeInTheDocument();
+    expect(within(patrimonio).getByText('Sin datos del mes anterior')).toBeInTheDocument();
+    expect(patrimonio.textContent).not.toContain('frente a');
+    expect(patrimonio.textContent).not.toContain('/05/2026');
+  });
+});
 
 describe('PaginaInicio · selector de mes', () => {
   it('sin ?mes muestra el mes en curso; «siguiente» desactivado (no hay futuro)', async () => {
@@ -437,7 +655,6 @@ describe('PaginaInicio · selector de mes', () => {
     expect(screen.getByTestId('ubicacion')).toHaveTextContent('?mes=2026-09');
     const args = argsRpc();
     expect(args).toContainEqual(['rpc:resumen_periodo', { p_desde: '2026-09-01', p_hasta: '2026-09-30' }]);
-    expect(args).toContainEqual(['rpc:resumen_periodo', { p_desde: '2026-08-01', p_hasta: '2026-08-31' }]);
     expect(args).toContainEqual([
       'rpc:serie_patrimonio',
       { p_desde: '2026-09-01', p_hasta: '2026-09-30', p_hoy: '2026-10-19' },
@@ -446,7 +663,6 @@ describe('PaginaInicio · selector de mes', () => {
       'rpc:serie_patrimonio',
       { p_desde: '2026-08-01', p_hasta: '2026-08-31', p_hoy: '2026-10-19' },
     ]);
-    expect(args).toContainEqual(['rpc:gasto_por_categoria', { p_desde: '2026-09-01', p_hasta: '2026-09-30' }]);
     // Volver al mes en curso quita el parámetro.
     await userEvent.click(screen.getByRole('button', { name: 'Mes siguiente' }));
     expect(await screen.findByText('Patrimonio a 19/10/2026')).toBeInTheDocument();
@@ -455,21 +671,18 @@ describe('PaginaInicio · selector de mes', () => {
 
   it('mes cerrado: etiquetas del mes completo, sin «provisional» ni «hoy»', async () => {
     pintarEn('/?mes=2026-09');
-    const patrimonio = (await screen.findByRole('heading', { name: 'Patrimonio a 30/09/2026' })).closest('article');
+    const patrimonio = (await screen.findByRole('heading', { name: 'Patrimonio a 30/09/2026' })).closest('section');
     if (!patrimonio) throw new Error('sin tarjeta');
     // 30 sept = 2.029,00 €; d′ = 30 ago (sección 7) = 2.029,00 €.
     expect(within(patrimonio).getByText(/2\.029,00/)).toBeInTheDocument();
     expect(patrimonio.textContent).not.toMatch(/vs/);
-    const ingresos = screen.getByRole('heading', { name: 'Ingresos' }).closest('article');
-    const gastos = screen.getByRole('heading', { name: 'Gastos netos' }).closest('article');
-    if (!ingresos || !gastos) throw new Error('sin tarjeta');
-    // 1.400,00 → 1.508,00: +7,7 %; 1.000,00 → 1.168,28: +16,8 %, contra agosto completo.
-    expect(within(ingresos).getByText('+7,7 %')).toBeInTheDocument();
-    expect(within(gastos).getByText('+16,8 %')).toBeInTheDocument();
-    expect(ingresos.textContent).not.toMatch(/vs|1–31 ago/);
-    // El periodo comparado se dice UNA vez, bajo el saludo.
-    expect(screen.getByTestId('nota-comparacion')).toHaveTextContent('Comparado con el mes pasado completo.');
-    expect(screen.getAllByText(/Comparado con/)).toHaveLength(1);
+    // El resumen es el mes completo (sección 3): 1.508,00 € y 1.168,28 €, sin variación.
+    expect(await screen.findByTestId('kpi-ingresos-valor')).toHaveTextContent(/^1\.508,00\s€$/);
+    expect(screen.getByTestId('kpi-gastos-valor')).toHaveTextContent(/^1\.168,28\s€$/);
+    expect(screen.getByRole('region', { name: 'Resumen del mes' }).textContent).not.toMatch(/vs|1–31 ago|%/);
+    // Con qué se compara lo explica el (i) del patrimonio (aquí la serie simulada de agosto no tiene 31/08: sin base).
+    expect(within(patrimonio).getByRole('tooltip')).toHaveTextContent('Tu patrimonio al cierre del 30/09/2026.');
+    expect(screen.queryByText(/Comparado con/)).not.toBeInTheDocument();
 
     expect(screen.getByTestId('mes-seleccionado')).toHaveTextContent(/^Septiembre de 2026$/);
     expect(screen.getByRole('button', { name: 'Mes siguiente' })).toBeEnabled();
@@ -493,34 +706,13 @@ describe('PaginaInicio · selector de mes', () => {
     expect(sb.llamadas.some((l) => String(l.args?.p_desde ?? '').startsWith(ruta.slice(-7)))).toBe(false);
   });
 
-  it('en el mes de la primera cuenta «anterior» está desactivado y no hay comparación', async () => {
+  it('en el mes de la primera cuenta «anterior» está desactivado', async () => {
     escenario({ inicioDatos: '2026-01-01' });
     pintarEn('/?mes=2026-01');
-    const ingresos = (await screen.findByRole('heading', { name: 'Ingresos' })).closest('article');
-    if (!ingresos) throw new Error('sin tarjeta');
-    expect(within(ingresos).getByText('Sin datos del mes anterior')).toBeInTheDocument();
+    await screen.findByTestId('kpi-ingresos-valor');
     expect(screen.getByRole('button', { name: 'Mes anterior' })).toBeDisabled();
     // Diciembre de 2025 es anterior a los datos: ni se pide su resumen.
     expect(argsRpc()).not.toContainEqual(['rpc:resumen_periodo', { p_desde: '2025-12-01', p_hasta: '2025-12-31' }]);
-  });
-
-  it('mes cerrado con análisis listo: destacados de ESE mes', async () => {
-    escenario({
-      analisis: {
-        mes: '2026-09-01',
-        contenido: { resumen: 'Bien.', destacados: ['Uno.', 'Dos.'], recomendaciones: ['A.', 'B.'] },
-      },
-    });
-    pintarEn('/?mes=2026-09');
-    expect(await screen.findByText('De tu análisis de septiembre')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Ver el análisis completo →' })).toHaveAttribute('href', '/analisis/2026-09');
-  });
-
-  it('mes cerrado sin análisis: lo dice y enlaza a su página de Análisis', async () => {
-    pintarEn('/?mes=2026-08');
-    expect(await screen.findByText('Todavía no hay análisis de agosto.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Ir al análisis →' })).toHaveAttribute('href', '/analisis/2026-08');
-    expect(screen.queryByText('Tu primer análisis con IA llegará el día 1 del mes que viene.')).not.toBeInTheDocument();
   });
 
   it('los objetivos siguen siendo del mes en curso aunque se mire un mes cerrado', async () => {
@@ -572,7 +764,7 @@ describe('PaginaInicio · patrimonio por cuenta', () => {
     escenario({ cuentas: CUENTAS, saldos: SALDOS });
     pintar();
     const lista = await screen.findByRole('list', { name: 'Patrimonio por cuenta' });
-    expect(lista.closest('article')).toHaveTextContent('Patrimonio a 19/10/2026');
+    expect(lista.closest('section')).toHaveTextContent('Cuentas y efectivo');
     const filas = within(lista).getAllByRole('listitem');
     const nombres = ['Banco Uno', 'Bróker Prueba', 'Tarjeta Prueba', 'Efectivo'];
     expect(filas).toHaveLength(nombres.length);
@@ -605,8 +797,8 @@ describe('PaginaInicio · patrimonio por cuenta', () => {
     ];
     escenario({ cuentas: CUENTAS, saldos: SALDOS, valoresCierre: { '2026-09-30': cierre } });
     pintarEn('/?mes=2026-09');
-    const titulo = await screen.findByRole('heading', { name: 'Patrimonio a 30/09/2026' });
-    const tarjeta = titulo.closest('article');
+    await screen.findByRole('heading', { name: 'Patrimonio a 30/09/2026' });
+    const tarjeta = screen.getByRole('heading', { name: 'Cuentas y efectivo' }).closest('section');
     if (!tarjeta) throw new Error('sin tarjeta');
     const lista = await within(tarjeta).findByRole('list', { name: 'Patrimonio por cuenta' });
     const filas = within(lista).getAllByRole('listitem');
@@ -635,19 +827,20 @@ const PROGRESO_LIMITE = {
 };
 
 describe('PaginaInicio · orden de los bloques', () => {
-  it('saludo y mes → patrimonio → evolución del capital → objetivos → categorías → movimientos → análisis', async () => {
+  it('mes → patrimonio → evolución → cuentas y efectivo → resumen → objetivos → movimientos', async () => {
     escenario({ progreso: [PROGRESO_AHORRO] });
     pintar();
     const objetivos = await screen.findByRole('heading', { name: 'Objetivos · octubre' });
     const bloques = [
-      screen.getByRole('heading', { level: 1 }),
       screen.getByTestId('mes-seleccionado'),
       await screen.findByRole('heading', { name: 'Patrimonio a 19/10/2026' }),
       await screen.findByRole('heading', { name: 'Evolución de tu capital' }),
+      screen.getByRole('heading', { name: 'Cuentas y efectivo' }),
+      await screen.findByRole('heading', { name: 'Ingresos' }),
+      screen.getByRole('heading', { name: 'Gasto neto' }),
+      screen.getByRole('heading', { name: 'Balance' }),
       objetivos,
-      screen.getByRole('heading', { name: 'Gastos por categoría' }),
       screen.getByRole('heading', { name: 'Últimos movimientos' }),
-      await screen.findByText('Tu primer análisis con IA llegará el día 1 del mes que viene.'),
     ];
     const antes = (a: Element, b: Element) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
     for (let i = 1; i < bloques.length; i++) {
@@ -658,10 +851,10 @@ describe('PaginaInicio · orden de los bloques', () => {
   });
 });
 
-describe('PaginaInicio · objetivos y movimientos', () => {
+describe('Objetivos · listado completo (Ver todos los objetivos)', () => {
   it('ahorro: lo que falta, días y ahorro diario (SQL); límite pasado: «Límite excedido», nunca «Superado»', async () => {
     escenario({ progreso: [PROGRESO_AHORRO, PROGRESO_LIMITE] });
-    pintar();
+    pintarObjetivos();
     expect(await screen.findByText('Objetivos · octubre')).toBeInTheDocument();
     const ahorro = await screen.findByRole('progressbar', { name: /^Ahorrar 500,00\s€ al mes$/ });
     expect(ahorro).toHaveAttribute('aria-valuenow', '68');
@@ -690,14 +883,14 @@ describe('PaginaInicio · objetivos y movimientos', () => {
         { ...PROGRESO_LIMITE, objetivo_id: 'o3', actual: '180.00', exceso: null },
       ],
     });
-    pintar();
+    pintarObjetivos();
     const estados = await screen.findAllByTestId('estado-objetivo');
     expect(estados.map((e) => e.getAttribute('data-estado'))).toEqual(['dentro', 'cerca']);
   });
 
   it('ahorro conseguido: «Conseguido» y sin proyección; último día: «hoy»', async () => {
     escenario({ progreso: [{ ...PROGRESO_AHORRO, actual: '600.00', restante: null, ahorro_diario_necesario: null }] });
-    const { unmount } = pintar();
+    const { unmount } = pintarObjetivos();
     expect(await screen.findByText('Conseguido')).toBeInTheDocument();
     expect(screen.getByTestId('estado-objetivo')).toHaveClass('text-positivo');
     expect(screen.queryByTestId('detalle-objetivo')).not.toBeInTheDocument();
@@ -705,7 +898,7 @@ describe('PaginaInicio · objetivos y movimientos', () => {
     escenario({
       progreso: [{ ...PROGRESO_AHORRO, dias_restantes: 1, ahorro_diario_necesario: '158.0000000000000000' }],
     });
-    pintar();
+    pintarObjetivos();
     expect((await screen.findByTestId('detalle-objetivo')).textContent?.replace(/\s+/g, ' ')).toBe(
       'Te faltan 158,00 € · queda 1 día · necesitas ahorrar 158,00 € hoy',
     );
@@ -713,7 +906,7 @@ describe('PaginaInicio · objetivos y movimientos', () => {
 
   it('ahorro con el balance en negativo: «Balance negativo» y la barra hacia la izquierda del 0', async () => {
     escenario({ progreso: [{ ...PROGRESO_AHORRO, importe: '200.00', actual: '-200.00', restante: '400.00' }] });
-    pintar();
+    pintarObjetivos();
     expect(await screen.findByTestId('estado-objetivo')).toHaveTextContent('Balance negativo');
     const barra = screen.getByRole('progressbar').querySelector('[data-estado="negativo"]');
     // Eje −200 … +200: el 0 en el centro y la barra de −200 a 0.
@@ -722,6 +915,217 @@ describe('PaginaInicio · objetivos y movimientos', () => {
     expect(screen.getByTestId('marca-objetivo')).toHaveStyle({ left: '100%' });
   });
 
+});
+
+describe('PaginaInicio · objetivos en Inicio (hasta 3)', () => {
+  const LIMITE = (id: string, categoria: string, actual: string, exceso: string | null = null) => ({
+    ...PROGRESO_LIMITE,
+    objetivo_id: id,
+    categoria_id: categoria,
+    actual,
+    exceso,
+  });
+  const CATS = [
+    { id: 'ocio', nombre: 'Ocio', clave: 'ocio', tipo: 'gasto', color: '#9b6bff', icono: null, orden: 1, archivada: false },
+    { id: 'ropa', nombre: 'Ropa', clave: 'ropa', tipo: 'gasto', color: '#ff9b6b', icono: null, orden: 2, archivada: false },
+    { id: 'mia', nombre: 'Varios míos', clave: null, tipo: 'gasto', color: '#6bffd3', icono: null, orden: 3, archivada: false },
+    { id: 'salud', nombre: 'Salud y farmacia', clave: null, tipo: 'gasto', color: '#6bd3ff', icono: null, orden: 4, archivada: false },
+  ];
+
+  it('ahorro primero, luego el límite excedido y luego el más próximo, con el nombre largo y los textos de siempre', async () => {
+    escenario({
+      categorias: CATS,
+      progreso: [
+        LIMITE('lejos', 'mia', '20.00'),
+        LIMITE('cerca', 'ropa', '190.00'),
+        LIMITE('pasado', 'ocio', '215.00', '15.00'),
+        PROGRESO_AHORRO,
+      ],
+    });
+    pintar();
+    await screen.findByText('Objetivos · octubre');
+    const filas = await screen.findAllByTestId('objetivo');
+    expect(filas).toHaveLength(3);
+    const texto = (e: HTMLElement) => (e.textContent ?? '').replace(/\s+/g, ' ');
+    expect(texto(filas[0] as HTMLElement)).toContain('Ahorrar 500,00 € al mes');
+    expect(texto(filas[0] as HTMLElement)).toContain('342,00 € / 500,00 €');
+    expect(texto(filas[0] as HTMLElement)).toContain('Te faltan 158,00 € · quedan 13 días · necesitas ahorrar 12,15 €/día');
+    expect(texto(filas[1] as HTMLElement)).toContain('Ocio por debajo de 200,00 €');
+    expect(texto(filas[1] as HTMLElement)).toContain('Te has pasado 15,00 €');
+    expect(texto(filas[2] as HTMLElement)).toContain('Ropa por debajo de 200,00 €');
+    // Icono de línea por tipo/categoría: hucha, ticket (ocio), camiseta (ropa).
+    expect(screen.getAllByTestId('icono-objetivo').map((i) => i.getAttribute('data-icono'))).toEqual(['ahorro', 'ocio', 'ropa']);
+    // En el verde de acento de la app (el del + central y los enlaces de acento).
+    for (const icono of screen.getAllByTestId('icono-objetivo')) expect(icono).toHaveClass('text-acento');
+    expect(screen.getByRole('link', { name: 'Ver todos los objetivos' })).toHaveAttribute('href', '/objetivos');
+  });
+
+  it('una categoría sin clave: el icono por su nombre («Salud y farmacia») o, si no encaja, el de por defecto', async () => {
+    escenario({ categorias: CATS, progreso: [LIMITE('s', 'salud', '10.00')] });
+    const { unmount } = pintar();
+    expect(await screen.findByTestId('icono-objetivo')).toHaveAttribute('data-icono', 'salud');
+    unmount();
+    escenario({ categorias: CATS, progreso: [LIMITE('m', 'mia', '10.00')] });
+    pintar();
+    expect(await screen.findByTestId('icono-objetivo')).toHaveAttribute('data-icono', 'defecto');
+  });
+
+  it('Editar y Borrar van al extremo derecho de la fila, después del nombre, y funcionan desde Inicio', async () => {
+    escenario({ progreso: [PROGRESO_AHORRO] });
+    pintar();
+    const fila = await screen.findByTestId('objetivo');
+    const acciones = within(fila).getByTestId('acciones-objetivo');
+    // El icono, centrado en vertical respecto a todo el bloque (nombre, estado, barra y ayuda).
+    expect(fila).toHaveClass('flex', 'items-center');
+    // También el primero lleva la línea de arriba (la misma que entre objetivos).
+    expect(fila).toHaveClass('border-t', 'border-borde');
+    expect(fila.className).not.toMatch(/first:border-t-0/);
+    expect(within(fila).getByTestId('icono-objetivo')).not.toHaveClass('mt-1');
+    const cabecera = acciones.parentElement;
+    if (!cabecera) throw new Error('sin cabecera');
+    expect(cabecera).toHaveClass('justify-between');
+    // La cabecera y la barra comparten columna: el borde derecho de los botones es el de la barra.
+    expect(cabecera.parentElement).toContainElement(within(fila).getByRole('progressbar'));
+    expect(cabecera.lastElementChild).toBe(acciones);
+    const editar = within(acciones).getByRole('button', { name: /^Editar el objetivo «Ahorrar 500,00\s€ al mes»$/ });
+    expect(editar).toHaveClass('area-tactil');
+    await userEvent.click(editar);
+    expect(screen.getByRole('dialog', { name: 'Editar objetivo' })).toBeInTheDocument();
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar' }));
+    await userEvent.click(within(acciones).getByRole('button', { name: /^Eliminar el objetivo «Ahorrar/ }));
+    expect(screen.getByRole('dialog', { name: 'Eliminar objetivo' })).toBeInTheDocument();
+  });
+
+  it('«+ Añadir objetivo» abre el alta en un diálogo propio (no dentro de la tarjeta), titulado «Nuevo objetivo»', async () => {
+    escenario({ progreso: [PROGRESO_LIMITE] });
+    pintar();
+    await screen.findAllByTestId('objetivo');
+    await userEvent.click(screen.getByRole('button', { name: '+ Añadir objetivo' }));
+    const dialogo = await screen.findByRole('dialog', { name: 'Nuevo objetivo' });
+    expect(dialogo).toHaveAttribute('aria-modal', 'true');
+    expect(within(dialogo).getByLabelText('Ahorro al mes')).toBeInTheDocument();
+    // Fuera de la tarjeta de Objetivos y con su icono de etiqueta en el título.
+    expect(document.getElementById('objetivos') ?? screen.getByRole('heading', { name: 'Objetivos · octubre' }).closest('section')).not.toContainElement(dialogo);
+    expect(within(dialogo).getByRole('heading', { name: 'Nuevo objetivo' }).querySelector('svg')).toHaveClass('text-acento');
+    expect(document.body.style.overflow).toBe('hidden');
+  });
+
+  it('«+ Añadir objetivo» comparte fila con el título y va a la derecha (sin partirse)', async () => {
+    escenario({ progreso: [PROGRESO_LIMITE] });
+    pintar();
+    const titulo = await screen.findByRole('heading', { name: 'Objetivos · octubre' });
+    const boton = screen.getByRole('button', { name: '+ Añadir objetivo' });
+    const cabecera = titulo.parentElement;
+    expect(cabecera).toContainElement(boton);
+    expect(cabecera).toHaveClass('flex', 'justify-between');
+    expect(cabecera).not.toHaveClass('flex-wrap');
+    expect(cabecera?.lastElementChild).toBe(boton);
+    expect(boton).toHaveClass('shrink-0', 'whitespace-nowrap');
+  });
+
+  it('al abrir el alta, el foco va al primer control del formulario', async () => {
+    escenario({ progreso: [PROGRESO_LIMITE] });
+    pintar();
+    await userEvent.click(await screen.findByRole('button', { name: '+ Añadir objetivo' }));
+    const form = await screen.findByRole('form', { name: 'Nuevo objetivo' });
+    const primero = form.querySelector('button, input:not([type=hidden]), select, textarea');
+    expect(primero).not.toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(primero));
+  });
+
+  it('Escape cierra el diálogo de alta como Cancelar y el foco vuelve a «+ Añadir objetivo»', async () => {
+    escenario({ progreso: [PROGRESO_LIMITE] });
+    pintar();
+    await userEvent.click(await screen.findByRole('button', { name: '+ Añadir objetivo' }));
+    await screen.findByRole('form');
+    await waitFor(() => expect(screen.getByRole('form')).toContainElement(document.activeElement as HTMLElement));
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('form')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: '+ Añadir objetivo' })).toHaveFocus());
+    // Cancelar hace lo mismo.
+    await userEvent.click(screen.getByRole('button', { name: '+ Añadir objetivo' }));
+    await userEvent.click(within(await screen.findByRole('form')).getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('form')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: '+ Añadir objetivo' })).toHaveFocus());
+    expect(sb.llamadas.some((l) => l.insert)).toBe(false);
+  });
+
+  it('selector de categoría del alta: hoja en móvil, búsqueda sin acentos, ✓ en la elegida, y Escape que solo cierra el selector', async () => {
+    escenario({ categorias: CATS, progreso: [PROGRESO_AHORRO] });
+    pintar();
+    await userEvent.click(await screen.findByRole('button', { name: '+ Añadir objetivo' }));
+    const dialogo = await screen.findByRole('dialog', { name: 'Nuevo objetivo' });
+    await userEvent.click(within(dialogo).getByRole('radio', { name: 'Límite de categoría' }));
+    const disparador = await within(dialogo).findByTestId('disparador-categoria');
+    expect(disparador).toHaveTextContent('Elige una categoría');
+    await userEvent.click(disparador);
+    const hoja = await screen.findByRole('dialog', { name: 'Elegir categoría' });
+    const buscar = within(hoja).getByRole('combobox');
+    await waitFor(() => expect(buscar).toHaveFocus());
+    await userEvent.type(buscar, 'FARMACIA');
+    expect(within(hoja).getAllByRole('option').map((o) => o.textContent)).toEqual(['Salud y farmacia']);
+    await userEvent.keyboard('{Enter}');
+    expect(screen.queryByRole('dialog', { name: 'Elegir categoría' })).not.toBeInTheDocument();
+    expect(disparador).toHaveTextContent('Salud y farmacia');
+    expect(disparador).toHaveFocus();
+    // Reabierto: la elegida, marcada.
+    await userEvent.click(disparador);
+    const otra = await screen.findByRole('dialog', { name: 'Elegir categoría' });
+    expect(within(otra).getByRole('option', { name: 'Salud y farmacia' })).toHaveAttribute('aria-selected', 'true');
+    // Escape: solo el selector; el diálogo del alta sigue. Un segundo Escape cierra el diálogo.
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Elegir categoría' })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Nuevo objetivo' })).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Nuevo objetivo' })).not.toBeInTheDocument();
+    expect(sb.llamadas.some((l) => l.insert)).toBe(false);
+  });
+
+  it('el alta con el selector nuevo guarda la categoría elegida (mock, sin base)', async () => {
+    escenario({ categorias: CATS, progreso: [PROGRESO_AHORRO] });
+    pintar();
+    await userEvent.click(await screen.findByRole('button', { name: '+ Añadir objetivo' }));
+    const dialogo = await screen.findByRole('dialog', { name: 'Nuevo objetivo' });
+    await userEvent.click(within(dialogo).getByRole('radio', { name: 'Límite de categoría' }));
+    // Sin categoría no se puede guardar.
+    await userEvent.type(within(dialogo).getByLabelText('Límite al mes'), '80');
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Guardar' }));
+    expect(await within(dialogo).findByText('Elige una categoría.')).toBeInTheDocument();
+    expect(sb.llamadas.some((l) => l.insert)).toBe(false);
+    await userEvent.click(within(dialogo).getByTestId('disparador-categoria'));
+    const hoja = await screen.findByRole('dialog', { name: 'Elegir categoría' });
+    await userEvent.click(within(hoja).getByRole('option', { name: 'Ropa' }));
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Nuevo objetivo' })).not.toBeInTheDocument());
+    expect(sb.llamadas.find((l) => l.origen === 'objetivos' && l.insert)?.insert).toEqual({
+      tipo: 'limite_categoria',
+      categoria_id: 'ropa',
+      importe: '80.00',
+    });
+  });
+
+  it('sin objetivos: el vacío de siempre y el botón de alta', async () => {
+    escenario({ progreso: [] });
+    pintar();
+    expect(await screen.findByText('Aún no tienes objetivos. Añade uno para seguirlo aquí.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '+ Añadir objetivo' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Ver todos los objetivos' })).not.toBeInTheDocument();
+  });
+
+  it('el listado completo muestra todos con el mismo diseño de filas, añadir, editar y eliminar', async () => {
+    escenario({ progreso: [LIMITE('a', 'trans', '20.00'), LIMITE('b', 'trans', '30.00'), LIMITE('c', 'ocio', '40.00'), PROGRESO_AHORRO] });
+    pintarObjetivos();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Objetivos' })).toBeInTheDocument();
+    expect(await screen.findAllByTestId('objetivo')).toHaveLength(4);
+    expect(screen.getAllByTestId('icono-objetivo')).toHaveLength(4);
+    expect(screen.getAllByTestId('acciones-objetivo')).toHaveLength(4);
+    expect(screen.getByRole('button', { name: '+ Añadir objetivo' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Ver todos los objetivos' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Volver' })).toBeInTheDocument();
+  });
+});
+
+describe('PaginaInicio · movimientos', () => {
   it('últimos movimientos: signo por tipo y traspaso neutro', async () => {
     escenario({
       movimientos: [
@@ -759,6 +1163,23 @@ describe('PaginaInicio · objetivos y movimientos', () => {
     expect(screen.getByRole('link', { name: 'Ver todos →' })).toHaveAttribute('href', '/movimientos');
   });
 
+  it('últimos movimientos: se piden como mucho 4 (limit en la consulta) y se ven como mucho 4', async () => {
+    const mov = (n: number) => ({
+      id: `m${n}`, fecha: '2026-10-1' + n, concepto: `Movimiento ${n}`, tipo: 'gasto', importe: '1.00', sentido: null,
+      categoria: { nombre: 'Ocio', color: '#9b6bff' }, cuenta: { nombre: 'BBVA' }, destino: null,
+    });
+    // El simulado devuelve lo que le den: aquí 4, como haría la base con limit(4).
+    escenario({ movimientos: [1, 2, 3, 4].map(mov) });
+    pintar();
+    await screen.findByText('Movimiento 1');
+    const tarjeta = screen.getByRole('heading', { name: 'Últimos movimientos' }).closest('section');
+    if (!tarjeta) throw new Error('sin tarjeta');
+    expect(within(tarjeta).getAllByRole('link', { name: /Movimiento/ })).toHaveLength(4);
+    expect(within(tarjeta).getByRole('link', { name: 'Ver todos →' })).toHaveAttribute('href', '/movimientos');
+    const consulta = sb.llamadas.find((l) => l.origen === 'movimientos');
+    expect(consulta?.limite).toBe(4);
+  });
+
   it('usuario nuevo: estados vacíos sin errores', async () => {
     pintar();
     expect(await screen.findByText('Aún no has registrado ningún movimiento.')).toBeInTheDocument();
@@ -771,6 +1192,14 @@ describe('FormObjetivo', () => {
     renderConApp(<FormObjetivo onHecho={onHecho} onCancelar={onCancelar} />, { sesion: sesionFalsa('u1') });
     return { onHecho, onCancelar };
   };
+
+  it('sin la prop selectorCategoria (Configuración): sigue el <select> de siempre, sin el selector nuevo', async () => {
+    pintarForm();
+    await userEvent.click(await screen.findByRole('radio', { name: 'Límite de categoría' }));
+    const select = await screen.findByLabelText('Categoría');
+    expect(select.tagName).toBe('SELECT');
+    expect(screen.queryByTestId('disparador-categoria')).not.toBeInTheDocument();
+  });
 
   it('el ahorro lleva un ejemplo en el campo («200,00»)', async () => {
     pintarForm();
@@ -837,7 +1266,7 @@ describe('TarjetaObjetivos · editar y eliminar', () => {
 
   it('cada objetivo tiene botones reales de editar y eliminar con su nombre', async () => {
     conObjetivos();
-    pintar();
+    pintarObjetivos();
     expect(await screen.findByRole('button', { name: /^Editar el objetivo «Ahorrar 500,00\s€ al mes»$/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Eliminar el objetivo «Ahorrar 500,00\s€ al mes»$/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Editar el objetivo «Ocio por debajo de 200,00\s€»$/ })).toHaveClass('area-tactil');
@@ -849,24 +1278,24 @@ describe('TarjetaObjetivos · editar y eliminar', () => {
 
   it('editar cambia todos los campos con el formulario del alta y refresca sin recargar', async () => {
     conObjetivos();
-    pintar();
+    pintarObjetivos();
     await userEvent.click(await screen.findByRole('button', { name: /^Editar el objetivo «Ocio por debajo/ }));
     const hoja = screen.getByRole('dialog', { name: 'Editar objetivo' });
     const form = within(hoja).getByRole('form', { name: 'Editar objetivo' });
     // Precargado con sus valores; su propia categoría sigue disponible.
     expect(within(form).getByRole('radio', { name: 'Límite de categoría' })).toBeChecked();
-    const select = await within(form).findByLabelText('Categoría');
-    expect(select).toHaveValue('ocio');
-    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual([
-      'Elige una categoría',
-      'Ocio',
-      'Transporte',
-    ]);
+    // Selector de categoría nuevo (el mismo del alta): muestra la suya y ofrece las mismas que antes.
+    const disparador = await within(form).findByTestId('disparador-categoria');
+    expect(disparador).toHaveTextContent('Ocio');
     const importe = within(form).getByLabelText('Límite al mes');
     expect(importe).toHaveValue('200,00');
 
     const antes = pedidasProgreso();
-    await userEvent.selectOptions(select, 'trans');
+    await userEvent.click(disparador);
+    const lista = await screen.findByRole('dialog', { name: 'Elegir categoría' });
+    expect(within(lista).getAllByRole('option').map((o) => o.textContent)).toEqual(['Ocio', 'Transporte']);
+    expect(within(lista).getByRole('option', { name: 'Ocio' })).toHaveAttribute('aria-selected', 'true');
+    await userEvent.click(within(lista).getByRole('option', { name: 'Transporte' }));
     await userEvent.clear(importe);
     await userEvent.type(importe, '250,5');
     await userEvent.click(within(form).getByRole('button', { name: 'Guardar' }));
@@ -883,14 +1312,16 @@ describe('TarjetaObjetivos · editar y eliminar', () => {
 
   it('editar valida igual que el alta: importe obligatorio y categoría obligatoria', async () => {
     conObjetivos();
-    pintar();
+    pintarObjetivos();
     await userEvent.click(await screen.findByRole('button', { name: /^Editar el objetivo «Ahorrar/ }));
     const hoja = screen.getByRole('dialog', { name: 'Editar objetivo' });
     expect(within(hoja).getByRole('radio', { name: 'Ahorro mensual' })).toBeChecked();
     // Pasar el ahorro a límite: Ocio ya tiene uno, así que solo queda Transporte, y hay que elegirla.
     await userEvent.click(within(hoja).getByRole('radio', { name: 'Límite de categoría' }));
-    const select = await within(hoja).findByLabelText('Categoría');
-    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Elige una categoría', 'Transporte']);
+    await userEvent.click(await within(hoja).findByTestId('disparador-categoria'));
+    const lista = await screen.findByRole('dialog', { name: 'Elegir categoría' });
+    expect(within(lista).getAllByRole('option').map((o) => o.textContent)).toEqual(['Transporte']);
+    await userEvent.click(within(lista).getByRole('button', { name: 'Cerrar' }));
     await userEvent.clear(within(hoja).getByLabelText('Límite al mes'));
     await userEvent.click(within(hoja).getByRole('button', { name: 'Guardar' }));
     expect(await within(hoja).findByText('Elige una categoría.')).toBeInTheDocument();
@@ -899,7 +1330,7 @@ describe('TarjetaObjetivos · editar y eliminar', () => {
 
   it('si choca con otro objetivo activo (23505) lo explica y no cierra', async () => {
     conObjetivos({ updateError: { code: '23505', message: 'duplicate key value violates unique constraint' } });
-    pintar();
+    pintarObjetivos();
     await userEvent.click(await screen.findByRole('button', { name: /^Editar el objetivo «Ocio por debajo/ }));
     const hoja = screen.getByRole('dialog', { name: 'Editar objetivo' });
     await userEvent.click(within(hoja).getByRole('button', { name: 'Guardar' }));
@@ -909,7 +1340,7 @@ describe('TarjetaObjetivos · editar y eliminar', () => {
 
   it('eliminar pide confirmación nombrando el objetivo; cancelar no toca nada', async () => {
     conObjetivos();
-    pintar();
+    pintarObjetivos();
     await userEvent.click(await screen.findByRole('button', { name: /^Eliminar el objetivo «Ahorrar/ }));
     const hoja = screen.getByRole('dialog', { name: 'Eliminar objetivo' });
     expect(hoja).toHaveAttribute('aria-modal', 'true');
@@ -921,7 +1352,7 @@ describe('TarjetaObjetivos · editar y eliminar', () => {
 
   it('confirmar borra ese objetivo y la tarjeta se refresca', async () => {
     conObjetivos();
-    pintar();
+    pintarObjetivos();
     await userEvent.click(await screen.findByRole('button', { name: /^Eliminar el objetivo «Ahorrar/ }));
     const antes = pedidasProgreso();
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Sí, eliminar' }));
@@ -933,7 +1364,7 @@ describe('TarjetaObjetivos · editar y eliminar', () => {
 
   it('si falla al eliminar lo dice dentro del diálogo, que sigue abierto', async () => {
     conObjetivos({ updateError: { code: '42501', message: 'permission denied' } });
-    pintar();
+    pintarObjetivos();
     await userEvent.click(await screen.findByRole('button', { name: /^Eliminar el objetivo «Ocio/ }));
     const hoja = screen.getByRole('dialog', { name: 'Eliminar objetivo' });
     await userEvent.click(within(hoja).getByRole('button', { name: 'Sí, eliminar' }));
@@ -944,42 +1375,17 @@ describe('TarjetaObjetivos · editar y eliminar', () => {
   });
 });
 
-describe('PaginaInicio · balance del mes, top 3 y enlaces', () => {
-  it('cuarta cifra: balance de 1..hoy con su ahorro (SQL)', async () => {
+describe('PaginaInicio · balance del mes', () => {
+  it('balance de 1..hoy (SQL), en verde y con signo', async () => {
     pintar();
-    const balance = (await screen.findByRole('heading', { name: 'Balance' })).closest('article');
-    if (!balance) throw new Error('sin tarjeta');
-    expect(within(balance).getByText(/^\+342,00\s€$/)).toBeInTheDocument();
-    expect(within(balance).getByTestId('kpi-ahorro')).toHaveTextContent('Tasa de ahorro 10,0 %');
+    const balance = await screen.findByTestId('kpi-balance-valor');
+    expect(balance).toHaveTextContent(/^\+342,00\s€$/);
+    expect(balance).toHaveClass('text-positivo');
   });
 
-  it('mes cerrado: balance del mes completo con el ahorro de la sección 3 (22,5 %)', async () => {
+  it('mes cerrado: balance del mes completo (sección 3)', async () => {
     pintarEn('/?mes=2026-09');
-    const balance = (await screen.findByRole('heading', { name: 'Balance' })).closest('article');
-    if (!balance) throw new Error('sin tarjeta');
-    expect(within(balance).getByText(/^\+339,72\s€$/)).toBeInTheDocument();
-    expect(within(balance).getByTestId('kpi-ahorro')).toHaveTextContent('Tasa de ahorro 22,5 %');
-    // 400,00 → 339,72: las dos bases > 0, diferencia y % (−15,1 %); que baje el balance es rojo.
-    expect(within(balance).getByText(/^-60,28\s€ \(-15,1\s%\)$/).parentElement).toHaveClass('text-negativo');
-  });
-
-
-  it('cada categoría del reparto abre Movimientos filtrado por esa categoría y el tramo del mes', async () => {
-    pintar();
-    const lista = await screen.findByRole('list', { name: 'Gasto neto por categoría' });
-    expect(within(lista).getByRole('link', { name: /Ocio/ })).toHaveAttribute(
-      'href',
-      '/movimientos?categoria=ocio&desde=2026-10-01&hasta=2026-10-19',
-    );
-  });
-
-  it('mes cerrado: el enlace del reparto lleva el mes completo', async () => {
-    pintarEn('/?mes=2026-09');
-    const lista = await screen.findByRole('list', { name: 'Gasto neto por categoría' });
-    expect(within(lista).getByRole('link', { name: /Transporte/ })).toHaveAttribute(
-      'href',
-      '/movimientos?categoria=trans&desde=2026-09-01&hasta=2026-09-30',
-    );
+    expect(await screen.findByTestId('kpi-balance-valor')).toHaveTextContent(/^\+339,72\s€$/);
   });
 });
 

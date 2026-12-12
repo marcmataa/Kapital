@@ -1,54 +1,87 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router';
 import toast from 'react-hot-toast';
-import { AlertTriangle, ArrowRight, Check, Pencil, Trash2, X, type LucideIcon } from 'lucide-react';
-import { useEliminarObjetivoMutation, useListarCategoriasQuery } from '@/shared/api/catalogos';
+import { Pencil, Tag, Trash2 } from 'lucide-react';
+import { useEliminarObjetivoMutation } from '@/shared/api/catalogos';
 import { useIdioma, useT } from '@/shared/i18n';
-import { nombreCategoria as nombreVisible } from '@/shared/lib/categorias';
 import { cx } from '@/shared/lib/cx';
-import { aCentimos, formatearEuros } from '@/shared/lib/dinero';
 import { Button, Card, Sheet } from '@/shared/ui';
 import { useInicioProgresoObjetivosQuery, type ProgresoObjetivo } from '../api/inicioApi';
-import { barraAhorro, mesLargo, progresoBarra, restarImportes } from '../lib/calculos';
+import { useTextosObjetivo } from '../hooks/useTextosObjetivo';
+import { mesLargo } from '../lib/calculos';
+import { restauracionScroll } from '../hooks/useVueltaAObjetivos';
+import { iconoObjetivo } from '../lib/iconosObjetivo';
+import { precargarPaginaObjetivos } from '../precarga';
+import { estadoObjetivo, objetivosDeInicio } from '../lib/objetivos';
+import { BarraObjetivo, enRojo, PastillaEstado } from './BarraObjetivo';
 import { ErrorCarga, Esqueleto } from './Estados';
 import { FormObjetivo } from './FormObjetivo';
 
 interface Props {
   hoy: string;
+  /**
+   * En Inicio: cuántos se ven (3), elegidos por `objetivosDeInicio` (ahorro, excedidos, próximos),
+   * con «Ver todos los objetivos» al pie. Sin límite (página /objetivos): todos, en su orden.
+   */
+  limite?: number;
+}
+
+/** Ruta del listado completo de objetivos, con su gestión (añadir, editar y eliminar). */
+export const RUTA_OBJETIVOS = '/objetivos';
+
+/** id de la sección de Objetivos de Inicio: la vuelta desde /objetivos (`#objetivos`) se desplaza ahí. */
+export const ID_OBJETIVOS = 'objetivos';
+
+/** Estado con el que se llega a /objetivos desde Inicio: adónde volver (mes incluido). */
+export interface EstadoVueltaObjetivos {
+  volverA: string;
 }
 
 /** Botón de icono de cada objetivo: área táctil de 44 px en móvil (area-tactil) y foco visible. */
 const CLASE_ICONO =
   'area-tactil inline-flex size-8 items-center justify-center rounded-lg text-apagado transition-colors hover:bg-superficie-2 hover:text-texto focus-visible:outline-2 focus-visible:outline-acento';
 
-function esErrorRed(e: unknown): boolean {
-  return typeof e === 'object' && e !== null && (e as { codigo?: unknown }).codigo === 'red';
+/** Primer control del formulario (el tipo de objetivo). */
+const SELECTOR_CONTROL = 'button:not([disabled]), input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])';
+
+/**
+ * Formulario de alta o edición dentro del diálogo (la `Sheet` de shared/ui, la misma de Borrar):
+ * al abrirse, el foco va al primer control del formulario. La `Sheet` enfoca antes su ✕ (su efecto
+ * corre después del de los hijos), por eso se espera un turno. FormObjetivo no cambia para
+ * Configuración: aquí se le pide el selector de categoría con buscador.
+ */
+function FormularioDialogo(props: { objetivo?: Parameters<typeof FormObjetivo>[0]['objetivo']; onHecho: () => void; onCancelar: () => void }) {
+  const caja = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const id = window.setTimeout(() => caja.current?.querySelector<HTMLElement>(SELECTOR_CONTROL)?.focus(), 0);
+    return () => window.clearTimeout(id);
+  }, []);
+  return (
+    <div ref={caja}>
+      <FormObjetivo plano selectorCategoria="buscable" {...props} />
+    </div>
+  );
 }
 
 /**
- * Estado de un objetivo, distinto según el tipo (auditoría F03): con un límite, pasarse es malo
- * («Límite excedido»); con el ahorro, llegar es bueno («Conseguido»). Nunca «Superado», que
- * significaba una cosa u otra según el objetivo.
+ * En móvil el diálogo del alta y de la edición va ARRIBA (no como hoja inferior, como Borrar): así
+ * el selector de categoría abre su hoja abajo y el formulario sigue viéndose encima, atenuado (como
+ * en la referencia), y el teclado no lo tapa. Desde sm, el modal centrado de siempre.
  */
-type Estado = 'dentro' | 'cerca' | 'excedido' | 'conseguido' | 'enCamino' | 'negativo';
+const CLASE_DIALOGO_FORMULARIO = 'max-sm:self-start max-sm:rounded-t-none max-sm:rounded-b-3xl max-sm:pt-[env(safe-area-inset-top)]';
 
-const ESTILO: Record<Estado, { icono: LucideIcon; pastilla: string; barra: string }> = {
-  dentro: { icono: Check, pastilla: 'bg-positivo-suave text-positivo', barra: 'bg-acento' },
-  cerca: { icono: AlertTriangle, pastilla: 'bg-aviso-suave text-aviso', barra: 'bg-aviso' },
-  excedido: { icono: X, pastilla: 'bg-negativo-suave text-negativo', barra: 'bg-negativo' },
-  conseguido: { icono: Check, pastilla: 'bg-positivo-suave text-positivo', barra: 'bg-positivo' },
-  enCamino: { icono: ArrowRight, pastilla: 'bg-superficie-2 text-apagado', barra: 'bg-acento' },
-  negativo: { icono: X, pastilla: 'bg-negativo-suave text-negativo', barra: 'bg-negativo' },
-};
+/** Título del diálogo: icono de etiqueta en acento y «Nuevo objetivo» / «Editar objetivo». */
+function TituloDialogo({ texto }: { texto: string }) {
+  return (
+    <span className="flex items-center gap-2.5">
+      <Tag aria-hidden="true" strokeWidth={1.75} className="size-6 shrink-0 text-acento" />
+      {texto}
+    </span>
+  );
+}
 
-/** Estado visual de un objetivo. Las cifras (exceso, restante) vienen de SQL; aquí solo se compara. */
-function estadoDe(o: ProgresoObjetivo): Estado {
-  if (o.tipo === 'ahorro_mensual') {
-    if (o.restante === null) return 'conseguido';
-    // Balance del mes en negativo: no es que vaya lento, es que va en sentido contrario.
-    return aCentimos(o.actual) < 0n ? 'negativo' : 'enCamino';
-  }
-  if (o.exceso !== null) return 'excedido';
-  return aCentimos(o.actual) * 10n >= aCentimos(o.importe) * 8n ? 'cerca' : 'dentro';
+function esErrorRed(e: unknown): boolean {
+  return typeof e === 'object' && e !== null && (e as { codigo?: unknown }).codigo === 'red';
 }
 
 /**
@@ -57,54 +90,50 @@ function estadoDe(o: ProgresoObjetivo): Estado {
  *   (un balance negativo se dibuja hacia la izquierda) y la marca del objetivo; si falta, cuánto,
  *   cuántos días quedan y cuánto hay que ahorrar al día.
  * - Límite de categoría: gasto neto de la categoría frente al límite; pasarse es «Te has pasado X».
- * Cada objetivo lleva su estado con icono, texto y color (nunca solo el color), y dos botones:
+ * Cada fila: icono de línea grande (hucha o el de su categoría, `iconoObjetivo`), nombre con
+ * Editar y Borrar al extremo derecho (alineados con el final de la barra), estado y cifras, barra
+ * y la línea de ayuda. El estado lleva icono, texto y color (nunca solo el color). Los dos botones:
  * editar (todos los campos, en una hoja con el mismo formulario del alta) y eliminar (pide
  * confirmación nombrando el objetivo). Eliminar lo borra de la base, igual que en Configuración: deja de
  * contar en Inicio y en el análisis. Al guardar, la etiqueta 'Objetivos' refresca la lista sola.
  */
-export function TarjetaObjetivos({ hoy }: Props) {
+export function TarjetaObjetivos({ hoy, limite }: Props) {
   const t = useT('inicio');
   const tc = useT('common');
   const { locale } = useIdioma();
   const progreso = useInicioProgresoObjetivosQuery(hoy);
-  const categorias = useListarCategoriasQuery();
+  // Alta en un diálogo propio (no dentro de la tarjeta). Al cerrarlo, la Sheet devuelve el foco
+  // al elemento que lo abrió: «+ Añadir objetivo».
   const [formAbierto, setFormAbierto] = useState(false);
+  const cerrarAlta = () => setFormAbierto(false);
+  // «Ver todos los objetivos» a la vista: se precarga /objetivos.
+  const enlaceVerTodos = useRef<HTMLAnchorElement>(null);
+  const hayEnlace = limite !== undefined && (progreso.currentData?.length ?? 0) > 0;
+  useEffect(() => {
+    const el = enlaceVerTodos.current;
+    if (!hayEnlace || !el) return;
+    if (typeof IntersectionObserver === 'undefined') return;
+    const observador = new IntersectionObserver((entradas) => {
+      if (entradas.some((e) => e.isIntersecting)) {
+        precargarPaginaObjetivos();
+        observador.disconnect();
+      }
+    });
+    observador.observe(el);
+    return () => observador.disconnect();
+  }, [hayEnlace]);
   const [editando, setEditando] = useState<ProgresoObjetivo | null>(null);
   const [eliminando, setEliminando] = useState<ProgresoObjetivo | null>(null);
   const [errorEliminar, setErrorEliminar] = useState<string | null>(null);
   const [eliminarObjetivo, estadoEliminar] = useEliminarObjetivoMutation();
-  const euros = (v: string) => formatearEuros(v, locale);
 
-  const nombreCategoria = (id: string | null) => {
-    const categoria = (categorias.data ?? []).find((c) => c.id === id);
-    return categoria ? nombreVisible(categoria, tc) : t('objetivos.categoriaDesconocida');
-  };
-
-  const nombre = (o: ProgresoObjetivo) =>
-    o.tipo === 'ahorro_mensual'
-      ? t('objetivos.ahorro', { importe: euros(o.importe) })
-      : t('objetivos.limite', { categoria: nombreCategoria(o.categoria_id), importe: euros(o.importe) });
-
-  /**
-   * Línea bajo la barra: cuánto se ha pasado un límite, cuánto margen le queda (resta exacta en
-   * céntimos) o cuánto falta por ahorrar, en cuántos días y a cuánto al día.
-   */
-  const detalle = (o: ProgresoObjetivo): string | null => {
-    if (o.exceso !== null) return t('objetivos.excedidoEn', { importe: euros(o.exceso) });
-    if (o.tipo === 'limite_categoria') {
-      return t('objetivos.margen', { importe: euros(restarImportes(o.importe, o.actual)) });
-    }
-    if (o.tipo === 'ahorro_mensual' && o.restante !== null && o.ahorro_diario_necesario !== null) {
-      return t(o.dias_restantes === 1 ? 'objetivos.faltanUltimoDia' : 'objetivos.faltan', {
-        importe: euros(o.restante),
-        dias: o.dias_restantes,
-        diario: euros(o.ahorro_diario_necesario),
-      });
-    }
-    return null;
-  };
+  const { nombre, progreso: textoProgreso, detalle, categoriaDe } = useTextosObjetivo();
 
   const datos = progreso.currentData;
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
+  const vuelta: EstadoVueltaObjetivos = { volverA: `${pathname}${search}#${ID_OBJETIVOS}` };
+  const visibles = datos === undefined || limite === undefined ? datos : objetivosDeInicio(datos, limite);
 
   const pedirEliminar = (o: ProgresoObjetivo) => {
     setErrorEliminar(null);
@@ -123,16 +152,25 @@ export function TarjetaObjetivos({ hoy }: Props) {
   };
 
   return (
-    <Card
-      titulo={t('objetivos.titulo', { mes: mesLargo(hoy, locale) })}
-      accion={
-        !formAbierto && (
-          <Button variante="secundario" tamano="sm" onClick={() => setFormAbierto(true)}>
-            {t('objetivos.anadir')}
-          </Button>
-        )
-      }
-    >
+    <Card>
+      {/*
+        Cabecera propia (no la de Card, que deja caer la acción a otra línea): el botón se queda
+        siempre a la derecha del título, en la misma fila; si no cabe, el título se parte.
+      */}
+      <header className="mb-3 flex items-center justify-between gap-2">
+        <h2 className="min-w-0 text-base font-semibold text-texto">
+          {t('objetivos.titulo', { mes: mesLargo(hoy, locale) })}
+        </h2>
+        <Button
+          variante="secundario"
+          tamano="sm"
+          aria-haspopup="dialog"
+          className="shrink-0 px-2.5! whitespace-nowrap"
+          onClick={() => setFormAbierto(true)}
+        >
+          {t('objetivos.anadir')}
+        </Button>
+      </header>
       <div className="flex flex-col gap-4">
         {progreso.isError ? (
           <ErrorCarga onReintentar={() => void progreso.refetch()} />
@@ -142,24 +180,34 @@ export function TarjetaObjetivos({ hoy }: Props) {
             <Esqueleto className="h-10" />
           </>
         ) : datos.length === 0 ? (
-          !formAbierto && <p className="text-sm text-apagado">{t('objetivos.vacio')}</p>
+          <p className="text-sm text-apagado">{t('objetivos.vacio')}</p>
         ) : (
-          <ul className="flex flex-col gap-4">
-            {datos.map((o) => {
-              const estado = estadoDe(o);
-              const { icono: Icono, pastilla, barra } = ESTILO[estado];
+          <ul className="flex flex-col">
+            {(visibles ?? []).map((o) => {
+              const estado = estadoObjetivo(o);
               const titulo = nombre(o);
               const linea = detalle(o);
-              const pct = progresoBarra(o.actual, o.importe);
-              const texto = t('objetivos.progreso', { actual: euros(o.actual), objetivo: euros(o.importe) });
+              const texto = textoProgreso(o);
               const textoEstado = t(`objetivos.estado.${estado}`);
-              const ahorro = o.tipo === 'ahorro_mensual' ? barraAhorro(o.actual, o.importe) : null;
+              const { icono: Icono, origen } = iconoObjetivo(o, categoriaDe(o));
               return (
-                <li key={o.objetivo_id} className="flex flex-col gap-2">
-                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
-                    <span className="flex min-w-0 items-center gap-1">
-                      <span className="text-texto">{titulo}</span>
-                      <span className="flex shrink-0 items-center">
+                <li
+                  key={o.objetivo_id}
+                  data-testid="objetivo"
+                  className="flex items-center gap-3 border-t border-borde py-3"
+                >
+                  <Icono
+                    aria-hidden="true"
+                    data-testid="icono-objetivo"
+                    data-icono={origen}
+                    strokeWidth={1.5}
+                    className="size-9 shrink-0 text-acento"
+                  />
+                  <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="min-w-0 pt-1 text-sm font-semibold text-texto">{titulo}</span>
+                      {/* Al extremo derecho: su borde derecho coincide con el final de la barra. */}
+                      <span data-testid="acciones-objetivo" className="flex shrink-0 items-center gap-1">
                         <button
                           type="button"
                           className={CLASE_ICONO}
@@ -177,75 +225,79 @@ export function TarjetaObjetivos({ hoy }: Props) {
                           <Trash2 aria-hidden="true" className="size-4" />
                         </button>
                       </span>
-                    </span>
-                    <span className="flex flex-wrap items-center gap-2">
-                      <span
-                        data-testid="estado-objetivo"
-                        data-estado={estado}
-                        className={cx('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[13px] font-semibold', pastilla)}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+                      <PastillaEstado estado={estado} />
+                      <span className={cx('cifras', enRojo(estado) ? 'text-negativo' : 'text-apagado')}>{texto}</span>
+                    </div>
+                    <BarraObjetivo
+                      objetivo={o}
+                      estado={estado}
+                      etiqueta={titulo}
+                      texto={[texto, textoEstado, ...(linea === null ? [] : [linea])].join(' · ')}
+                    />
+                    {linea !== null && (
+                      <p
+                        data-testid="detalle-objetivo"
+                        className={cx('cifras text-xs', enRojo(estado) ? 'text-negativo' : 'text-apagado')}
                       >
-                        <Icono aria-hidden="true" className="size-3.5" />
-                        {textoEstado}
-                      </span>
-                      <span className={cx('cifras', estado === 'excedido' || estado === 'negativo' ? 'text-negativo' : 'text-apagado')}>
-                        {texto}
-                      </span>
-                    </span>
-                  </div>
-                  <div
-                    role="progressbar"
-                    aria-label={titulo}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={pct}
-                    aria-valuetext={[texto, textoEstado, ...(linea === null ? [] : [linea])].join(' · ')}
-                    className="relative h-2.5 rounded-full bg-borde"
-                  >
-                    {ahorro === null ? (
-                      <div data-estado={estado} className={cx('h-full rounded-full', barra)} style={{ width: `${pct}%` }} />
-                    ) : (
-                      <>
-                        <div
-                          data-estado={estado}
-                          className={cx('absolute inset-y-0 rounded-full', barra)}
-                          style={{ left: `${ahorro.desde}%`, width: `${ahorro.ancho}%` }}
-                        />
-                        {ahorro.cero > 0 && (
-                          <span
-                            data-testid="cero-ahorro"
-                            className="absolute -inset-y-1 w-0.5 -translate-x-1/2 bg-texto"
-                            style={{ left: `${ahorro.cero}%` }}
-                          />
-                        )}
-                        <span
-                          data-testid="marca-objetivo"
-                          className="absolute -inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-texto"
-                          style={{ left: `${ahorro.objetivo}%` }}
-                        />
-                      </>
+                        {linea}
+                      </p>
                     )}
                   </div>
-                  {linea !== null && (
-                    <p
-                      data-testid="detalle-objetivo"
-                      className={cx('cifras text-xs', estado === 'excedido' || estado === 'negativo' ? 'text-negativo' : 'text-apagado')}
-                    >
-                      {linea}
-                    </p>
-                  )}
                 </li>
               );
             })}
           </ul>
         )}
 
-        {formAbierto && <FormObjetivo onHecho={() => setFormAbierto(false)} onCancelar={() => setFormAbierto(false)} />}
+        {/* En Inicio, al pie y centrado: el listado completo con su gestión. */}
+        {limite !== undefined && datos !== undefined && datos.length > 0 && (
+          <div className="-mt-1 border-t border-borde pt-1">
+            <Link
+              ref={enlaceVerTodos}
+              to={RUTA_OBJETIVOS}
+              // Precarga del chunk de /objetivos: con hover, foco o toque (y al verse, más abajo).
+              onMouseEnter={precargarPaginaObjetivos}
+              onFocus={precargarPaginaObjetivos}
+              onTouchStart={precargarPaginaObjetivos}
+              state={vuelta satisfies EstadoVueltaObjetivos}
+              // Antes de ir, la entrada actual del historial pasa a llevar #objetivos (replace; el Link
+              // hace después su push a /objetivos en el mismo clic): así «Volver» (atrás) y el botón
+              // atrás del navegador vuelven a esta sección con el mismo ?mes=.
+              onClick={() => {
+                // La entrada de Inicio, en 'manual': al volver, el navegador no restaura su scroll
+                // (lo coloca Inicio en esta sección; ver useVueltaAObjetivos).
+                restauracionScroll('manual');
+                void navigate(vuelta.volverA, { replace: true });
+              }}
+              className="flex min-h-10 items-center justify-center rounded-lg text-sm font-medium text-enlace hover:underline focus-visible:outline-2 focus-visible:outline-acento"
+            >
+              {t('objetivos.verTodos')}
+            </Link>
+          </div>
+        )}
+
+
       </div>
 
-      <Sheet abierto={editando !== null} onCerrar={() => setEditando(null)} titulo={t('form.tituloEditar')}>
+      <Sheet
+        abierto={formAbierto}
+        onCerrar={cerrarAlta}
+        titulo={<TituloDialogo texto={t('form.titulo')} />}
+        className={CLASE_DIALOGO_FORMULARIO}
+      >
+        {formAbierto && <FormularioDialogo onHecho={cerrarAlta} onCancelar={cerrarAlta} />}
+      </Sheet>
+
+      <Sheet
+        abierto={editando !== null}
+        onCerrar={() => setEditando(null)}
+        titulo={<TituloDialogo texto={t('form.tituloEditar')} />}
+        className={CLASE_DIALOGO_FORMULARIO}
+      >
         {editando !== null && (
-          <FormObjetivo
-            plano
+          <FormularioDialogo
             objetivo={{
               id: editando.objetivo_id,
               tipo: editando.tipo,

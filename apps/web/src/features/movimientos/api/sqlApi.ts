@@ -66,6 +66,48 @@ export interface ResumenFiltro {
   categoria_gasto: string | null;
 }
 
+/**
+ * Totales de la lista como movimientos de dinero por fecha real (reglas, sección 8;
+ * entradas_salidas_filtro, migración 20261201000001). Entradas = ingresos + devoluciones.
+ * Con n = 0, el resto es null.
+ */
+export interface EntradasSalidas {
+  n: number;
+  entradas: string | null;
+  ingresos: string | null;
+  devoluciones: string | null;
+  salidas: string | null;
+  neto: string | null;
+}
+
+/**
+ * Gastos netos de un periodo por fecha de compra (Inicio, Estadísticas) y por fecha de abono (la
+ * lista), con sus piezas (conciliacion_gastos_netos). diferencia = compra − abono.
+ */
+export interface ConciliacionGastosNetos {
+  gastos: string;
+  devoluciones_compra: string;
+  gastos_netos_compra: string;
+  devoluciones_abono: string;
+  gastos_netos_abono: string;
+  diferencia: string;
+}
+
+/** Devolución vinculada cuya compra y cuyo abono caen a distinto lado del periodo (sección 5). */
+export interface DevolucionDesplazada {
+  id: string;
+  fecha: string;
+  importe: string;
+  concepto: string;
+  cuenta_id: string;
+  gasto_id: string;
+  gasto_fecha: string;
+  gasto_concepto: string;
+  gasto_importe: string;
+  /** abonada_en_periodo: suma a la diferencia; comprada_en_periodo: resta. */
+  efecto: 'abonada_en_periodo' | 'comprada_en_periodo';
+}
+
 /** Por qué se propone un gasto (código de buscar_gastos_devolvibles; la UI lo traduce). */
 export const MOTIVOS_CANDIDATO = [
   'importe_exacto',
@@ -148,6 +190,17 @@ export interface NuevoAjuste {
   nota: string;
   /** Concepto en el idioma de la interfaz (lo genera la app). */
   concepto: string;
+  /** Solo en un pasivo: si el importe es lo que debes o un saldo a favor (S3-01). */
+  tipoSaldo?: 'deuda' | 'a_favor';
+}
+
+/** Resultado de crear_ajuste. En un pasivo trae además el valor de la cuenta antes y después. */
+export interface AjusteCreado {
+  id: string | null;
+  diferencia: string;
+  sentido?: SentidoAjuste | null;
+  saldo_anterior?: string;
+  saldo_final?: string;
 }
 
 /**
@@ -200,6 +253,54 @@ export const sqlApi = api.injectEndpoints({
               ),
           );
           return 'error' in r ? r : { data: r.data[0] ?? null };
+        }),
+      providesTags: ['Movimientos'],
+    }),
+
+    /** Entradas, salidas y neto del filtro activo, por fecha real (sección 8). */
+    movimientosEntradasSalidas: b.query<EntradasSalidas | null, Filtros>({
+      queryFn: (f) =>
+        capturar(async () => {
+          const r = await filas<EntradasSalidas>(
+            supabase
+              .rpc('entradas_salidas_filtro', { ...argsFiltros(f), p_tipo: f.tipo })
+              .select('n, entradas::text, ingresos::text, devoluciones::text, salidas::text, neto::text'),
+          );
+          return 'error' in r ? r : { data: r.data[0] ?? null };
+        }),
+      providesTags: ['Movimientos'],
+    }),
+
+    /**
+     * Gastos netos de un periodo por los dos criterios y las devoluciones que explican la
+     * diferencia (S4-01, S4-02). Todo de SQL; aquí no se suma ni se resta nada.
+     */
+    movimientosConciliacionGastosNetos: b.query<
+      { totales: ConciliacionGastosNetos | null; desplazadas: DevolucionDesplazada[] },
+      { desde: string; hasta: string }
+    >({
+      queryFn: ({ desde, hasta }) =>
+        capturar(async () => {
+          const args = { p_desde: desde, p_hasta: hasta };
+          const [totales, desplazadas] = await Promise.all([
+            filas<ConciliacionGastosNetos>(
+              supabase
+                .rpc('conciliacion_gastos_netos', args)
+                .select(
+                  'gastos::text, devoluciones_compra::text, gastos_netos_compra::text, devoluciones_abono::text, gastos_netos_abono::text, diferencia::text',
+                ),
+            ),
+            filas<DevolucionDesplazada>(
+              supabase
+                .rpc('devoluciones_desplazadas_periodo', args)
+                .select(
+                  'id, fecha, importe::text, concepto, cuenta_id, gasto_id, gasto_fecha, gasto_concepto, gasto_importe::text, efecto',
+                ),
+            ),
+          ]);
+          if ('error' in totales) return totales;
+          if ('error' in desplazadas) return desplazadas;
+          return { data: { totales: totales.data[0] ?? null, desplazadas: desplazadas.data } };
         }),
       providesTags: ['Movimientos'],
     }),
@@ -291,12 +392,21 @@ export const sqlApi = api.injectEndpoints({
     }),
 
     /** Diferencia entre el saldo real y el de la app (la calcula la base). */
-    movimientosCalcularAjuste: b.query<CalculoAjuste | null, { cuenta: string; saldoReal: string }>({
-      queryFn: ({ cuenta, saldoReal }) =>
+    // tipoSaldo solo se manda en un pasivo: las demás cuentas llaman igual que antes.
+    movimientosCalcularAjuste: b.query<
+      CalculoAjuste | null,
+      { cuenta: string; saldoReal: string; tipoSaldo?: 'deuda' | 'a_favor' }
+    >({
+      queryFn: ({ cuenta, saldoReal, tipoSaldo }) =>
         capturar(async () => {
           const r = await filas<CalculoAjuste>(
             supabase
-              .rpc('calcular_ajuste', { p_cuenta: cuenta, p_saldo_real: saldoReal })
+              .rpc(
+                'calcular_ajuste',
+                tipoSaldo === undefined
+                  ? { p_cuenta: cuenta, p_saldo_real: saldoReal }
+                  : { p_cuenta: cuenta, p_saldo_real: saldoReal, p_tipo_saldo: tipoSaldo },
+              )
               .select('saldo_app::text, saldo_real::text, diferencia::text, sentido'),
           );
           return 'error' in r ? r : { data: r.data[0] ?? null };
@@ -305,13 +415,16 @@ export const sqlApi = api.injectEndpoints({
     }),
 
     /** Crea el ajuste con la diferencia que calcula la base. id null = no hacía falta. */
-    movimientosCrearAjuste: b.mutation<{ id: string | null; diferencia: string }, NuevoAjuste>({
+    movimientosCrearAjuste: b.mutation<AjusteCreado, NuevoAjuste>({
       queryFn: (a) =>
         capturar(async () => {
-          const r = await filas<{ id: string | null; diferencia: string }>(
-            supabase
-              .rpc('crear_ajuste', { p_cuenta: a.cuenta, p_saldo_real: a.saldoReal, p_nota: a.nota, p_concepto: a.concepto })
-              .select('id, diferencia::text'),
+          const base = { p_cuenta: a.cuenta, p_saldo_real: a.saldoReal, p_nota: a.nota, p_concepto: a.concepto };
+          const r = await filas<AjusteCreado>(
+            a.tipoSaldo === undefined
+              ? supabase.rpc('crear_ajuste', base).select('id, diferencia::text')
+              : supabase
+                  .rpc('crear_ajuste', { ...base, p_tipo_saldo: a.tipoSaldo })
+                  .select('id, diferencia::text, sentido, saldo_anterior::text, saldo_final::text'),
           );
           if ('error' in r) return r;
           return { data: r.data[0] ?? { id: null, diferencia: '0.00' } };
@@ -325,6 +438,8 @@ export const {
   useMovimientosTotalesTipoQuery,
   useMovimientosSubtotalesDiaQuery,
   useMovimientosResumenFiltroQuery,
+  useMovimientosEntradasSalidasQuery,
+  useMovimientosConciliacionGastosNetosQuery,
   useMovimientosSugerirCategoriaQuery,
   useMovimientosGastosDevolviblesQuery,
   useMovimientosPendientesRevisionQuery,

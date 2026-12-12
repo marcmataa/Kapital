@@ -166,7 +166,7 @@ Valor(D) = V_k + Σ_{f_k < fecha ≤ D} Flujos netos,   V_k = última valoració
 
 ## 7. Serie diaria y comparación con el mes anterior
 
-Cada punto del gráfico es el patrimonio al cierre de un día, y se compara con el cierre del mismo día del mes anterior; si ese día no existe, con el último día de ese mes.
+Cada punto del gráfico es el patrimonio al cierre de un día, y se compara con el cierre del mismo día del mes anterior; si ese día no existe, con el último día de ese mes. La tarjeta de patrimonio de Inicio de un mes cerrado sigue otra regla (ver «Tarjeta de patrimonio de Inicio», más abajo).
 
 ```
 d' = min(d, último día del mes anterior)
@@ -190,6 +190,14 @@ Reglas del gráfico:
 - Diferencia en porcentaje: solo si patrimonio(d') es mayor que 0; si no, se muestra solo la diferencia en euros.
 
 Las tarjetas de ingresos y gastos del mes en curso usan la misma idea: del día 1 a hoy, contra del día 1 al mismo día d' del mes anterior. Al cerrar el mes, la comparación pasa a ser mes completo contra mes completo. Los gastos de los dos tramos se cuentan con las devoluciones imputadas a sus compras (sección 3). Por eso el mes anterior puede tener ya devoluciones que el mes en curso todavía no ha recibido. *(Nota del 28/10/2026.)*
+
+**Tarjeta de patrimonio de Inicio.** *(Cambio del 30/11/2026.)*
+
+- **Mes en curso:** compara patrimonio(hoy) con patrimonio(d'), con d' = min(día de hoy, último día del mes anterior). Ejemplo: el 30/11/2026 se compara con el 30/10/2026; el 31/03/2027, con el 28/02/2027.
+- **Mes cerrado:** compara el cierre del mes con el cierre del mes anterior. Ejemplo: septiembre 2026 = Patrimonio(30/09) − Patrimonio(31/08), no Patrimonio(30/09) − Patrimonio(30/08). Coincide con la variación patrimonial de la sección 5 salvo que se abran cuentas en el mes: la variación suma su saldo inicial al patrimonio de partida, y la tarjeta, que es cierre frente a cierre, lo cuenta como subida.
+- **Fechas visibles:** la tarjeta muestra las dos fechas comparadas junto a la diferencia (por ejemplo, «30/09/2026 frente a 31/08/2026»).
+- **Sin dato:** si falta el valor de la fecha base (por ejemplo, el primer mes con datos), la comparación queda sin dato y no se cita una fecha sin datos.
+- **El gráfico no cambia:** la regla d' sigue rigiendo los puntos diarios del gráfico.
 
 ## 8. Comparativas, categorías y métodos de pago
 
@@ -299,6 +307,7 @@ Datos de partida para las pruebas de inversión: Trade Republic vale 1.472,56 �
 - [ ] Mes sin ingresos: el ahorro muestra «—» y no un error ni infinito.
 - [ ] Ahorro fuera de rango (02/11/2026): con 100,00 € de ingresos y 350,00 € de gastos netos el balance es −250,00 € y el ahorro sería −250,0 %; no se muestra el porcentaje, sino el texto «Aún no hay ingresos suficientes este mes para calcular el ahorro». Con −100,0 % o 100,0 % exactos sí se muestra.
 - [ ] Fin de mes: el 31/10 se compara con el 30/09; el 29/03/2027 se compara con el 28/02/2027.
+- [ ] Tarjeta de patrimonio de un mes cerrado *(cifras de la cuenta demo, inventadas; 30/11/2026)*: con patrimonio 19.510,96 € el 30/09/2026, 17.581,42 € el 31/08/2026 y 16.111,87 € el 30/08/2026, septiembre muestra +1.929,54 € «30/09/2026 frente a 31/08/2026», no +3.399,09 €. En el mes en curso, el 30/11/2026 (18.527,18 €) se compara con el 30/10/2026 (17.897,40 €): +629,78 €. Si no hay patrimonio en la fecha base (el primer mes con datos), la tarjeta dice «Sin datos del mes anterior» y no cita esa fecha.
 - [ ] Día sin movimientos: el patrimonio del día es igual al del día anterior y la línea no baja a cero.
 - [ ] Hoy: el punto de hoy aparece hueco, con la etiqueta «hoy» y su diferencia frente al día equivalente del mes anterior, y no se dibujan días futuros.
 - [ ] Fecha real: un gasto apuntado el martes 20/10 con fecha sábado 17/10 aparece el 17/10 en el gráfico, la lista y el balance.

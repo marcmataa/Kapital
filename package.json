@@ -15,7 +15,8 @@
     "test:web": "npm run test -w @kapital/web",
     "test:integration": "npm test --prefix tests/integration",
     "build": "npm run build -w @kapital/web",
-    "dev": "npm run dev -w @kapital/web"
+    "dev": "npm run dev -w @kapital/web",
+    "demo": "node scripts/demo/seed-demo.ts"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.8",

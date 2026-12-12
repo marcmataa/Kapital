@@ -10,6 +10,7 @@ import { esquemaImporte } from '@/shared/lib/esquemas';
 import { cx } from '@/shared/lib/cx';
 import { Button, MoneyInput, SegmentedControl, Select, importeParaEditar } from '@/shared/ui';
 import { useActualizarObjetivoMutation, type ObjetivoEditado } from '../api/inicioApi';
+import { SelectorCategoria } from './SelectorCategoria';
 
 type TipoObjetivo = 'ahorro_mensual' | 'limite_categoria';
 
@@ -23,6 +24,12 @@ interface Props {
   plano?: boolean;
   /** Información extra bajo la categoría de un límite (en Configuración, su media mensual). */
   ayudaCategoria?: (categoriaId: string) => ReactNode;
+  /**
+   * Cómo se elige la categoría de un límite: 'select' (por defecto, el <select> de siempre; lo usa
+   * Configuración) o 'buscable' (Inicio y /objetivos: `SelectorCategoria`, con buscador e iconos).
+   * Mismas categorías y mismas reglas en los dos.
+   */
+  selectorCategoria?: 'select' | 'buscable';
 }
 
 function esErrorApi(e: unknown): e is ErrorApi {
@@ -36,7 +43,14 @@ function esErrorApi(e: unknown): e is ErrorApi {
  * la del propio objetivo). Si la base responde 23505 (ya hay otro activo del mismo tipo o de la
  * misma categoría), muestra un aviso amable. La usa también Configuración.
  */
-export function FormObjetivo({ onHecho, onCancelar, objetivo, plano = false, ayudaCategoria }: Props) {
+export function FormObjetivo({
+  onHecho,
+  onCancelar,
+  objetivo,
+  plano = false,
+  ayudaCategoria,
+  selectorCategoria = 'select',
+}: Props) {
   const t = useT('inicio');
   const tc = useT('common');
   const { locale } = useIdioma();
@@ -153,14 +167,31 @@ export function FormObjetivo({ onHecho, onCancelar, objetivo, plano = false, ayu
           <p className="text-sm text-apagado">{t('form.sinCategorias')}</p>
         ) : (
           <div className="flex flex-col gap-1.5">
-            <Select label={t('form.categoria')} error={formState.errors.categoria_id?.message} {...register('categoria_id')}>
-              <option value="">{t('form.categoriaElegir')}</option>
-              {disponibles.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {nombreCategoria(c, tc)}
-                </option>
-              ))}
-            </Select>
+            {selectorCategoria === 'buscable' ? (
+              <Controller
+                control={control}
+                name="categoria_id"
+                render={({ field, fieldState }) => (
+                  <SelectorCategoria
+                    etiqueta={t('form.categoria')}
+                    opciones={disponibles.map((c) => ({ id: c.id, nombre: nombreCategoria(c, tc), clave: c.clave }))}
+                    valor={field.value}
+                    onChange={field.onChange}
+                    onBlur={field.onBlur}
+                    error={fieldState.error?.message}
+                  />
+                )}
+              />
+            ) : (
+              <Select label={t('form.categoria')} error={formState.errors.categoria_id?.message} {...register('categoria_id')}>
+                <option value="">{t('form.categoriaElegir')}</option>
+                {disponibles.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {nombreCategoria(c, tc)}
+                  </option>
+                ))}
+              </Select>
+            )}
             {ayudaCategoria !== undefined && categoriaId !== '' && ayudaCategoria(categoriaId)}
           </div>
         ))}

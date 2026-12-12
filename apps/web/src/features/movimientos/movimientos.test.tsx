@@ -1,6 +1,7 @@
 import { Route, Routes, useLocation } from 'react-router';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import toast from 'react-hot-toast';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderConApp, sesionFalsa } from '@/test/render';
 import { CATEGORIAS, CUENTAS, ID, movimiento } from './test/datos';
@@ -138,7 +139,7 @@ describe('Lista de movimientos', () => {
     renderRuta('/movimientos');
 
     const dia14 = await screen.findByRole('heading', { name: /^14 oct/ });
-    await waitFor(() => expect(dia14.textContent?.replace(/\s/g, ' ')).toBe('14 octBalance del día: +24,00 €'));
+    await waitFor(() => expect(dia14.textContent?.replace(/\s/g, ' ')).toBe('14 octNeto del día por fecha real (entradas menos salidas): +24,00 €'));
     const dia12 = screen.getByRole('heading', { name: /^12 oct/ });
     expect(dia12.textContent?.replace(/\s/g, ' ')).toContain('-38,50 €');
     // Un día solo con traspasos no tiene balance (no se inventa un 0)
@@ -256,38 +257,211 @@ describe('Lista de movimientos', () => {
     expect(ubicacion()).toContain('hasta=2026-09-30');
   });
 
-  it('escritorio sin selección: resumen del filtro activo calculado en SQL', async () => {
-    responderCon(LISTA, (l) =>
-      l.tabla === 'rpc:resumen_filtro'
-        ? {
-            data: [
-              {
-                n: 5,
-                ingresos: '1258.00',
-                gastos_netos: '14.50',
-                balance: '1243.50',
-                ajustes: '3.12',
-                dias: 21,
-                gasto_medio_diario: '0.6904761904761905',
-                categoria_id: ID.restaurantes,
-                categoria_gasto: '38.50',
-              },
-            ],
-            error: null,
-          }
-        : undefined,
-    );
+  const RESUMEN_FILTRO = {
+    n: 5,
+    ingresos: '1258.00',
+    gastos_netos: '14.50',
+    balance: '1243.50',
+    ajustes: '3.12',
+    dias: 21,
+    gasto_medio_diario: '0.6904761904761905',
+    categoria_id: ID.restaurantes,
+    categoria_gasto: '38.50',
+  };
+
+  it('escritorio sin selección: Entradas, Salidas y Neto por fecha real con la aclaración de la sección 8 (S4-01)', async () => {
+    responderCon(LISTA, (l) => {
+      if (l.tabla === 'rpc:resumen_filtro') return { data: [RESUMEN_FILTRO], error: null };
+      if (l.tabla === 'rpc:entradas_salidas_filtro') {
+        return {
+          data: [{ n: 4, entradas: '1282.00', ingresos: '1258.00', devoluciones: '24.00', salidas: '38.50', neto: '1243.50' }],
+          error: null,
+        };
+      }
+      return undefined;
+    });
     renderRuta('/movimientos');
     const panel = await screen.findByRole('complementary', { name: 'Resumen de tus movimientos' });
     await within(panel).findByText('5');
     const valor = (etiqueta: string) =>
       within(panel).getByText(etiqueta).nextElementSibling?.textContent?.replace(/\s/g, ' ');
-    expect(valor('Balance')).toBe('+1.243,50 €');
-    expect(valor('Gastos netos')).toBe('14,50 €');
-    expect(valor('Gasto medio diario')).toBe('0,69 €');
-    expect(within(panel).getByText('en 21 días')).toBeInTheDocument();
+    expect(within(panel).getByTestId('aclaracion-fecha-real')).toHaveTextContent(
+      'Movimientos de dinero por su fecha real. No equivalen necesariamente a los ingresos y gastos del periodo, donde cada devolución cuenta en el mes de su compra.',
+    );
+    expect(valor('Entradas')).toBe('1.282,00 €');
+    expect(within(panel).getByText('de ellas, 24,00 € de devoluciones')).toBeInTheDocument();
+    expect(valor('Salidas')).toBe('38,50 €');
+    expect(valor('Neto')).toBe('+1.243,50 €');
+    // Lo que va por fecha real no se llama «Balance» ni «Gastos netos» (sección 8).
+    expect(within(panel).queryByText('Balance')).not.toBeInTheDocument();
+    expect(within(panel).queryByText('Gastos netos')).not.toBeInTheDocument();
+    expect(valor('Media diaria de salidas menos devoluciones')).toBe('0,69 €');
+    expect(within(panel).getByText('en 21 días, por fecha real')).toBeInTheDocument();
     expect(valor('Categoría principal')).toBe('Restaurantes');
-    expect(valor('Ajustes (no cuentan en el balance)')).toBe('+3,12 €');
+    expect(valor('Ajustes (aparte: no son entradas ni salidas)')).toBe('+3,12 €');
+    // Mismos filtros que la lista.
+    const rpc = db().llamadas.find((l) => l.tabla === 'rpc:entradas_salidas_filtro');
+    expect(paso(rpc, 'rpc')?.[1]).toMatchObject({ p_tipo: null, p_desde: null, p_hasta: null });
+    expect(String(paso(rpc, 'select')?.[1])).toContain('entradas::text');
+  });
+
+  it('con tipo=ingreso no dice «Balance» ni «Gastos netos 0,00» ni la media de gasto (C-01)', async () => {
+    responderCon(LISTA, (l) => {
+      if (l.tabla === 'rpc:resumen_filtro') {
+        return { data: [{ ...RESUMEN_FILTRO, n: 1, gastos_netos: '0.00', balance: '1639.59', gasto_medio_diario: '0', categoria_id: null, categoria_gasto: null, ajustes: '0.00' }], error: null };
+      }
+      if (l.tabla === 'rpc:entradas_salidas_filtro') {
+        return { data: [{ n: 1, entradas: '1639.59', ingresos: '1639.59', devoluciones: '0.00', salidas: '0.00', neto: '1639.59' }], error: null };
+      }
+      return undefined;
+    });
+    renderRuta('/movimientos?tipo=ingreso&desde=2026-11-01&hasta=2026-11-30');
+    const panel = await screen.findByRole('complementary', { name: 'Resumen de tus movimientos' });
+    await within(panel).findByText('Entradas');
+    expect(within(panel).getByText('Entradas').nextElementSibling).toHaveTextContent('1.639,59 €');
+    expect(panel.textContent).not.toMatch(/Balance|Gastos netos|Media diaria|Categoría principal/);
+    // Con filtro de tipo no se concilian los gastos netos del periodo.
+    expect(screen.queryByTestId('conciliacion-gastos-netos')).not.toBeInTheDocument();
+  });
+
+  /*
+   * Destino del KPI «Gastos netos» de Inicio (S4-02). Cifras de la cuenta demo (inventadas):
+   * noviembre 1.371,47 por compra y 1.153,67 por abono; octubre 3.019,45 y 3.237,25.
+   */
+  const MOV6 = 'dddddddd-0000-4000-8000-000000000006';
+  const DESPLAZADAS_NOV = [
+    { id: ID.mov1, fecha: '2026-11-30', importe: '54.80', concepto: 'Reembolso hotel', cuenta_id: ID.caixa, gasto_id: ID.mov2, gasto_fecha: '2026-10-23', gasto_concepto: 'Hotel congreso', gasto_importe: '54.80', efecto: 'abonada_en_periodo' },
+    { id: ID.mov3, fecha: '2026-11-30', importe: '128.00', concepto: 'Reembolso vuelo', cuenta_id: ID.caixa, gasto_id: ID.mov4, gasto_fecha: '2026-10-23', gasto_concepto: 'Vuelo congreso', gasto_importe: '128.00', efecto: 'abonada_en_periodo' },
+    { id: ID.mov5, fecha: '2026-11-30', importe: '35.00', concepto: 'Reembolso taxis', cuenta_id: ID.caixa, gasto_id: MOV6, gasto_fecha: '2026-10-24', gasto_concepto: 'Taxis congreso', gasto_importe: '46.30', efecto: 'abonada_en_periodo' },
+  ];
+  const conciliacionDemo = (l: Llamada): Respuesta | undefined => {
+    const args = paso(l, 'rpc')?.[1] as { p_desde?: string } | undefined;
+    const nov = args?.p_desde === '2026-11-01';
+    if (l.tabla === 'rpc:conciliacion_gastos_netos') {
+      return {
+        data: [
+          nov
+            ? { gastos: '1421.47', devoluciones_compra: '50.00', gastos_netos_compra: '1371.47', devoluciones_abono: '267.80', gastos_netos_abono: '1153.67', diferencia: '217.80' }
+            : { gastos: '3540.24', devoluciones_compra: '520.79', gastos_netos_compra: '3019.45', devoluciones_abono: '302.99', gastos_netos_abono: '3237.25', diferencia: '-217.80' },
+        ],
+        error: null,
+      };
+    }
+    if (l.tabla === 'rpc:devoluciones_desplazadas_periodo') {
+      return {
+        data: nov ? DESPLAZADAS_NOV : DESPLAZADAS_NOV.map((d) => ({ ...d, efecto: 'comprada_en_periodo' })),
+        error: null,
+      };
+    }
+    return undefined;
+  };
+
+  it('noviembre (destino del KPI): 1.371,47 por compra, 1.153,67 por abono y las 3 devoluciones que suman 217,80', async () => {
+    responderCon(LISTA, conciliacionDemo);
+    renderRuta('/movimientos?desde=2026-11-01&hasta=2026-11-30');
+    const bloque = await screen.findByTestId('conciliacion-gastos-netos');
+    // Fuera del panel lateral (oculto en móvil): se ve en móvil y en escritorio.
+    expect(bloque.closest('aside')).toBeNull();
+    expect(
+      within(bloque).getByRole('heading', { name: 'Cómo se llega a tus gastos netos del 01/11/2026 al 30/11/2026' }),
+    ).toBeInTheDocument();
+    expect(await within(bloque).findByTestId('gastos-netos-compra')).toHaveTextContent('1.371,47 €');
+    expect(within(bloque).getByTestId('gastos-netos-abono')).toHaveTextContent('1.153,67 €');
+    expect(within(bloque).getByTestId('diferencia')).toHaveTextContent('+217,80 €');
+    expect(within(bloque).getByText('Gastos netos por fecha de compra (Inicio y Estadísticas)')).toBeInTheDocument();
+    expect(within(bloque).getByText('Gastos menos devoluciones abonadas en el periodo (fecha real)')).toBeInTheDocument();
+    // §8: «Gastos netos» solo nombra la cifra por fecha de compra; la lista no muestra la otra cifra.
+    expect(within(bloque).getAllByText(/gastos netos/i).map((n) => n.textContent)).toEqual([
+      'Cómo se llega a tus gastos netos del 01/11/2026 al 30/11/2026',
+      'Gastos netos por fecha de compra (Inicio y Estadísticas)',
+    ]);
+    expect(bloque.textContent).not.toContain('esta lista)');
+    const filas = within(bloque).getAllByTestId('devolucion-desplazada').map((f) => f.textContent?.replace(/\s/g, ' '));
+    expect(filas).toEqual([
+      'Reembolso hotel (54,80 €) abonada el 30/11/2026, de una compra del 23/10/2026 de 54,80 €: «Hotel congreso»+54,80 €',
+      'Reembolso vuelo (128,00 €) abonada el 30/11/2026, de una compra del 23/10/2026 de 128,00 €: «Vuelo congreso»+128,00 €',
+      'Reembolso taxis (35,00 €) abonada el 30/11/2026, de una compra del 24/10/2026 de 46,30 €: «Taxis congreso»+35,00 €',
+    ]);
+    // Cada devolución y su compra enlazan a su detalle.
+    expect(within(bloque).getByRole('link', { name: '«Taxis congreso»' })).toHaveAttribute('href', `/movimientos/${MOV6}`);
+    expect(within(bloque).getByRole('link', { name: 'Reembolso taxis' })).toHaveAttribute('href', `/movimientos/${ID.mov5}`);
+    const rpc = db().llamadas.find((l) => l.tabla === 'rpc:conciliacion_gastos_netos');
+    expect(paso(rpc, 'rpc')?.[1]).toEqual({ p_desde: '2026-11-01', p_hasta: '2026-11-30' });
+    expect(String(paso(rpc, 'select')?.[1])).toContain('gastos_netos_compra::text');
+    // Los chips y los subtotales del día dicen que van por fecha real.
+    expect(screen.getByTestId('periodo-totales')).toHaveTextContent(
+      'Totales del 01/11/2026 al 30/11/2026 · por fecha real: cada devolución cuenta el día del abono',
+    );
+  });
+
+  it('octubre: 3.019,45 por compra y 3.237,25 por abono; las 3 compras de octubre abonadas en noviembre restan', async () => {
+    responderCon(LISTA, conciliacionDemo);
+    renderRuta('/movimientos?desde=2026-10-01&hasta=2026-10-31');
+    const bloque = await screen.findByTestId('conciliacion-gastos-netos');
+    expect(await within(bloque).findByTestId('gastos-netos-compra')).toHaveTextContent('3.019,45 €');
+    expect(within(bloque).getByTestId('gastos-netos-abono')).toHaveTextContent('3.237,25 €');
+    expect(within(bloque).getByTestId('diferencia')).toHaveTextContent('-217,80 €');
+    const filas = within(bloque).getAllByTestId('devolucion-desplazada').map((f) => f.textContent?.replace(/\s/g, ' '));
+    expect(filas[0]).toBe(
+      'Reembolso hotel (54,80 €) de una compra del 23/10/2026 de 54,80 €, abonada fuera del periodo, el 30/11/2026: «Hotel congreso»-54,80 €',
+    );
+  });
+
+  it('sin devoluciones: «0,00 €», nunca «-0,00 €», y lo dice', async () => {
+    responderCon(LISTA, (l) => {
+      if (l.tabla === 'rpc:conciliacion_gastos_netos') {
+        return {
+          data: [{ gastos: '80.00', devoluciones_compra: '0.00', gastos_netos_compra: '80.00', devoluciones_abono: '0.00', gastos_netos_abono: '80.00', diferencia: '0.00' }],
+          error: null,
+        };
+      }
+      return l.tabla === 'rpc:devoluciones_desplazadas_periodo' ? { data: [], error: null } : undefined;
+    });
+    renderRuta('/movimientos?desde=2026-09-01&hasta=2026-09-30');
+    const bloque = await screen.findByTestId('conciliacion-gastos-netos');
+    await within(bloque).findByTestId('gastos-netos-compra');
+    expect(bloque.textContent).not.toContain('-0,00');
+    expect(within(bloque).getByText('Devoluciones de compras de este periodo').nextElementSibling).toHaveTextContent(/^0,00\s€$/);
+    expect(within(bloque).getByText('Ninguna devolución cruza de periodo: los dos criterios coinciden.')).toBeInTheDocument();
+  });
+
+  it('al cambiar las fechas no enseña las cifras del rango anterior bajo el título nuevo', async () => {
+    let soltar: () => void = () => {};
+    const pendiente = new Promise<void>((r) => {
+      soltar = r;
+    });
+    responderCon(LISTA, (l) => {
+      const args = paso(l, 'rpc')?.[1] as { p_desde?: string } | undefined;
+      if (args?.p_desde === '2026-10-01' && ['rpc:conciliacion_gastos_netos', 'rpc:devoluciones_desplazadas_periodo'].includes(l.tabla)) {
+        // Octubre tarda: mientras tanto no puede verse noviembre.
+        return pendiente.then(() => conciliacionDemo(l)) as unknown as Respuesta;
+      }
+      return conciliacionDemo(l);
+    });
+    renderRuta('/movimientos?desde=2026-11-01&hasta=2026-11-30');
+    const bloque = await screen.findByTestId('conciliacion-gastos-netos');
+    expect(await within(bloque).findByTestId('gastos-netos-compra')).toHaveTextContent('1.371,47 €');
+    await userEvent.click(screen.getByRole('button', { name: /^Filtros/ }));
+    const dialogo = await screen.findByRole('dialog', { name: 'Filtros' });
+    fireEvent.change(within(dialogo).getByLabelText('Desde'), { target: { value: '2026-10-01' } });
+    fireEvent.change(within(dialogo).getByLabelText('Hasta'), { target: { value: '2026-10-31' } });
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Aplicar' }));
+    const nuevo = await screen.findByRole('heading', { name: 'Cómo se llega a tus gastos netos del 01/10/2026 al 31/10/2026' });
+    const bloqueNuevo = nuevo.closest('section') as HTMLElement;
+    expect(within(bloqueNuevo).queryByText(/1\.371,47/)).not.toBeInTheDocument();
+    soltar();
+    expect(await within(bloqueNuevo).findByTestId('gastos-netos-compra')).toHaveTextContent('3.019,45 €');
+  });
+
+  it('sin rango de fechas completo, o con más filtros, no hay conciliación', async () => {
+    responderCon(LISTA, conciliacionDemo);
+    const { unmount } = renderRuta('/movimientos?desde=2026-11-01');
+    await screen.findByRole('heading', { name: /^14 oct/ });
+    expect(screen.queryByTestId('conciliacion-gastos-netos')).not.toBeInTheDocument();
+    unmount();
+    renderRuta(`/movimientos?desde=2026-11-01&hasta=2026-11-30&categoria=${ID.restaurantes}`);
+    await screen.findByRole('heading', { name: /^14 oct/ });
+    expect(screen.queryByTestId('conciliacion-gastos-netos')).not.toBeInTheDocument();
   });
 
   it('móvil: deslizar una fila muestra Editar y Borrar; borrar pide confirmación', async () => {
@@ -699,6 +873,107 @@ describe('Formulario', () => {
     expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled();
     const calculo = db().llamadas.find((l) => l.tabla === 'rpc:calcular_ajuste');
     expect(paso(calculo, 'rpc')?.[1]).toEqual({ p_cuenta: ID.caixa, p_saldo_real: '-20.00' });
+  });
+
+  describe('ajuste de un pasivo (S3-01 / B-03): deuda o saldo a favor', () => {
+    const TARJETA = '55555555-5555-4555-8555-555555555555';
+    const cuentasConTarjeta = [
+      ...CUENTAS,
+      { ...CUENTAS[0]!, id: TARJETA, nombre: 'Tarjeta', tipo: 'pasivo' as const, entidad: null, es_principal: false, orden: 5, saldo_inicial: '52.51', valor: '-52.51' },
+    ];
+    /** Simula calcular_ajuste / crear_ajuste de la base para una tarjeta que vale −52,51. */
+    const calculoTarjeta = (args: Record<string, unknown> | undefined) => {
+      const importe = String(args?.p_saldo_real);
+      const real = args?.p_tipo_saldo === 'a_favor' ? importe : `-${importe}`;
+      if (real === '-52.51') return { saldo_app: '-52.51', saldo_real: real, diferencia: '0.00', sentido: null };
+      if (real === '52.51') return { saldo_app: '-52.51', saldo_real: real, diferencia: '105.02', sentido: 'suma' };
+      if (real === '-60.00') return { saldo_app: '-52.51', saldo_real: real, diferencia: '7.49', sentido: 'resta' };
+      return undefined;
+    };
+    const responderTarjeta = () =>
+      responderCon([], (l) => {
+        if (l.tabla === 'cuentas') return { data: cuentasConTarjeta, error: null };
+        if (l.tabla === 'rpc:calcular_ajuste') {
+          const fila = calculoTarjeta(paso(l, 'rpc')?.[1] as Record<string, unknown>);
+          return { data: fila ? [fila] : [], error: null };
+        }
+        if (l.tabla === 'rpc:crear_ajuste') {
+          const fila = calculoTarjeta(paso(l, 'rpc')?.[1] as Record<string, unknown>);
+          return {
+            data: [
+              fila?.diferencia === '0.00'
+                ? { id: null, diferencia: '0.00', sentido: null, saldo_anterior: '-52.51', saldo_final: '-52.51' }
+                : { id: 'nuevo', diferencia: fila?.diferencia, sentido: fila?.sentido, saldo_anterior: '-52.51', saldo_final: fila?.saldo_real },
+            ],
+            error: null,
+          };
+        }
+        return undefined;
+      });
+    const espacios = (s: unknown) => String(s).replace(/\s/g, ' ');
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('pregunta cuánto debes; una deuda de 52,51 sobre −52,51 cuadra y no se guarda nada', async () => {
+      responderTarjeta();
+      renderRuta(`/movimientos/nuevo?tipo=ajuste&cuenta=${TARJETA}`);
+      const saldo = await screen.findByLabelText('¿Cuánto debes ahora en Tarjeta?');
+      expect(screen.getByRole('radio', { name: 'Debo dinero' })).toHaveAttribute('aria-checked', 'true');
+      await userEvent.type(saldo, '52,51');
+      expect(await screen.findByText('El saldo cuadra: no hace falta ningún ajuste.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled();
+      const calculo = db().llamadas.find((l) => l.tabla === 'rpc:calcular_ajuste');
+      expect(paso(calculo, 'rpc')?.[1]).toEqual({ p_cuenta: TARJETA, p_saldo_real: '52.51', p_tipo_saldo: 'deuda' });
+      expect(db().llamadas.some((l) => l.tabla === 'rpc:crear_ajuste')).toBe(false);
+    });
+
+    it('una deuda de 60,00 anticipa un ajuste de −7,49 € y la deuda resultante', async () => {
+      responderTarjeta();
+      renderRuta(`/movimientos/nuevo?tipo=ajuste&cuenta=${TARJETA}`);
+      await userEvent.type(await screen.findByLabelText('¿Cuánto debes ahora en Tarjeta?'), '60');
+      expect(await screen.findByText(conTexto('Se creará un ajuste de -7,49 €'))).toBeInTheDocument();
+      expect(screen.getByText(conTexto('Ahora: debes 52,51 € · Después: debes 60,00 €'))).toBeInTheDocument();
+      expect(screen.getByText(conTexto('Efecto en tu patrimonio: -7,49 €'))).toBeInTheDocument();
+      expect(screen.queryByText(/pasará de deber dinero/)).not.toBeInTheDocument();
+    });
+
+    it('saldo a favor: enseña antes, después y +105,02 €, y el mensaje final dice lo que ha pasado', async () => {
+      const exito = vi.spyOn(toast, 'success');
+      responderTarjeta();
+      renderRuta(`/movimientos/nuevo?tipo=ajuste&cuenta=${TARJETA}`);
+      await screen.findByLabelText('¿Cuánto debes ahora en Tarjeta?');
+      await userEvent.click(screen.getByRole('radio', { name: 'Tengo saldo a favor' }));
+      await userEvent.type(screen.getByLabelText('¿Cuánto tienes a favor en Tarjeta?'), '52,51');
+      expect(await screen.findByText(conTexto('Ahora: debes 52,51 € · Después: 52,51 € a favor'))).toBeInTheDocument();
+      expect(screen.getByText(conTexto('Efecto en tu patrimonio: +105,02 €'))).toBeInTheDocument();
+      expect(screen.getByText(/pasará de deber dinero a tener saldo a favor/)).toBeInTheDocument();
+
+      await userEvent.type(screen.getByLabelText(/Nota \(obligatoria\)/), 'Abono del comercio');
+      await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+      await waitFor(() => expect(exito).toHaveBeenCalled());
+      const creado = db().llamadas.find((l) => l.tabla === 'rpc:crear_ajuste');
+      expect(paso(creado, 'rpc')?.[1]).toEqual({
+        p_cuenta: TARJETA,
+        p_saldo_real: '52.51',
+        p_nota: 'Abono del comercio',
+        p_concepto: 'Ajuste de saldo',
+        p_tipo_saldo: 'a_favor',
+      });
+      const mensaje = espacios(exito.mock.calls[0]?.[0]);
+      expect(mensaje).toBe('Ajuste guardado. Tarjeta: antes debes 52,51 €, ahora 52,51 € a favor. Efecto en tu patrimonio: +105,02 €.');
+      expect(mensaje).not.toMatch(/cuadra/);
+    });
+
+    it('un «-52,51» copiado del banco se lee como deuda de 52,51 (sin signo)', async () => {
+      responderTarjeta();
+      renderRuta(`/movimientos/nuevo?tipo=ajuste&cuenta=${TARJETA}`);
+      await userEvent.type(await screen.findByLabelText('¿Cuánto debes ahora en Tarjeta?'), '-52,51');
+      expect(await screen.findByText('El saldo cuadra: no hace falta ningún ajuste.')).toBeInTheDocument();
+      const calculo = db().llamadas.find((l) => l.tabla === 'rpc:calcular_ajuste');
+      expect(paso(calculo, 'rpc')?.[1]).toEqual({ p_cuenta: TARJETA, p_saldo_real: '52.51', p_tipo_saldo: 'deuda' });
+    });
   });
 
 

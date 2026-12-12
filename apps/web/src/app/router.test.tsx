@@ -55,7 +55,7 @@ describe('router y guards', () => {
   it('con sesión, /login vuelve a la app', async () => {
     perfil.actual = perfilCon(true);
     const router = montar('/login', sesionFalsa());
-    expect(await screen.findByRole('heading', { name: 'Hola' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Inicio' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/');
   });
 
@@ -75,7 +75,7 @@ describe('router y guards', () => {
   it('onboarding completado: /bienvenida → /', async () => {
     perfil.actual = perfilCon(true);
     const router = montar('/bienvenida', sesionFalsa());
-    await screen.findByRole('heading', { name: 'Hola' });
+    await screen.findByRole('heading', { level: 1, name: 'Inicio' });
     expect(router.state.location.pathname).toBe('/');
   });
 

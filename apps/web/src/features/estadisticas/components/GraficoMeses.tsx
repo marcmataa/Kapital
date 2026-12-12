@@ -8,6 +8,7 @@ import { cx } from '@/shared/lib/cx';
 import type { ResumenMes } from '../api/estadisticasApi';
 import { capitalizar, etiquetaMes, mesCorto, mesDesde, nombreMes } from '../lib/formato';
 import type { ReferenciaEnCurso } from './GraficoBalanceMeses';
+import { TablaAccesible } from './TablaAccesible';
 
 interface Props {
   /** Meses a dibujar (resumen_mensual), en orden cronológico. */
@@ -208,8 +209,7 @@ export function GraficoMeses({ meses, hoy, campo = 'gastos_netos', referencia, p
             </span>
           )}
           <p className="text-[13px] text-apagado sm:text-sm">{t(hayEnCurso ? textos.ayuda : textos.ayudaCerrado)}</p>
-          <table className="sr-only">
-            <caption>{tituloTarjeta}</caption>
+          <TablaAccesible caption={tituloTarjeta}>
             <thead>
               <tr>
                 <th scope="col">{t('tabla.mes')}</th>
@@ -227,7 +227,7 @@ export function GraficoMeses({ meses, hoy, campo = 'gastos_netos', referencia, p
                 </tr>
               ))}
             </tbody>
-          </table>
+          </TablaAccesible>
         </div>
       )}
     </Card>

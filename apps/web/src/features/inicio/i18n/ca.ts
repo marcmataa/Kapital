@@ -4,8 +4,7 @@ import type es from './es';
 export default {
   'titulo': 'Hola',
   'tituloConNombre': 'Hola, {nombre}',
-  'comparacion.enCurso': 'Fins avui, comparat amb el mateix punt del mes passat.',
-  'comparacion.cerrado': 'Comparat amb el mes passat sencer.',
+  'datosHasta': 'Dades fins al {fecha}',
 
   'error.cargar': "No s'han pogut carregar aquestes dades.",
 
@@ -16,16 +15,23 @@ export default {
   'kpi.region': 'Resum del mes',
   'kpi.patrimonio': 'Patrimoni a {fecha}',
   'kpi.ingresos': 'Ingressos',
-  'kpi.gastos': 'Despeses netes',
-  'kpi.patrimonioAyuda': 'Compara el teu patrimoni del {fecha} amb el del {anterior}. No és el balanç del mes: el balanç només compta ingressos i despeses des del dia 1, i el patrimoni també canvia amb els ajustos i amb la revaloració de les inversions.',
+  'kpi.patrimonioAyudaEnCurso':
+    'Compara el teu patrimoni d’avui, {fecha}, amb el del {anterior}: el mateix dia del mes anterior (o el seu últim dia, si aquell mes és més curt). Quan acabi el mes, se’n compararà el tancament amb el tancament del mes anterior. No és el balanç del mes: el balanç només compta ingressos i despeses des del dia 1, i el patrimoni també canvia amb els ajustos i amb la revaloració de les inversions.',
+  'kpi.patrimonioAyudaCerrado':
+    'Compara el teu patrimoni al tancament del {fecha} amb el del tancament del mes anterior, el {anterior}. En un mes tancat sempre es compara el tancament del mes amb el tancament del mes anterior; en el mes en curs, el patrimoni d’avui amb el del mateix dia del mes anterior (o el seu últim dia, si aquell mes és més curt). No és el balanç del mes: el balanç només compta ingressos i despeses des del dia 1, i el patrimoni també canvia amb els ajustos i amb la revaloració de les inversions.',
+  'kpi.patrimonioAyudaSinBase': 'El teu patrimoni al tancament del {fecha}. No hi ha patrimoni a la data amb què es compararia, així que no hi ha comparació. No és el balanç del mes: el patrimoni també canvia amb els ajustos i amb la revaloració de les inversions.',
   'kpi.sinAnterior': 'Sense dades del mes anterior',
   'kpi.sinValor': '—',
   'kpi.cuentas': 'Patrimoni per compte',
   'kpi.verMovimientosCuenta': 'Veure els moviments de {cuenta}',
-  'kpi.verMovimientos': 'Veure els moviments',
+  'kpi.gastoNeto': 'Despesa neta',
+  'kpi.enlaceColumna': '{titulo}: {valor}. Veure els moviments',
   'kpi.balance': 'Balanç',
-  'kpi.ahorro': 'Taxa d’estalvi {porcentaje}',
-  'kpi.ahorroSinIngresos': 'Taxa d’estalvi: — · {motivo}',
+
+  'cuentas.titulo': 'Comptes i efectiu',
+  'cuentas.verTodas': 'Veure tots els comptes',
+  'cuentas.verMenos': 'Veure menys comptes',
+  'cuentas.vacio': 'No hi ha comptes oberts en aquesta data.',
 
   'grafico.titulo': 'Evolució del teu capital',
   'grafico.hoy': '{fecha} (avui)',
@@ -48,24 +54,6 @@ export default {
   'grafico.lectura.futuroAnterior': '{mes}: {valor}',
   'grafico.lectura.sinDatos': 'sense dades',
 
-  'categorias.titulo': 'Despeses per categoria',
-  'categorias.gastoNeto': 'despesa neta',
-  'categorias.vacio': 'Encara no tens despeses aquest mes.',
-  'categorias.vacioCerrado': 'No vas tenir despeses a {mes}.',
-  'categorias.grafico': 'Repartiment de la despesa neta per categoria',
-  'categorias.lista': 'Despesa neta per categoria',
-  'categorias.resto': 'Resta ({n} categories)',
-  'categorias.restoUna': 'Resta (1 categoria)',
-  'categorias.negativa': "T'han retornat més del que vas gastar: no entra al gràfic.",
-  'categorias.verMovimientos': 'Veure els moviments de {categoria} d’aquest mes',
-
-  'analisis.titulo': "De la teva anàlisi de {mes}",
-  'analisis.ia': 'IA',
-  'analisis.verCompleto': "Veure l'anàlisi completa →",
-  'analisis.pendiente': "La teva primera anàlisi amb IA arribarà el dia 1 del mes que ve.",
-  'analisis.sinAnalisisMes': 'Encara no hi ha anàlisi per a {mes}.',
-  'analisis.irAnalisis': "Anar a l'anàlisi →",
-
   'movimientos.titulo': 'Últims moviments',
   'movimientos.verTodos': 'Veure-ho tot →',
   'movimientos.vacio': 'Encara no has registrat cap moviment.',
@@ -77,6 +65,8 @@ export default {
   'movimientos.traspaso': '{origen} → {destino}',
 
   'objetivos.titulo': 'Objectius · {mes}',
+  'objetivos.paginaTitulo': 'Objectius',
+  'objetivos.verTodos': 'Veure tots els objectius',
   'objetivos.anadir': '+ Afegir objectiu',
   'objetivos.vacio': 'Encara no tens objectius. Afegeix-ne un per seguir-lo aquí.',
   'objetivos.ahorro': 'Estalviar {importe} al mes',
@@ -95,6 +85,10 @@ export default {
   'otros.aviso': '«{categoria}» és el {porcentaje} de la teva despesa del mes ({importe}). Recategoritza-ho per veure millor en què gastes.',
   'otros.recategorizar': 'Recategoritza',
   'objetivos.categoriaDesconocida': 'Categoria',
+
+  'selectorCategoria.titulo': 'Tria una categoria',
+  'selectorCategoria.buscar': 'Cerca una categoria…',
+  'selectorCategoria.sinResultados': 'Sense resultats',
 
   'form.titulo': 'Nou objectiu',
   'form.tituloEditar': 'Editar objectiu',

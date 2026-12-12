@@ -1,7 +1,5 @@
-import { z } from 'zod';
 import { api, aErrorApi, ejecutar, type ErrorApi } from '@/app/api';
 import { aNumeric } from '@/shared/api/catalogos';
-import type { Idioma } from '@/shared/i18n';
 import { supabase } from '@/shared/lib/supabase';
 import type { Database } from '@db/database.types';
 
@@ -35,13 +33,6 @@ export interface PuntoPatrimonio {
 export interface ValorCuenta {
   cuenta_id: string;
   valor: string;
-}
-
-export interface GastoCategoria {
-  categoria_id: string;
-  nombre: string;
-  color: string;
-  gasto: string;
 }
 
 export interface IngresoCategoria {
@@ -96,66 +87,6 @@ export interface MovimientoReciente {
   destino: { nombre: string; clave: string | null } | null;
 }
 
-/**
- * Una recomendación es texto (versión 1) o un objeto con `texto` y acción opcional (versión 2):
- * en Inicio solo se usa el texto.
- */
-const esquemaRecomendacion = z.union([z.string(), z.object({ texto: z.string() }).transform((r) => r.texto)]);
-
-// Contenido de la IA en un idioma: versión 2 (observaciones, desde 20261024000002) o versión 1
-// (destacados). Las observaciones de la versión 2 son los insights: lo que no se ve a simple vista.
-const esquemaContenidoUnico = z.union([
-  z
-    .object({
-      version: z.literal(2),
-      resumen: z.string(),
-      observaciones: z.array(z.string()),
-      recomendaciones: z.array(esquemaRecomendacion),
-    })
-    .transform((c) => ({
-      resumen: c.resumen,
-      destacados: [] as string[],
-      recomendaciones: c.recomendaciones,
-      insights: c.observaciones as string[] | undefined,
-    })),
-  z.object({
-    resumen: z.string(),
-    destacados: z.array(z.string()),
-    recomendaciones: z.array(esquemaRecomendacion),
-    insights: z.array(z.string()).optional(),
-  }),
-]);
-
-/** Versión 3: el análisis en es, en y ca. Las anteriores están en un solo idioma: vale para los tres. */
-const esquemaContenido = z.union([
-  z
-    .object({
-      version: z.literal(3),
-      idiomas: z.object({ es: esquemaContenidoUnico, en: esquemaContenidoUnico, ca: esquemaContenidoUnico }),
-    })
-    .transform((c) => c.idiomas),
-  esquemaContenidoUnico.transform((c) => ({ es: c, en: c, ca: c })),
-]);
-
-export interface AnalisisReciente {
-  /** Día 1 del mes analizado ('2026-09-01'). */
-  mes: string;
-  /**
-   * Un consejo accionable del análisis, tal cual lo generó la IA (nada de texto generado aquí):
-   * su primer insight si lo trae; si no, su primera recomendación; si tampoco, su primer destacado.
-   * Uno por idioma de la interfaz.
-   */
-  consejo: Record<Idioma, string | null>;
-}
-
-function consejoUnico(contenido: z.infer<typeof esquemaContenidoUnico>): string | null {
-  return contenido.insights?.[0] ?? contenido.recomendaciones[0] ?? contenido.destacados[0] ?? null;
-}
-
-export function consejoDe(contenido: z.infer<typeof esquemaContenido>): Record<Idioma, string | null> {
-  return { es: consejoUnico(contenido.es), en: consejoUnico(contenido.en), ca: consejoUnico(contenido.ca) };
-}
-
 export const SELECT_RESUMEN = 'ingresos::text, gastos_netos::text, balance::text, ahorro_pct::text';
 export const SELECT_INGRESOS_CATEGORIAS = 'categoria_id, nombre, color, ingreso::text';
 export const SELECT_PROGRESO_OBJETIVOS =
@@ -163,10 +94,8 @@ export const SELECT_PROGRESO_OBJETIVOS =
 export const SELECT_PESO_OTROS = 'categoria_id, gasto::text, porcentaje::text, supera_umbral';
 export const SELECT_SERIE = 'fecha, patrimonio::text, provisional';
 export const SELECT_VALORES_CUENTAS = 'cuenta_id, valor::text';
-export const SELECT_CATEGORIAS = 'categoria_id, nombre, color, gasto::text';
 export const SELECT_MOVIMIENTOS =
   'id, fecha, concepto, tipo, importe::text, sentido, categoria:categorias!movimientos_categoria_id_user_id_fkey(nombre, clave, color), cuenta:cuentas!movimientos_cuenta_id_user_id_fkey(nombre, clave), destino:cuentas!movimientos_cuenta_destino_id_user_id_fkey(nombre, clave)';
-export const SELECT_ANALISIS = 'mes, contenido';
 
 const SIN_DATOS: ErrorApi = { codigo: 'sin_datos' };
 
@@ -210,17 +139,6 @@ export const inicioApi = api.injectEndpoints({
       providesTags: ['Resumen', 'Movimientos', 'Cuentas'],
     }),
 
-    /** Gasto neto por categoría (sección 8). Puede haber importes negativos. */
-    inicioGastoCategorias: b.query<GastoCategoria[], Periodo>({
-      queryFn: ({ desde, hasta }) =>
-        ejecutar(
-          supabase
-            .rpc('gasto_por_categoria', { p_desde: desde, p_hasta: hasta })
-            .select(SELECT_CATEGORIAS),
-        ),
-      providesTags: ['Resumen', 'Movimientos', 'Categorias'],
-    }),
-
     /** Ingresos por categoría de ingreso (sección 8), de mayor a menor (SQL). */
     inicioIngresosCategorias: b.query<IngresoCategoria[], Periodo>({
       queryFn: ({ desde, hasta }) =>
@@ -246,7 +164,7 @@ export const inicioApi = api.injectEndpoints({
       providesTags: ['Resumen', 'Movimientos', 'Categorias'],
     }),
 
-    /** Últimos 5 movimientos por fecha real (y hora de registro para desempatar). */
+    /** Últimos 4 movimientos por fecha real (y hora de registro para desempatar): el límite va en la consulta. */
     inicioUltimosMovimientos: b.query<MovimientoReciente[], void>({
       queryFn: () =>
         ejecutar(
@@ -255,54 +173,9 @@ export const inicioApi = api.injectEndpoints({
             .select(SELECT_MOVIMIENTOS)
             .order('fecha', { ascending: false })
             .order('created_at', { ascending: false })
-            .limit(5),
+            .limit(4),
         ),
       providesTags: ['Movimientos', 'Cuentas', 'Categorias'],
-    }),
-
-    /** Último análisis listo (o null). El contenido se valida con zod; si no cuadra, se ignora. */
-    inicioUltimoAnalisis: b.query<AnalisisReciente | null, void>({
-      queryFn: async () => {
-        try {
-          const { data, error } = await supabase
-            .from('analisis_mensuales')
-            .select(SELECT_ANALISIS)
-            .eq('estado', 'listo')
-            .order('mes', { ascending: false })
-            .limit(1)
-            .maybeSingle();
-          if (error) return { error: aErrorApi(error) };
-          if (data === null) return { data: null };
-          const contenido = esquemaContenido.safeParse(data.contenido);
-          if (!contenido.success) return { data: null };
-          return { data: { mes: data.mes, consejo: consejoDe(contenido.data) } };
-        } catch (e) {
-          return { error: aErrorApi(e) };
-        }
-      },
-      providesTags: ['Analisis'],
-    }),
-
-    /** Análisis listo de un mes cerrado ('YYYY-MM-01'), o null si no hay o su contenido no cuadra. */
-    inicioAnalisisMes: b.query<AnalisisReciente | null, string>({
-      queryFn: async (mes) => {
-        try {
-          const { data, error } = await supabase
-            .from('analisis_mensuales')
-            .select(SELECT_ANALISIS)
-            .eq('estado', 'listo')
-            .eq('mes', mes)
-            .maybeSingle();
-          if (error) return { error: aErrorApi(error) };
-          if (data === null) return { data: null };
-          const contenido = esquemaContenido.safeParse(data.contenido);
-          if (!contenido.success) return { data: null };
-          return { data: { mes: data.mes, consejo: consejoDe(contenido.data) } };
-        } catch (e) {
-          return { error: aErrorApi(e) };
-        }
-      },
-      providesTags: (_r, _e, mes) => [{ type: 'Analisis', id: mes }, 'Analisis'],
     }),
 
     /**
@@ -322,12 +195,9 @@ export const {
   useInicioResumenQuery,
   useInicioSeriePatrimonioQuery,
   useInicioValoresCuentasQuery,
-  useInicioGastoCategoriasQuery,
   useInicioIngresosCategoriasQuery,
   useInicioProgresoObjetivosQuery,
   useInicioPesoOtrosGastosQuery,
   useInicioUltimosMovimientosQuery,
-  useInicioUltimoAnalisisQuery,
-  useInicioAnalisisMesQuery,
   useActualizarObjetivoMutation,
 } = inicioApi;

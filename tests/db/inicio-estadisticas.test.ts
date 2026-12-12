@@ -121,6 +121,17 @@ describe('progreso_objetivos', () => {
     await objetivo(otro, 'ahorro_mensual', '100.00');
     expect(await comoUsuario(SELECT_OBJETIVOS, ['2026-10-23'])).toEqual([]);
   });
+
+  it('un límite de categoría desactivado no sale; el límite activo que lo sustituye, sí', async () => {
+    // Límite antiguo de Ocio desactivado (20 €, se superaría) y el nuevo activo de 50 €.
+    await objetivo(u, 'limite_categoria', '20.00', ocio, false);
+    await objetivo(u, 'limite_categoria', '50.00', ocio);
+    await objetivo(u, 'limite_categoria', '10.00', transporte, false);
+    const filas = await comoUsuario<FilaObjetivo>(SELECT_OBJETIVOS, ['2026-10-23']);
+    expect(filas.map((f) => [f.tipo, f.importe, f.actual, f.exceso])).toEqual([
+      ['limite_categoria', '50.00', '40.00', null],
+    ]);
+  });
 });
 
 type FilaRitmo = {

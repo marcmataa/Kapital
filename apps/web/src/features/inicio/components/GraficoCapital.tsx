@@ -18,6 +18,31 @@ interface Props {
   /** Serie completa del mes anterior. */
   anterior: readonly PuntoPatrimonio[];
   className?: string;
+  /**
+   * En escritorio (lg) la leyenda la pinta quien contiene el gráfico (`LeyendaCapital`, arriba a
+   * la derecha de la tarjeta de patrimonio): aquí se oculta desde lg. En móvil, igual que siempre.
+   */
+  leyendaFueraEnEscritorio?: boolean;
+}
+
+/** Leyenda «Diciembre — / Noviembre - -» del gráfico de capital (decorativa: el control lo dice). */
+export function LeyendaCapital({ mes, hoy, className }: { mes?: string | undefined; hoy: string; className?: string }) {
+  const { locale } = useIdioma();
+  const inicioActual = inicioDeMes(mes ?? hoy);
+  const nombreActual = capitalizar(mesLargo(inicioActual, locale), locale);
+  const nombreAnterior = capitalizar(mesLargo(sumarMeses(inicioActual, -1), locale), locale);
+  return (
+    <span className={cx('flex gap-3.5 text-xs text-apagado sm:text-sm', className)} aria-hidden="true">
+      <span className="flex items-center gap-1.5">
+        <span className="h-[3px] w-4 rounded-sm bg-acento" />
+        {nombreActual}
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="w-4 border-t-2 border-dashed border-tenue" />
+        {nombreAnterior}
+      </span>
+    </span>
+  );
 }
 
 const ANCHO_POR_DEFECTO = 640;
@@ -79,7 +104,7 @@ export interface LecturaDia {
  * Se recorre día a día con ratón, dedo (pointer events, `touch-action: pan-y`) o teclado
  * (control deslizante accesible).
  */
-export function GraficoCapital({ hoy, mes, actual, anterior, className }: Props) {
+export function GraficoCapital({ hoy, mes, actual, anterior, className, leyendaFueraEnEscritorio = false }: Props) {
   const t = useT('inicio');
   const { locale } = useIdioma();
   const [contenedor, setContenedor] = useState<HTMLDivElement | null>(null);
@@ -225,16 +250,7 @@ export function GraficoCapital({ hoy, mes, actual, anterior, className }: Props)
           <h2 className="text-base font-semibold text-texto">{t('grafico.titulo')}</h2>
           <AyudaGrafico unidad="dia" />
         </span>
-        <span className="flex gap-3.5 text-xs text-apagado sm:text-sm" aria-hidden="true">
-          <span className="flex items-center gap-1.5">
-            <span className="h-[3px] w-4 rounded-sm bg-acento" />
-            {nombreActual}
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="w-4 border-t-2 border-dashed border-tenue" />
-            {nombreAnterior}
-          </span>
-        </span>
+        <LeyendaCapital mes={mes} hoy={hoy} {...(leyendaFueraEnEscritorio && { className: 'lg:hidden' })} />
       </div>
 
       {!hayDatos ? (

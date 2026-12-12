@@ -8,6 +8,7 @@ import { inicioDeMes } from '@/shared/lib/fechas';
 import { cx } from '@/shared/lib/cx';
 import type { ResumenMes } from '../api/estadisticasApi';
 import { capitalizar, etiquetaMes, mesCorto, mesDesde, nombreMes } from '../lib/formato';
+import { TablaAccesible } from './TablaAccesible';
 
 /** Balance del mes anterior al mismo día que hoy (comparativa, SQL): referencia del mes en curso. */
 export interface ReferenciaEnCurso {
@@ -197,8 +198,7 @@ export function GraficoBalanceMeses({ meses, hoy, referencia }: Props) {
               </div>
             </div>
           </div>
-          <table className="sr-only">
-            <caption>{tituloTarjeta}</caption>
+          <TablaAccesible caption={tituloTarjeta}>
             <thead>
               <tr>
                 <th scope="col">{t('tabla.mes')}</th>
@@ -220,7 +220,7 @@ export function GraficoBalanceMeses({ meses, hoy, referencia }: Props) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </TablaAccesible>
         </div>
       )}
     </Card>

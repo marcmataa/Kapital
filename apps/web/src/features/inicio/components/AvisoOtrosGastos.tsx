@@ -2,6 +2,7 @@ import { Link } from 'react-router';
 import { skipToken } from '@reduxjs/toolkit/query';
 import { TriangleAlert } from 'lucide-react';
 import { useListarCategoriasQuery } from '@/shared/api/catalogos';
+import { cx } from '@/shared/lib/cx';
 import { useIdioma, useT } from '@/shared/i18n';
 import { nombreCategoria } from '@/shared/lib/categorias';
 import { formatearEuros, formatearPorcentaje } from '@/shared/lib/dinero';
@@ -12,6 +13,8 @@ import { enlaceMovimientosCategoria } from '../lib/enlaces';
 interface Props {
   /** Tramo del mes mostrado; undefined mientras no se sabe cuál es. */
   periodo: Periodo | undefined;
+  /** Colocación en la rejilla de escritorio de Inicio. */
+  className?: string;
 }
 
 /**
@@ -20,7 +23,7 @@ interface Props {
  * «Recategorizar» abre Movimientos filtrado por esa categoría y el mes. Si falla la carga no se
  * muestra nada: es una sugerencia, no un dato.
  */
-export function AvisoOtrosGastos({ periodo }: Props) {
+export function AvisoOtrosGastos({ periodo, className }: Props) {
   const t = useT('inicio');
   const { locale } = useIdioma();
   const tc = useT('common');
@@ -33,7 +36,10 @@ export function AvisoOtrosGastos({ periodo }: Props) {
   return (
     <aside
       data-testid="aviso-otros-gastos"
-      className="flex flex-col gap-3 rounded-2xl border border-aviso-borde bg-aviso-suave p-4 sm:flex-row sm:items-center sm:justify-between"
+      className={cx(
+        'flex flex-col gap-3 rounded-2xl border border-aviso-borde bg-aviso-suave p-4 sm:flex-row sm:items-center sm:justify-between',
+        className,
+      )}
     >
       <p className="flex items-start gap-2.5 text-sm text-texto">
         <TriangleAlert aria-hidden="true" className="mt-0.5 size-4.5 shrink-0 text-aviso" />

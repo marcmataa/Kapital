@@ -5,7 +5,7 @@ import { clasificarErrorMovimiento, claveErrorMovimiento } from './api/errores';
 import { filtroCursor } from './api/movimientosApi';
 import { filtroBusqueda, limpiarBusqueda } from './lib/busqueda';
 import { FILTROS_VACIOS, filtrosAParams, filtrosDesdeParams, type Filtros } from './lib/filtros';
-import { claveErrorAjuste, leerSaldoReal } from './lib/ajuste';
+import { claveErrorAjuste, estadoPasivo, leerImportePasivo, leerSaldoReal } from './lib/ajuste';
 import { agruparPorDia, eurosRedondos, importeConSigno, signoTotalTipo, tituloDia, tonoImporte } from './lib/presentacion';
 import { repartirDevolucion, repartoValido } from './lib/reparto';
 import {
@@ -360,6 +360,17 @@ describe('ajuste por saldo real', () => {
     expect(claveErrorAjuste({ codigo: '22023', mensaje: 'cuenta_inversion' })).toBe('ajuste.error.inversion');
     expect(claveErrorAjuste({ codigo: 'red' })).toBe('error.red');
     expect(claveErrorAjuste({ codigo: '42501' })).toBe('error.generico');
+    expect(claveErrorAjuste({ codigo: '22023', mensaje: 'tipo_saldo_no_valido' })).toBe('ajuste.error.tipoSaldo');
+  });
+
+  it('pasivo (S3-01): el importe se declara sin signo y el valor se dice como deuda o saldo a favor', () => {
+    expect(leerImportePasivo('52,51', 'es-ES')).toBe('52.51');
+    expect(leerImportePasivo('-52,51', 'es-ES')).toBe('52.51');
+    expect(leerImportePasivo('1.258,50', 'es-ES')).toBe('1258.50');
+    expect(leerImportePasivo('abc', 'es-ES')).toBeNull();
+    expect(estadoPasivo('-52.51')).toEqual({ estado: 'debes', importe: '52.51' });
+    expect(estadoPasivo('52.51')).toEqual({ estado: 'aFavor', importe: '52.51' });
+    expect(estadoPasivo('0.00')).toEqual({ estado: 'cero', importe: '0.00' });
   });
 });
 
