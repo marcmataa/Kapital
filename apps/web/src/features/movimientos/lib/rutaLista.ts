@@ -1,7 +1,7 @@
 /*
  * Última lista de movimientos que se vio, con sus filtros (`/movimientos?categoria=…`). El detalle
  * y los formularios vuelven ahí, no a la lista sin filtrar. Se guarda en sessionStorage para que
- * sobreviva a una recarga (botón «Recargar») y muera al cerrar la app.
+ * sobreviva a una recarga de la página y muera al cerrar la app.
  */
 
 const CLAVE = 'kapital.rutaLista';

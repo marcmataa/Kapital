@@ -50,12 +50,25 @@ export function reiniciar(): void {
   estado.invoke.mockReset();
 }
 
+/**
+ * Realtime mudo (`channel` + `removeChannel`) para los tests que pintan el AppLayout, que se
+ * suscribe a los cambios de movimientos (useSincronizacion). No emite nunca nada.
+ */
+export const realtimeFalso = {
+  channel: () => {
+    const canal = { on: () => canal, subscribe: () => canal };
+    return canal;
+  },
+  removeChannel: () => Promise.resolve('ok'),
+};
+
 export const moduloFalso = {
   supabase: {
     from: (tabla: string) => consulta({ origen: 'from', nombre: tabla, args: undefined, cadena: [] }),
     rpc: (nombre: string, args?: Record<string, unknown>) => consulta({ origen: 'rpc', nombre, args, cadena: [] }),
     functions: { invoke: (...a: unknown[]) => estado.invoke(...a) as unknown },
     auth: {},
+    ...realtimeFalso,
   },
 };
 

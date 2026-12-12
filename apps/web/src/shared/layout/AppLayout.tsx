@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import { Outlet, useLocation } from 'react-router';
+import { useSincronizacion } from '@/shared/hooks/useSincronizacion';
 import { useT } from '@/shared/i18n';
 import { ErrorBoundary, EsqueletoPagina } from '@/shared/ui';
 import { BannerInstalar } from './BannerInstalar';
@@ -19,6 +20,8 @@ export function AppLayout() {
   const t = useT('common');
   const { pathname } = useLocation();
   useAtajosTeclado();
+  // Movimientos que llegan de fuera (atajo del iPhone, otro dispositivo): ver el hook.
+  useSincronizacion();
   return (
     <div className="min-h-dvh lg:flex">
       <a

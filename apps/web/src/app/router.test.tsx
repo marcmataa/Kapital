@@ -7,13 +7,14 @@ import { rutas } from './router';
 
 const perfil = vi.hoisted(() => ({ actual: null as Record<string, unknown> | null }));
 
-vi.mock('@/shared/lib/supabase', () => {
+vi.mock('@/shared/lib/supabase', async () => {
+  const { realtimeFalso } = await import('@/test/supabaseFalso');
   const consulta = {
     select: () => consulta,
     eq: () => consulta,
     maybeSingle: () => Promise.resolve({ data: perfil.actual, error: null }),
   };
-  return { supabase: { from: () => consulta, auth: {} } };
+  return { supabase: { from: () => consulta, auth: {}, ...realtimeFalso } };
 });
 
 function montar(ruta: string, sesion: Session | null) {
