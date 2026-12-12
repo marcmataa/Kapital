@@ -321,13 +321,11 @@ describe('PaginaInicio · cabecera', () => {
     expect(colocacion).toHaveClass('xl:row-start-1', 'xl:col-start-2');
   });
 
-  it('«Recargar» sigue ahí, con su nombre, fuera del grupo del mes (no lo descentra)', async () => {
+  it('no hay botón «Recargar» (los datos se actualizan solos) y el mes sigue centrado', async () => {
     pintar();
     await screen.findByText('Patrimonio a 19/10/2026');
-    const recargar = screen.getByRole('button', { name: 'Recargar' });
+    expect(screen.queryByRole('button', { name: /recargar/i })).not.toBeInTheDocument();
     const grupo = screen.getByRole('group', { name: 'Mes' });
-    expect(grupo).not.toContainElement(recargar);
-    expect(recargar.parentElement).toHaveClass('absolute', 'lg:static');
     expect(grupo.parentElement).toHaveClass('justify-center');
   });
 });

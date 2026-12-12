@@ -5,7 +5,6 @@ import { useT } from '@/shared/i18n';
 import { finDeMes, sumarMeses } from '@/shared/lib/fechas';
 import { inicioDeDatos, periodosComparacion } from '@/shared/lib/periodos';
 import { useTituloDocumento } from '@/shared/layout';
-import { BotonRecargar } from '@/shared/layout/CabeceraPagina';
 import { Card } from '@/shared/ui';
 import {
   useInicioProgresoObjetivosQuery,
@@ -124,11 +123,8 @@ export default function PaginaInicio() {
       {/* Solo escritorio: saludo y hasta qué día son los datos (la fecha de «Patrimonio a …»). */}
       <SaludoInicio fecha={referencia} className="hidden lg:col-start-1 lg:row-start-1 lg:block" />
 
-      {/*
-        Móvil: el mes, centrado respecto a la pantalla; «Recargar» va en posición absoluta a la
-        derecha y no le quita sitio. Escritorio: los dos a la derecha de la cabecera.
-      */}
-      <header className="relative flex min-h-11 items-center justify-center lg:col-start-2 lg:row-start-1 lg:justify-end lg:gap-2 xl:col-start-3">
+      {/* Móvil: el mes, centrado respecto a la pantalla. Escritorio: a la derecha de la cabecera. */}
+      <header className="flex min-h-11 items-center justify-center lg:col-start-2 lg:row-start-1 lg:justify-end xl:col-start-3">
         <h1 className="sr-only">{tc('nav.inicio')}</h1>
         <SelectorMes
           fino
@@ -137,9 +133,6 @@ export default function PaginaInicio() {
           siguiente={seleccion.siguiente}
           onElegir={seleccion.elegir}
         />
-        <div className="absolute inset-y-0 right-0 flex items-center lg:static">
-          <BotonRecargar />
-        </div>
       </header>
 
       {/* Escritorio: UNA tarjeta con el patrimonio y, tras un separador, el gráfico. Móvil: dos tarjetas. */}

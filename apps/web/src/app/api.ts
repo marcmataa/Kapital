@@ -49,12 +49,25 @@ export async function ejecutar<T>(
 }
 
 /**
+ * Datos que cambian cuando entra, cambia o se borra un movimiento: los mismos que invalidan las
+ * mutaciones de movimientos. Los usa `useSincronizacion` cuando el cambio llega de fuera
+ * (atajo del iPhone, otro dispositivo).
+ */
+export const TAGS_MOVIMIENTO = ['Movimientos', 'Cuentas', 'Resumen', 'Objetivos'] as const;
+
+/**
  * API única de la app. Cada feature añade sus endpoints desde su carpeta `api/`:
  *   export const cuentasApi = api.injectEndpoints({ endpoints: (b) => ({ ... }) });
+ *
+ * refetchOnFocus / refetchOnReconnect (con `setupListeners` en store.ts): al volver a la app
+ * (p. ej. desde Atajos en el iPhone, que deja la PWA en segundo plano) o al recuperar la red,
+ * las consultas visibles se vuelven a pedir. Es lo que sustituye al antiguo botón «Recargar».
  */
 export const api = createApi({
   reducerPath: 'api',
   baseQuery: fakeBaseQuery<ErrorApi>(),
   tagTypes: ['Perfil', 'Cuentas', 'Categorias', 'Movimientos', 'Resumen', 'Objetivos', 'Analisis', 'Tokens'],
+  refetchOnFocus: true,
+  refetchOnReconnect: true,
   endpoints: () => ({}),
 });

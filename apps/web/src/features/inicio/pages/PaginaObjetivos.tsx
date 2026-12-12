@@ -4,7 +4,6 @@ import { ArrowLeft } from 'lucide-react';
 import { useHoyUsuario } from '@/shared/hooks/useHoyUsuario';
 import { useT } from '@/shared/i18n';
 import { useTituloDocumento } from '@/shared/layout';
-import { BotonRecargar } from '@/shared/layout/CabeceraPagina';
 import { ID_OBJETIVOS, TarjetaObjetivos, type EstadoVueltaObjetivos } from '../components/TarjetaObjetivos';
 
 function esEstadoVuelta(estado: unknown): estado is EstadoVueltaObjetivos {
@@ -52,9 +51,6 @@ export default function PaginaObjetivos() {
           <div className="min-w-0">
             <h1 className="text-2xl font-semibold tracking-tight text-texto sm:text-3xl">{titulo}</h1>
           </div>
-        </div>
-        <div className="flex items-center gap-2 sm:justify-end">
-          <BotonRecargar />
         </div>
       </header>
       <TarjetaObjetivos hoy={hoy} />
