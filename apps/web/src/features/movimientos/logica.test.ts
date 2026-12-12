@@ -10,6 +10,7 @@ import {
   filtrosAParams,
   filtrosDesdeParams,
   normalizarFiltros,
+  tipoUnico,
   type Filtros,
 } from './lib/filtros';
 import { claveErrorAjuste, estadoPasivo, leerImportePasivo, leerSaldoReal } from './lib/ajuste';
@@ -279,7 +280,7 @@ describe('filtros en la URL', () => {
     const f: Filtros = {
       periodo: null,
       q: 'cena',
-      tipo: 'gasto',
+      tipos: ['gasto', 'devolucion'],
       desde: '2026-10-01',
       hasta: '2026-10-31',
       categoria: ID.ocio,
@@ -291,41 +292,8 @@ describe('filtros en la URL', () => {
   });
 
   it('los vacíos no aparecen y se conservan otros parámetros', () => {
-    const params = filtrosAParams({ ...FILTROS_VACIOS, periodo: 'todo', tipo: 'ajuste' }, new URLSearchParams('sel=x&q=antes'));
+    const params = filtrosAParams({ ...FILTROS_VACIOS, periodo: 'todo', tipos: ['ajuste'] }, new URLSearchParams('sel=x&q=antes'));
     expect(params.toString()).toBe('sel=x&tipo=ajuste');
-  });
-
-  it('periodo: sin nada en la URL es «Este mes»; con otros filtros y sin fechas, «Todo» (enlaces de otras pantallas)', () => {
-    expect(filtrosDesdeParams(new URLSearchParams('')).periodo).toBe('mes');
-    expect(filtrosDesdeParams(new URLSearchParams(`cuenta=${ID.caixa}`)).periodo).toBe('todo');
-    expect(filtrosDesdeParams(new URLSearchParams('desde=2026-10-01&hasta=2026-10-31')).periodo).toBeNull();
-    // Un periodo válido manda sobre las fechas; uno inválido se ignora.
-    expect(filtrosDesdeParams(new URLSearchParams('periodo=3m&desde=2026-10-01'))).toMatchObject({ periodo: '3m', desde: null });
-    expect(filtrosDesdeParams(new URLSearchParams('periodo=siempre')).periodo).toBe('mes');
-  });
-
-  it('periodo: solo se escribe si no es el implícito, y nunca junto a fechas', () => {
-    expect(filtrosAParams(FILTROS_VACIOS).toString()).toBe('');
-    expect(filtrosAParams({ ...FILTROS_VACIOS, periodo: 'todo' }).toString()).toBe('periodo=todo');
-    expect(filtrosAParams({ ...FILTROS_VACIOS, metodo: 'bizum' }).toString()).toBe('metodo=bizum&periodo=mes');
-    expect(filtrosAParams({ ...FILTROS_VACIOS, periodo: '6m', desde: '2026-01-01' }).toString()).toBe('periodo=6m');
-    // Fechas a mano vacías = todo el historial.
-    expect(filtrosAParams({ ...FILTROS_VACIOS, periodo: null }).toString()).toBe('periodo=todo');
-    for (const texto of ['', 'periodo=todo', 'metodo=bizum&periodo=mes', 'q=cena&periodo=anio', 'desde=2026-10-01']) {
-      expect(filtrosAParams(filtrosDesdeParams(new URLSearchParams(texto))).toString()).toBe(texto);
-    }
-  });
-
-  it('periodo: se resuelve en fechas contra hoy al consultar; las fechas a mano se respetan', () => {
-    expect(normalizarFiltros(FILTROS_VACIOS, '2026-12-12')).toMatchObject({ desde: '2026-12-01', hasta: '2026-12-12' });
-    expect(normalizarFiltros({ ...FILTROS_VACIOS, periodo: 'todo' }, '2026-12-12')).toMatchObject({ desde: null, hasta: null });
-    const aMano = { ...FILTROS_VACIOS, periodo: null, desde: '2026-09-01', hasta: null, q: '  cena ' };
-    expect(normalizarFiltros(aMano, '2026-12-12')).toMatchObject({ desde: '2026-09-01', hasta: null, q: 'cena' });
-  });
-
-  it('contarFiltrosPanel: las fechas de un periodo rápido no cuentan como filtro; las de a mano, sí', () => {
-    expect(contarFiltrosPanel({ ...FILTROS_VACIOS, periodo: '3m', categoria: ID.ocio })).toBe(1);
-    expect(contarFiltrosPanel({ ...FILTROS_VACIOS, periodo: null, desde: '2026-10-01', hasta: '2026-10-31' })).toBe(2);
   });
 
   it('valores no válidos se ignoran (no llegan a la consulta)', () => {
@@ -333,6 +301,52 @@ describe('filtros en la URL', () => {
       new URLSearchParams('tipo=robo&metodo=x&desde=2026-13-01&hasta=ayer&categoria=1,id.gt.0&cuenta=abc'),
     );
     expect(f).toEqual(FILTROS_VACIOS);
+  });
+
+  it('varios tipos: separados por comas, sin repetir, en un orden fijo y sin los no válidos', () => {
+    expect(filtrosDesdeParams(new URLSearchParams('tipo=devolucion,robo,gasto,gasto')).tipos).toEqual(['gasto', 'devolucion']);
+    expect(filtrosAParams({ ...FILTROS_VACIOS, periodo: 'todo', tipos: ['traspaso', 'ingreso'] }).toString()).toBe(
+      'tipo=ingreso%2Ctraspaso',
+    );
+    // El enlace de otras pantallas con un solo tipo sigue valiendo.
+    expect(filtrosDesdeParams(new URLSearchParams('tipo=ingreso')).tipos).toEqual(['ingreso']);
+    expect(tipoUnico({ tipos: ['ingreso'] })).toBe('ingreso');
+    expect(tipoUnico({ tipos: [] })).toBeNull();
+    expect(tipoUnico({ tipos: ['gasto', 'ingreso'] })).toBeNull();
+  });
+
+  it('periodo: sin nada en la URL son los últimos 30 días; con otros filtros y sin fechas, «Todo» (enlaces de otras pantallas)', () => {
+    expect(filtrosDesdeParams(new URLSearchParams('')).periodo).toBe('30d');
+    expect(filtrosDesdeParams(new URLSearchParams(`cuenta=${ID.caixa}`)).periodo).toBe('todo');
+    expect(filtrosDesdeParams(new URLSearchParams('desde=2026-10-01&hasta=2026-10-31')).periodo).toBeNull();
+    // Un periodo válido manda sobre las fechas; uno inválido (p. ej. de la versión anterior) se ignora.
+    expect(filtrosDesdeParams(new URLSearchParams('periodo=3m&desde=2026-10-01'))).toMatchObject({ periodo: '3m', desde: null });
+    expect(filtrosDesdeParams(new URLSearchParams('periodo=mes')).periodo).toBe('30d');
+  });
+
+  it('periodo: solo se escribe si no es el implícito, y nunca junto a fechas', () => {
+    expect(filtrosAParams(FILTROS_VACIOS).toString()).toBe('');
+    expect(filtrosAParams({ ...FILTROS_VACIOS, periodo: 'todo' }).toString()).toBe('periodo=todo');
+    expect(filtrosAParams({ ...FILTROS_VACIOS, metodo: 'bizum' }).toString()).toBe('metodo=bizum&periodo=30d');
+    expect(filtrosAParams({ ...FILTROS_VACIOS, periodo: '7d', desde: '2026-01-01' }).toString()).toBe('periodo=7d');
+    // Fechas a mano vacías = todo el historial.
+    expect(filtrosAParams({ ...FILTROS_VACIOS, periodo: null }).toString()).toBe('periodo=todo');
+    for (const texto of ['', 'periodo=todo', 'metodo=bizum&periodo=30d', 'q=cena&periodo=anio', 'desde=2026-10-01', 'tipo=gasto%2Cajuste']) {
+      expect(filtrosAParams(filtrosDesdeParams(new URLSearchParams(texto))).toString()).toBe(texto);
+    }
+  });
+
+  it('periodo: se resuelve en fechas contra hoy al consultar; las fechas a mano se respetan', () => {
+    expect(normalizarFiltros(FILTROS_VACIOS, '2026-12-12')).toMatchObject({ desde: '2026-11-13', hasta: '2026-12-12' });
+    expect(normalizarFiltros({ ...FILTROS_VACIOS, periodo: 'todo' }, '2026-12-12')).toMatchObject({ desde: null, hasta: null });
+    const aMano = { ...FILTROS_VACIOS, periodo: null, desde: '2026-09-01', hasta: null, q: '  cena ' };
+    expect(normalizarFiltros(aMano, '2026-12-12')).toMatchObject({ desde: '2026-09-01', hasta: null, q: 'cena' });
+  });
+
+  it('contarFiltrosPanel: los tipos cuentan como uno; las fechas de un periodo rápido no cuentan; las de a mano, sí', () => {
+    expect(contarFiltrosPanel({ ...FILTROS_VACIOS, periodo: '3m', categoria: ID.ocio })).toBe(1);
+    expect(contarFiltrosPanel({ ...FILTROS_VACIOS, tipos: ['gasto', 'ingreso'] })).toBe(1);
+    expect(contarFiltrosPanel({ ...FILTROS_VACIOS, periodo: null, desde: '2026-10-01', hasta: '2026-10-31' })).toBe(2);
   });
 });
 

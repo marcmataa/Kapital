@@ -5,6 +5,7 @@ import { useIdioma, useT } from '@/shared/i18n';
 import { formatearFecha } from '@/shared/lib/fechas';
 import type { Catalogos } from '../hooks/useCatalogos';
 import type { Filtros } from '../lib/filtros';
+import { PERIODO_POR_DEFECTO } from '../lib/periodo';
 
 interface Props {
   filtros: Filtros;
@@ -33,8 +34,8 @@ export function FiltrosActivos({ filtros: f, catalogos, onQuitar }: Props) {
         : f.desde !== null
           ? t('activos.desde', { fecha: fecha(f.desde) })
           : t('activos.hasta', { fecha: fecha(f.hasta ?? '') });
-    // Solo las fechas a mano: un periodo rápido ya se ve en su selector. Quitarlas vuelve a «Este mes».
-    chips.push({ id: 'periodo', texto, quitar: { periodo: 'mes', desde: null, hasta: null } });
+    // Solo las fechas a mano: un periodo rápido ya se ve en su selector. Quitarlas vuelve al periodo por defecto.
+    chips.push({ id: 'periodo', texto, quitar: { periodo: PERIODO_POR_DEFECTO, desde: null, hasta: null } });
   }
   if (f.categoria !== null) {
     const c = catalogos.categoriaPorId.get(f.categoria);

@@ -1,13 +1,16 @@
-import { componerFecha, diasDelMes, finDeMes, partesDe, sumarMeses } from '@/shared/lib/fechas';
+import { componerFecha, diasDelMes, partesDe, sumarDias, sumarMeses } from '@/shared/lib/fechas';
 import { tramoConDatos, type Rango } from '@/shared/lib/periodos';
 
 /**
- * Periodos rápidos de la lista de movimientos (selector «Este mes ▾»). Son meses naturales, como
- * el resto de la app (Inicio, Estadísticas, objetivos), y se resuelven contra hoy al leer la URL:
- * un enlace guardado con «Este mes» sigue siendo el mes en curso al abrirlo otro día.
+ * Periodos rápidos de la lista de movimientos (selector «Últimos 30 días ▾»). Se resuelven contra
+ * hoy al leer la URL: un enlace guardado con «Últimos 30 días» sigue siendo los 30 días hasta el
+ * día en que se abre. «Todo» es el historial entero (lo usan los enlaces de otras pantallas).
  */
-export const PERIODOS = ['mes', 'mes_pasado', '3m', '6m', 'anio', 'todo'] as const;
+export const PERIODOS = ['7d', '30d', '3m', 'anio', 'todo'] as const;
 export type Periodo = (typeof PERIODOS)[number];
+
+/** Periodo por defecto al entrar en la lista. */
+export const PERIODO_POR_DEFECTO: Periodo = '30d';
 
 export function esPeriodo(v: unknown): v is Periodo {
   return typeof v === 'string' && (PERIODOS as readonly string[]).includes(v);
@@ -21,31 +24,32 @@ function mismoDiaDesplazado(fecha: string, n: number): string {
 }
 
 /**
- * Tramo del periodo y el mismo tramo del periodo anterior (reglas, secciones 7 y 8: misma
- * longitud y mismo tipo; en un tramo en curso, del día 1 al día d' = min(d, último día del mes)).
+ * Tramo del periodo y el tramo anterior con el que se compara (reglas, sección 8: periodos de la
+ * misma longitud y del mismo tipo).
  *
- * - Este mes: del 1 a hoy, contra el mes anterior del 1 a d'.
- * - Mes pasado: mes completo contra mes completo.
- * - Últimos 3 / 6 meses: los n meses naturales hasta hoy, contra los n anteriores hasta d'.
+ * - Últimos 7 / 30 días: hoy y los 6 / 29 días anteriores, contra los 7 / 30 días de justo antes.
+ * - Últimos 3 meses: desde el día siguiente al mismo día de hace 3 meses hasta hoy (12/09 → 12/12
+ *   es del 13/09 al 12/12), contra los 3 meses anteriores, con el día ajustado al último del mes
+ *   si no existe (como la regla d' de la sección 7).
  * - Este año: del 1 de enero a hoy, contra el año anterior hasta el mismo día (interanual).
  * - Todo: no tiene tramo ni anterior.
  */
 function tramos(periodo: Periodo, hoy: string): { actual: Rango; anterior: Rango } | null {
-  const meses = (n: number) => ({
-    actual: { desde: sumarMeses(hoy, -(n - 1)), hasta: hoy },
-    anterior: { desde: sumarMeses(hoy, -(2 * n - 1)), hasta: mismoDiaDesplazado(hoy, -n) },
+  const dias = (n: number) => ({
+    actual: { desde: sumarDias(hoy, -(n - 1)), hasta: hoy },
+    anterior: { desde: sumarDias(hoy, -(2 * n - 1)), hasta: sumarDias(hoy, -n) },
   });
   switch (periodo) {
-    case 'mes':
-      return meses(1);
-    case '3m':
-      return meses(3);
-    case '6m':
-      return meses(6);
-    case 'mes_pasado': {
-      const pasado = sumarMeses(hoy, -1);
-      const antes = sumarMeses(hoy, -2);
-      return { actual: { desde: pasado, hasta: finDeMes(pasado) }, anterior: { desde: antes, hasta: finDeMes(antes) } };
+    case '7d':
+      return dias(7);
+    case '30d':
+      return dias(30);
+    case '3m': {
+      const corte = mismoDiaDesplazado(hoy, -3);
+      return {
+        actual: { desde: sumarDias(corte, 1), hasta: hoy },
+        anterior: { desde: sumarDias(mismoDiaDesplazado(hoy, -6), 1), hasta: corte },
+      };
     }
     case 'anio': {
       const enero = componerFecha({ anio: partesDe(hoy).anio, mes: 1, dia: 1 });
@@ -65,8 +69,8 @@ export function rangoDePeriodo(periodo: Periodo, hoy: string): Rango | null {
 }
 
 /**
- * Mismo tramo del periodo anterior; null si no hay comparación: «Todo», o el tramo anterior
- * empieza antes del primer día con datos (sería parcial y el porcentaje, engañoso; sección 8).
+ * Tramo del periodo anterior; null si no hay comparación: «Todo», o el tramo anterior empieza
+ * antes del primer día con datos (sería parcial y el porcentaje, engañoso; sección 8).
  */
 export function rangoAnterior(periodo: Periodo, hoy: string, inicioDatos: string | null): Rango | null {
   const anterior = tramos(periodo, hoy)?.anterior ?? null;

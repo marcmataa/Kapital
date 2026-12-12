@@ -4,6 +4,7 @@ export { EtiquetasEje, LineasEje } from './EjeGrafico';
 export { BankLogo } from './BankLogo';
 export { Button, clasesBoton, type ButtonProps, type VarianteBoton, type TamanoBoton } from './Button';
 export { Card } from './Card';
+export { Desplegable, type OpcionDesplegable } from './Desplegable';
 export { EmptyState } from './EmptyState';
 export { Esqueleto, EsqueletoPagina, EsqueletoTarjeta } from './Esqueleto';
 export { ErrorBoundary, FallbackError } from './ErrorBoundary';

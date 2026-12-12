@@ -146,10 +146,10 @@ describe('Lista de movimientos', () => {
     expect(screen.getByRole('heading', { name: /^10 oct/ }).textContent).toBe('10 oct');
     expect(screen.getByRole('heading', { name: /^30 sept|^30 sep/ })).toBeInTheDocument();
 
-    // El subtotal se pide a SQL con los mismos filtros: periodo por defecto «Este mes» (1 a 20 oct),
-    // sin ir más atrás del inicio del periodo aunque haya filas más antiguas cargadas.
+    // El subtotal se pide a SQL con los mismos filtros (periodo por defecto: últimos 30 días, del
+    // 21/09 al 20/10), desde el día más antiguo cargado.
     const rpc = db().llamadas.find((l) => l.tabla === 'rpc:subtotales_por_dia');
-    expect(paso(rpc, 'rpc')?.[1]).toMatchObject({ p_desde: '2026-10-01', p_hasta: '2026-10-20', p_tipo: null, p_q: null });
+    expect(paso(rpc, 'rpc')?.[1]).toMatchObject({ p_desde: '2026-09-30', p_hasta: '2026-10-20', p_tipos: null, p_q: null });
     expect(String(paso(rpc, 'select')?.[1])).toContain('balance::text');
 
     const lista = screen.getByRole('region', { name: 'Lista de movimientos' });
@@ -169,54 +169,43 @@ describe('Lista de movimientos', () => {
     expect(screen.getByRole('link', { name: /Cena con amigos/ })).toHaveAttribute('href', `/movimientos/${ID.mov2}`);
   });
 
-  it('chips con número y total por tipo de SQL («Gastos · 38 · −863 €»), sin el filtro de tipo', async () => {
-    responderCon(LISTA, (l) =>
-      l.tabla === 'rpc:totales_por_tipo'
-        ? {
-            data: [
-              { tipo: 'gasto', n: 38, total: '863.40' },
-              { tipo: 'ingreso', n: 2, total: '1258.00' },
-              { tipo: 'ajuste', n: 1, total: '-5.00' },
-            ],
-            error: null,
-          }
-        : undefined,
-    );
-    renderRuta('/movimientos?tipo=gasto&q=cena');
-    const nombre = (b: HTMLElement) => (b.textContent ?? '').replace(/\s/g, ' ');
-    await waitFor(() => expect(nombre(screen.getByRole('button', { name: /^Gastos/ }))).toBe('Gastos · 38 · -863 €'));
-    expect(nombre(screen.getByRole('button', { name: /^Todos/ }))).toBe('Todos · 41');
-    expect(nombre(screen.getByRole('button', { name: /^Ingresos/ }))).toBe('Ingresos · 2 · +1.258 €');
-    expect(nombre(screen.getByRole('button', { name: /^Ajustes/ }))).toBe('Ajustes · 1 · -5 €');
-    expect(nombre(screen.getByRole('button', { name: /^Traspasos/ }))).toBe('Traspasos · 0');
-    const rpc = db().llamadas.find((l) => l.tabla === 'rpc:totales_por_tipo');
-    expect(paso(rpc, 'rpc')?.[1]).toEqual({ p_q: 'cena', p_desde: null, p_hasta: null, p_categoria: null, p_metodo: null, p_cuenta: null });
+  it('pastilla de tipo: «Todos» por defecto; «Solo ingresos» filtra con un tipo y «Todos» lo quita', async () => {
+    responderCon(LISTA);
+    renderRuta('/movimientos?periodo=todo');
+    await screen.findByRole('heading', { name: /^14 oct/ });
+    const pastilla = screen.getByTestId('pastilla-tipo');
+    expect(pastilla).toHaveAccessibleName('Tipo de movimiento: Todos');
+    await userEvent.click(pastilla);
+    await userEvent.click(screen.getByRole('option', { name: 'Solo ingresos' }));
+    expect(ubicacion()).toBe('/movimientos?tipo=ingreso');
+    await waitFor(() => expect(pasos(llamadasMovimientos('select').at(-1), 'in')).toContainEqual(['in', 'tipo', ['ingreso']]));
+    await userEvent.click(screen.getByTestId('pastilla-tipo'));
+    await userEvent.click(screen.getByRole('option', { name: 'Todos' }));
+    expect(ubicacion()).toBe('/movimientos?periodo=todo');
   });
 
-  it('chips: dicen de qué periodo son los totales y los traspasos solo llevan el número (F09)', async () => {
-    responderCon(LISTA, (l) =>
-      l.tabla === 'rpc:totales_por_tipo' ? { data: [{ tipo: 'traspaso', n: 6, total: '539.00' }], error: null } : undefined,
-    );
-    const { unmount } = renderRuta('/movimientos?periodo=todo');
-    const nombre = (b: HTMLElement) => (b.textContent ?? '').replace(/\s/g, ' ');
-    // Idas y vueltas entre cuentas: su suma no es ningún total.
-    await waitFor(() => expect(nombre(screen.getByRole('button', { name: /^Traspasos/ }))).toBe('Traspasos · 6'));
-    expect(screen.getByTestId('periodo-totales')).toHaveTextContent('Totales de todo el historial');
-    unmount();
-    // Por defecto, «Este mes» resuelto contra hoy (20/10/2026).
-    const otra = renderRuta('/movimientos');
-    expect(await screen.findByTestId('periodo-totales')).toHaveTextContent('Totales del 01/10/2026 al 20/10/2026');
-    otra.unmount();
-    renderRuta('/movimientos?desde=2026-10-01&hasta=2026-10-31');
-    expect(await screen.findByTestId('periodo-totales')).toHaveTextContent('Totales del 01/10/2026 al 31/10/2026');
+  it('varios tipos: la pastilla los nombra y las funciones SQL reciben p_tipos', async () => {
+    responderCon(LISTA);
+    renderRuta('/movimientos?tipo=devolucion,gasto&periodo=todo');
+    expect(await screen.findByTestId('pastilla-tipo')).toHaveAccessibleName('Tipo de movimiento: Gastos + Devoluciones');
+    await waitFor(() => {
+      const rpc = db().llamadas.find((l) => l.tabla === 'rpc:subtotales_por_dia');
+      expect(paso(rpc, 'rpc')?.[1]).toMatchObject({ p_tipos: ['gasto', 'devolucion'] });
+    });
+    expect(pasos(llamadasMovimientos('select')[0], 'in')).toContainEqual(['in', 'tipo', ['gasto', 'devolucion']]);
   });
 
   it('filtros activos como chips con ✕ sobre la lista; quitarlos actualiza la URL (F17)', async () => {
     responderCon(LISTA);
     renderRuta(`/movimientos?desde=2026-10-01&hasta=2026-10-31&categoria=${ID.restaurantes}&q=cena`);
     const grupo = await screen.findByRole('group', { name: 'Filtros activos' });
-    const chips = within(grupo).getAllByTestId('filtro-activo').map((c) => c.textContent);
-    expect(chips).toEqual(['01/10/2026 – 31/10/2026', 'Restaurantes', '«cena»']);
+    await waitFor(() =>
+      expect(within(grupo).getAllByTestId('filtro-activo').map((c) => c.textContent)).toEqual([
+        '01/10/2026 – 31/10/2026',
+        'Restaurantes',
+        '«cena»',
+      ]),
+    );
     await userEvent.click(within(grupo).getByRole('button', { name: 'Quitar filtro: Restaurantes' }));
     await waitFor(() => expect(ubicacion()).not.toContain('categoria='));
     expect(ubicacion()).toContain('desde=2026-10-01');
@@ -247,19 +236,29 @@ describe('Lista de movimientos', () => {
     expect(screen.getByRole('heading', { name: /^13 oct/ })).toHaveTextContent('incluidos los movimientos aún no cargados');
   });
 
-  it('atajos de periodo en el panel de filtros: este mes, mes pasado y últimos 30 días (F17)', async () => {
+  it('panel de filtros: «Personalizado» rellena las fechas del periodo; varios tipos; «Aplicar» y «Limpiar filtros»', async () => {
     responderCon(LISTA);
     renderRuta('/movimientos');
     await screen.findByRole('heading', { name: /^14 oct/ });
     await userEvent.click(screen.getByRole('button', { name: 'Filtros' }));
-    const dialogo = await screen.findByRole('dialog', { name: 'Filtros' });
-    await userEvent.click(within(dialogo).getByRole('button', { name: 'Mes pasado' }));
-    expect(within(dialogo).getByLabelText('Desde')).toHaveValue('2026-09-01');
-    expect(within(dialogo).getByLabelText('Hasta')).toHaveValue('2026-09-30');
-    expect(within(dialogo).getByRole('button', { name: 'Mes pasado' })).toHaveAttribute('aria-pressed', 'true');
-    await userEvent.click(within(dialogo).getByRole('button', { name: 'Aplicar' }));
-    await waitFor(() => expect(ubicacion()).toContain('desde=2026-09-01'));
-    expect(ubicacion()).toContain('hasta=2026-09-30');
+    const panel = await screen.findByRole('dialog', { name: 'Filtros' });
+    await userEvent.click(within(panel).getByRole('button', { name: /^Periodo:/ }));
+    await userEvent.click(screen.getByRole('option', { name: 'Personalizado (desde / hasta)' }));
+    // Las fechas del periodo que se veía (últimos 30 días hasta el 20/10).
+    expect(within(panel).getByLabelText('Desde')).toHaveValue('2026-09-21');
+    expect(within(panel).getByLabelText('Hasta')).toHaveValue('2026-10-20');
+    expect(within(panel).getByRole('checkbox', { name: 'Todos' })).toBeChecked();
+    await userEvent.click(within(panel).getByRole('checkbox', { name: 'Devoluciones' }));
+    await userEvent.click(within(panel).getByRole('checkbox', { name: 'Gastos' }));
+    expect(within(panel).getByRole('checkbox', { name: 'Todos' })).not.toBeChecked();
+    await userEvent.click(within(panel).getByRole('button', { name: 'Aplicar filtros' }));
+    expect(ubicacion()).toBe('/movimientos?tipo=gasto%2Cdevolucion&desde=2026-09-21&hasta=2026-10-20');
+    expect(screen.getByRole('button', { name: 'Filtros (3)' })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Filtros (3)' }));
+    const otra = await screen.findByRole('dialog', { name: 'Filtros' });
+    await userEvent.click(within(otra).getByRole('button', { name: 'Limpiar filtros' }));
+    expect(ubicacion()).toBe('/movimientos');
   });
 
   const RESUMEN_FILTRO = {
@@ -307,7 +306,7 @@ describe('Lista de movimientos', () => {
     expect(valor('Ajustes (aparte: no son entradas ni salidas)')).toBe('+3,12 €');
     // Mismos filtros que la lista.
     const rpc = db().llamadas.find((l) => l.tabla === 'rpc:entradas_salidas_filtro');
-    expect(paso(rpc, 'rpc')?.[1]).toMatchObject({ p_tipo: null, p_desde: null, p_hasta: null });
+    expect(paso(rpc, 'rpc')?.[1]).toMatchObject({ p_tipos: null, p_desde: null, p_hasta: null });
     expect(String(paso(rpc, 'select')?.[1])).toContain('entradas::text');
   });
 
@@ -351,16 +350,16 @@ describe('Lista de movimientos', () => {
     responderPanelPeriodo();
     renderRuta('/movimientos');
     const panel = await screen.findByRole('complementary', { name: 'Resumen de tus movimientos' });
-    const total = await within(panel).findByTestId('gastos-netos-periodo');
+    const total = await within(panel).findByTestId('total-periodo');
     expect(total.textContent?.replace(/\s/g, ' ')).toBe('741,67 €');
-    expect(within(panel).getByText(/^Gastos netos · 1 oct – 20 oct$/)).toBeInTheDocument();
+    expect(within(panel).getByText(/^Gastos netos · 21 sept – 20 oct$/)).toBeInTheDocument();
 
     // Mismo tramo del mes anterior (regla d'); que suban los gastos es rojo (color por significado).
     const comparacion = within(panel).getByTestId('comparacion-periodo');
-    expect(comparacion.textContent?.replace(/\s/g, ' ')).toBe('Suben 12,0 %vs. 1 sept – 20 sept');
+    expect(comparacion.textContent?.replace(/\s/g, ' ')).toBe('Suben 12,0 %vs. 22 ago – 20 sept');
     expect(within(comparacion).getByText(/12,0/).closest('span.font-semibold')).toHaveClass('text-negativo');
     const rpc = db().llamadas.find((l) => l.tabla === 'rpc:comparativa_estadisticas');
-    expect(paso(rpc, 'rpc')?.[1]).toEqual({ p_desde: '2026-10-01', p_hasta: '2026-10-20', p_desde_ant: '2026-09-01', p_hasta_ant: '2026-09-20' });
+    expect(paso(rpc, 'rpc')?.[1]).toEqual({ p_desde: '2026-09-21', p_hasta: '2026-10-20', p_desde_ant: '2026-08-22', p_hasta_ant: '2026-09-20' });
 
     // Categorías: % sobre la suma de las positivas (sección 8).
     const categorias = within(panel).getByRole('list', { name: 'Gasto por categoría' });
@@ -377,10 +376,10 @@ describe('Lista de movimientos', () => {
 
   it('escritorio: si bajan los gastos, verde; sin base del periodo anterior, «Sin datos del periodo anterior»; con «Todo», sin comparación', async () => {
     responderPanelPeriodo({ variacion_gastos: '-8.5000' });
-    const { unmount } = renderRuta('/movimientos?periodo=mes_pasado');
+    const { unmount } = renderRuta('/movimientos?periodo=7d');
     let panel = await screen.findByRole('complementary', { name: 'Resumen de tus movimientos' });
     const comparacion = await within(panel).findByTestId('comparacion-periodo');
-    expect(comparacion.textContent?.replace(/\s/g, ' ')).toBe('Bajan 8,5 %vs. 1 ago – 31 ago');
+    expect(comparacion.textContent?.replace(/\s/g, ' ')).toBe('Bajan 8,5 %vs. 7 oct – 13 oct');
     expect(within(comparacion).getByText(/8,5/).closest('span.font-semibold')).toHaveClass('text-positivo');
     unmount();
 
@@ -393,11 +392,56 @@ describe('Lista de movimientos', () => {
     responderPanelPeriodo();
     renderRuta('/movimientos?periodo=todo');
     panel = await screen.findByRole('complementary', { name: 'Resumen de tus movimientos' });
-    await within(panel).findByTestId('gastos-netos-periodo');
+    await within(panel).findByTestId('total-periodo');
     expect(within(panel).queryByTestId('comparacion-periodo')).not.toBeInTheDocument();
     // «Todo»: desde el primer día con datos (la cuenta más antigua) hasta hoy, sin tramo anterior.
     const rpc = db().llamadas.filter((l) => l.tabla === 'rpc:comparativa_estadisticas').at(-1);
     expect(paso(rpc, 'rpc')?.[1]).toEqual({ p_desde: '2026-01-01', p_hasta: '2026-10-20' });
+  });
+
+  it('escritorio, solo ingresos: ingresos del periodo en verde si suben, por categoría de ingreso, media diaria y último ingreso', async () => {
+    const INGRESOS: Movimiento[] = [
+      movimiento({ id: ID.mov1, fecha: '2026-10-19', tipo: 'ingreso', importe: '1258.00', concepto: 'Nómina', categoria_id: ID.nomina, metodo: 'transferencia' }),
+      movimiento({ id: ID.mov2, fecha: '2026-10-02', tipo: 'ingreso', importe: '42.00', concepto: 'Bizum cena', categoria_id: ID.nomina, metodo: 'bizum' }),
+    ];
+    responderCon(INGRESOS, (l) => {
+      if (l.tabla === 'rpc:comparativa_estadisticas') {
+        return { data: { ...COMPARATIVA, ingresos: '3900.00', ingresos_anterior: '3305.08', variacion_ingresos: '18.0000', dias: 30 }, error: null };
+      }
+      if (l.tabla === 'rpc:ingresos_por_categoria') {
+        return {
+          data: [
+            { categoria_id: ID.nomina, nombre: 'Nómina', color: '#5fd3a0', ingreso: '2340.00' },
+            { categoria_id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', nombre: 'Otros ingresos', color: '#4cc9f0', ingreso: '1560.00' },
+          ],
+          error: null,
+        };
+      }
+      return undefined;
+    });
+    renderRuta('/movimientos?tipo=ingreso&periodo=30d');
+    const panel = await screen.findByRole('complementary', { name: 'Resumen de tus movimientos' });
+    const total = await within(panel).findByTestId('total-periodo');
+    expect(total.textContent?.replace(/\s/g, ' ')).toBe('+3.900,00 €');
+    expect(total).toHaveClass('text-positivo');
+    expect(within(panel).getByText(/^Ingresos en el periodo · 21 sept – 20 oct$/)).toBeInTheDocument();
+    // Que suban los ingresos es bueno: verde (sección 8).
+    const comparacion = within(panel).getByTestId('comparacion-periodo');
+    expect(comparacion.textContent?.replace(/\s/g, ' ')).toBe('Suben 18,0 %vs. 22 ago – 20 sept');
+    expect(within(comparacion).getByText(/18,0/).closest('span.font-semibold')).toHaveClass('text-positivo');
+    const categorias = within(panel).getByRole('list', { name: 'Ingresos por categoría' });
+    expect(within(categorias).getAllByRole('listitem').map((li) => li.textContent?.replace(/\s/g, ' '))).toEqual([
+      'Nómina60,0 %',
+      'Otros ingresos40,0 %',
+    ]);
+    // 3.900,00 / 30 días = 130,00; el último ingreso es el más reciente de la lista.
+    expect(within(panel).getByText('Media diaria').nextElementSibling?.textContent?.replace(/\s/g, ' ')).toBe('+130,00 €');
+    const ultimo = within(panel).getByText('Último ingreso');
+    expect(ultimo.nextElementSibling?.textContent?.replace(/\s/g, ' ')).toBe('+1.258,00 €');
+    expect(ultimo.nextElementSibling?.nextElementSibling).toHaveTextContent('19 oct');
+    // En ingresos no se mezclan gastos ni categorías de gasto.
+    expect(panel.textContent).not.toMatch(/Gastos netos|Salidas/);
+    expect(db().llamadas.some((l) => l.tabla === 'rpc:gasto_por_categoria')).toBe(false);
   });
 
   it('con tipo=ingreso no dice «Balance» ni «Gastos netos 0,00» ni la media de gasto (C-01)', async () => {
@@ -410,7 +454,8 @@ describe('Lista de movimientos', () => {
       }
       return undefined;
     });
-    renderRuta('/movimientos?tipo=ingreso&desde=2026-11-01&hasta=2026-11-30');
+    // Con otro filtro además de «solo ingresos» (método) sale el resumen de lo filtrado.
+    renderRuta('/movimientos?tipo=ingreso&metodo=transferencia&desde=2026-11-01&hasta=2026-11-30');
     const panel = await screen.findByRole('complementary', { name: 'Resumen de tus movimientos' });
     await within(panel).findByText('Entradas');
     expect(within(panel).getByText('Entradas').nextElementSibling).toHaveTextContent('1.639,59 €');
@@ -483,10 +528,6 @@ describe('Lista de movimientos', () => {
     const rpc = db().llamadas.find((l) => l.tabla === 'rpc:conciliacion_gastos_netos');
     expect(paso(rpc, 'rpc')?.[1]).toEqual({ p_desde: '2026-11-01', p_hasta: '2026-11-30' });
     expect(String(paso(rpc, 'select')?.[1])).toContain('gastos_netos_compra::text');
-    // Los chips y los subtotales del día dicen que van por fecha real.
-    expect(screen.getByTestId('periodo-totales')).toHaveTextContent(
-      'Totales del 01/11/2026 al 30/11/2026 · por fecha real: cada devolución cuenta el día del abono',
-    );
   });
 
   it('octubre: 3.019,45 por compra y 3.237,25 por abono; las 3 compras de octubre abonadas en noviembre restan', async () => {
@@ -540,7 +581,7 @@ describe('Lista de movimientos', () => {
     const dialogo = await screen.findByRole('dialog', { name: 'Filtros' });
     fireEvent.change(within(dialogo).getByLabelText('Desde'), { target: { value: '2026-10-01' } });
     fireEvent.change(within(dialogo).getByLabelText('Hasta'), { target: { value: '2026-10-31' } });
-    await userEvent.click(within(dialogo).getByRole('button', { name: 'Aplicar' }));
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Aplicar filtros' }));
     const nuevo = await screen.findByRole('heading', { name: 'Cómo se llega a tus gastos netos del 01/10/2026 al 31/10/2026' });
     const bloqueNuevo = nuevo.closest('section') as HTMLElement;
     expect(within(bloqueNuevo).queryByText(/1\.371,47/)).not.toBeInTheDocument();
@@ -640,33 +681,38 @@ describe('Lista de movimientos', () => {
     });
   });
 
-  it('filtros en la URL: se leen al entrar, los chips los cambian y se conservan los demás', async () => {
+  it('filtros en la URL: se leen al entrar, la pastilla cambia el tipo y se conservan los demás', async () => {
     responderCon(LISTA);
     renderRuta(`/movimientos?tipo=gasto&cuenta=${ID.caixa}`);
     await screen.findByRole('heading', { name: /^14 oct/ });
 
-    expect(screen.getByRole('button', { name: /^Gastos/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('pastilla-tipo')).toHaveAccessibleName('Tipo de movimiento: Solo gastos');
     const consulta = llamadasMovimientos('select')[0];
-    expect(pasos(consulta, 'eq')).toContainEqual(['eq', 'tipo', 'gasto']);
+    expect(pasos(consulta, 'in')).toContainEqual(['in', 'tipo', ['gasto']]);
     expect(pasos(consulta, 'or')).toContainEqual(['or', `cuenta_id.eq.${ID.caixa},cuenta_destino_id.eq.${ID.caixa}`]);
 
-    await userEvent.click(screen.getByRole('button', { name: /^Ingresos/ }));
+    await userEvent.click(screen.getByTestId('pastilla-tipo'));
+    await userEvent.click(screen.getByRole('option', { name: 'Solo ingresos' }));
     expect(ubicacion()).toBe(`/movimientos?tipo=ingreso&cuenta=${ID.caixa}`);
-    await userEvent.click(screen.getByRole('button', { name: /^Todos/ }));
+    await userEvent.click(screen.getByTestId('pastilla-tipo'));
+    await userEvent.click(screen.getByRole('option', { name: 'Todos' }));
     expect(ubicacion()).toBe(`/movimientos?cuenta=${ID.caixa}`);
   });
 
-  it('el panel de filtros (hoja en móvil) escribe fechas y método en la URL', async () => {
+  it('el panel de filtros escribe fechas a mano y método en la URL', async () => {
     responderCon(LISTA);
     renderRuta('/movimientos');
     await screen.findByRole('heading', { name: /^14 oct/ });
 
     await userEvent.click(screen.getByRole('button', { name: 'Filtros' }));
     const hoja = await screen.findByRole('dialog', { name: 'Filtros' });
+    await userEvent.click(within(hoja).getByRole('button', { name: /^Periodo:/ }));
+    await userEvent.click(screen.getByRole('option', { name: 'Personalizado (desde / hasta)' }));
     fireEvent.change(within(hoja).getByLabelText('Desde'), { target: { value: '2026-10-01' } });
     fireEvent.change(within(hoja).getByLabelText('Hasta'), { target: { value: '2026-10-31' } });
-    await userEvent.selectOptions(within(hoja).getByLabelText('Método de pago'), 'bizum');
-    await userEvent.click(within(hoja).getByRole('button', { name: 'Aplicar' }));
+    await userEvent.click(within(hoja).getByRole('button', { name: /^Método de pago:/ }));
+    await userEvent.click(screen.getByRole('option', { name: 'Bizum' }));
+    await userEvent.click(within(hoja).getByRole('button', { name: 'Aplicar filtros' }));
 
     expect(ubicacion()).toBe('/movimientos?desde=2026-10-01&hasta=2026-10-31&metodo=bizum');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -689,22 +735,26 @@ describe('Lista de movimientos', () => {
     expect(ubicacion()).toBe('/movimientos?periodo=todo');
   });
 
-  it('selector de periodo: por defecto «Este mes»; al cambiarlo, la URL guarda el periodo y la consulta sus fechas', async () => {
+  it('selector de periodo: por defecto «Últimos 30 días»; al cambiarlo, la URL guarda el periodo y la consulta sus fechas', async () => {
     responderCon(LISTA);
     renderRuta('/movimientos');
-    const selector = await screen.findByLabelText('Periodo');
-    expect(selector).toHaveValue('mes');
-    await userEvent.selectOptions(selector, '3m');
-    await waitFor(() => expect(ubicacion()).toBe('/movimientos?periodo=3m'));
-    await waitFor(() => {
-      const rpc = db().llamadas.filter((l) => l.tabla === 'rpc:totales_por_tipo').at(-1);
-      expect(paso(rpc, 'rpc')?.[1]).toMatchObject({ p_desde: '2026-08-01', p_hasta: '2026-10-20' });
-    });
+    await screen.findByRole('heading', { name: /^14 oct/ });
+    expect(pasos(llamadasMovimientos('select')[0], 'gte')).toContainEqual(['gte', 'fecha', '2026-09-21']);
+    const selector = screen.getByTestId('selector-periodo');
+    expect(selector).toHaveAccessibleName('Periodo: Últimos 30 días');
+    await userEvent.click(selector);
+    const opciones = screen.getAllByRole('option').map((o) => o.textContent);
+    expect(opciones).toEqual(['Últimos 7 días', 'Últimos 30 días', 'Últimos 3 meses', 'Este año', 'Todo', 'Personalizado (desde / hasta)']);
+    // Teclado: flecha abajo e Intro eligen la siguiente opción.
+    await userEvent.keyboard('{ArrowDown}{Enter}');
+    expect(ubicacion()).toBe('/movimientos?periodo=3m');
+    await waitFor(() => expect(pasos(llamadasMovimientos('select').at(-1), 'gte')).toContainEqual(['gte', 'fecha', '2026-07-21']));
     // Con un periodo rápido no hay chip de fechas ni bloque de conciliación (eso es para fechas a mano).
     expect(screen.queryByRole('group', { name: 'Filtros activos' })).not.toBeInTheDocument();
     expect(screen.queryByTestId('conciliacion-gastos-netos')).not.toBeInTheDocument();
-    // «Personalizado…» abre los filtros para elegir fechas, sin cambiar el periodo.
-    await userEvent.selectOptions(selector, 'personalizado');
+    // «Personalizado» abre los filtros para elegir fechas, sin cambiar todavía el periodo.
+    await userEvent.click(screen.getByTestId('selector-periodo'));
+    await userEvent.click(screen.getByRole('option', { name: 'Personalizado (desde / hasta)' }));
     expect(await screen.findByRole('dialog', { name: 'Filtros' })).toBeInTheDocument();
     expect(ubicacion()).toBe('/movimientos?periodo=3m');
   });
@@ -756,7 +806,8 @@ describe('Categorías por defecto traducidas', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Filters' }));
     const hoja = await screen.findByRole('dialog', { name: 'Filters' });
-    const opciones = within(within(hoja).getByLabelText('Category')).getAllByRole('option').map((o) => o.textContent);
+    await userEvent.click(within(hoja).getByRole('button', { name: /^Category:/ }));
+    const opciones = screen.getAllByRole('option').map((o) => o.textContent);
     expect(opciones).toEqual(expect.arrayContaining(['Leisure', 'Comidas fuera', 'Salary']));
     expect(opciones).not.toContain('Ocio');
   });

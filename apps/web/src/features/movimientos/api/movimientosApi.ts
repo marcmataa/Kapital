@@ -46,7 +46,7 @@ export function consultaPagina(filtros: Filtros, cursor: Cursor | null) {
   let q = supabase.from('movimientos').select(COLUMNAS_MOVIMIENTO);
   const busqueda = filtroBusqueda(filtros.q);
   if (busqueda !== null) q = q.or(busqueda);
-  if (filtros.tipo !== null) q = q.eq('tipo', filtros.tipo);
+  if (filtros.tipos.length > 0) q = q.in('tipo', filtros.tipos);
   if (filtros.desde !== null) q = q.gte('fecha', filtros.desde);
   if (filtros.hasta !== null) q = q.lte('fecha', filtros.hasta);
   if (filtros.categoria !== null && esUuid(filtros.categoria)) q = q.eq('categoria_id', filtros.categoria);

@@ -1,34 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import { rangoAnterior, rangoDePeriodo, tramoResumen } from './periodo';
+import { mediaDiaria } from './media';
 import { repartirGastoCategorias } from './reparto-categorias';
 
-describe('periodos de la lista (meses naturales, reglas secciones 7 y 8)', () => {
+describe('periodos de la lista (reglas, sección 8: misma longitud y mismo tipo)', () => {
   const HOY = '2026-12-12';
   const DESDE_SIEMPRE = '2020-01-01';
 
-  it('este mes: del 1 a hoy, contra el mes anterior del 1 al mismo día', () => {
-    expect(rangoDePeriodo('mes', HOY)).toEqual({ desde: '2026-12-01', hasta: '2026-12-12' });
-    expect(rangoAnterior('mes', HOY, DESDE_SIEMPRE)).toEqual({ desde: '2026-11-01', hasta: '2026-11-12' });
+  it('últimos 7 días: hoy y los 6 anteriores, contra los 7 de justo antes', () => {
+    expect(rangoDePeriodo('7d', HOY)).toEqual({ desde: '2026-12-06', hasta: '2026-12-12' });
+    expect(rangoAnterior('7d', HOY, DESDE_SIEMPRE)).toEqual({ desde: '2026-11-29', hasta: '2026-12-05' });
   });
 
-  it("este mes con d' (sección 11): el 31/10 contra el 30/09; el 29/03/2027 contra el 28/02/2027", () => {
-    expect(rangoAnterior('mes', '2026-10-31', DESDE_SIEMPRE)).toEqual({ desde: '2026-09-01', hasta: '2026-09-30' });
-    expect(rangoAnterior('mes', '2027-03-29', DESDE_SIEMPRE)).toEqual({ desde: '2027-02-01', hasta: '2027-02-28' });
-    // El mes anterior cruza de año.
-    expect(rangoAnterior('mes', '2027-01-31', DESDE_SIEMPRE)).toEqual({ desde: '2026-12-01', hasta: '2026-12-31' });
+  it('últimos 30 días: hoy y los 29 anteriores, contra los 30 de justo antes (cruzando de año)', () => {
+    expect(rangoDePeriodo('30d', HOY)).toEqual({ desde: '2026-11-13', hasta: '2026-12-12' });
+    expect(rangoAnterior('30d', HOY, DESDE_SIEMPRE)).toEqual({ desde: '2026-10-14', hasta: '2026-11-12' });
+    expect(rangoDePeriodo('30d', '2027-01-10')).toEqual({ desde: '2026-12-12', hasta: '2027-01-10' });
   });
 
-  it('mes pasado: mes completo contra mes completo', () => {
-    expect(rangoDePeriodo('mes_pasado', HOY)).toEqual({ desde: '2026-11-01', hasta: '2026-11-30' });
-    expect(rangoAnterior('mes_pasado', HOY, DESDE_SIEMPRE)).toEqual({ desde: '2026-10-01', hasta: '2026-10-31' });
-  });
-
-  it('últimos 3 y 6 meses: meses naturales hasta hoy, contra los anteriores hasta el mismo día', () => {
-    expect(rangoDePeriodo('3m', HOY)).toEqual({ desde: '2026-10-01', hasta: '2026-12-12' });
-    expect(rangoAnterior('3m', HOY, DESDE_SIEMPRE)).toEqual({ desde: '2026-07-01', hasta: '2026-09-12' });
-    expect(rangoDePeriodo('6m', HOY)).toEqual({ desde: '2026-07-01', hasta: '2026-12-12' });
-    expect(rangoAnterior('6m', HOY, DESDE_SIEMPRE)).toEqual({ desde: '2026-01-01', hasta: '2026-06-12' });
-    // 31 de mayo: el tramo anterior acaba el 28 de febrero (no existe el 31).
+  it('últimos 3 meses: del día siguiente al mismo día de hace 3 meses hasta hoy, contra los 3 anteriores', () => {
+    expect(rangoDePeriodo('3m', HOY)).toEqual({ desde: '2026-09-13', hasta: '2026-12-12' });
+    expect(rangoAnterior('3m', HOY, DESDE_SIEMPRE)).toEqual({ desde: '2026-06-13', hasta: '2026-09-12' });
+    // 31 de mayo: hace 3 meses no hay 31 de febrero (se toma el 28), como la regla d' de la sección 7.
+    expect(rangoDePeriodo('3m', '2027-05-31')).toEqual({ desde: '2027-03-01', hasta: '2027-05-31' });
     expect(rangoAnterior('3m', '2027-05-31', DESDE_SIEMPRE)).toEqual({ desde: '2026-12-01', hasta: '2027-02-28' });
   });
 
@@ -43,13 +37,13 @@ describe('periodos de la lista (meses naturales, reglas secciones 7 y 8)', () =>
     expect(rangoAnterior('todo', HOY, DESDE_SIEMPRE)).toBeNull();
   });
 
-  it('sin tramo anterior completo en los datos, no hay comparación (sección 8: misma longitud)', () => {
-    // Los datos empiezan el 15/11: noviembre sería un tramo parcial.
-    expect(rangoAnterior('mes', HOY, '2026-11-15')).toBeNull();
-    expect(rangoAnterior('mes', HOY, '2026-11-01')).toEqual({ desde: '2026-11-01', hasta: '2026-11-12' });
+  it('sin tramo anterior completo en los datos, no hay comparación', () => {
+    // Los datos empiezan el 20/10: el tramo anterior de 30 días (14/10 – 12/11) sería parcial.
+    expect(rangoAnterior('30d', HOY, '2026-10-20')).toBeNull();
+    expect(rangoAnterior('30d', HOY, '2026-10-14')).toEqual({ desde: '2026-10-14', hasta: '2026-11-12' });
     // Menos de 12 meses de datos: no hay interanual.
     expect(rangoAnterior('anio', HOY, '2025-06-01')).toBeNull();
-    expect(rangoAnterior('mes', HOY, null)).toBeNull();
+    expect(rangoAnterior('7d', HOY, null)).toBeNull();
   });
 
   it('tramo del resumen: sin inicio, el primer día con datos; sin final, hoy', () => {
@@ -91,5 +85,19 @@ describe('gráfico de gasto por categoría (sección 8)', () => {
 
   it('sin gasto positivo no hay porciones', () => {
     expect(repartirGastoCategorias([fila('x', '-5.00')])).toEqual([]);
+  });
+});
+
+describe('media diaria (solo para mostrar)', () => {
+  it('en céntimos enteros, redondeada al céntimo con las mitades alejándose de cero', () => {
+    expect(mediaDiaria('3900.00', 30)).toBe('130.00');
+    // 100,00 / 3 = 33,333… → 33,33; 0,05 / 2 = 0,025 → 0,03
+    expect(mediaDiaria('100.00', 3)).toBe('33.33');
+    expect(mediaDiaria('0.05', 2)).toBe('0.03');
+    expect(mediaDiaria('-0.05', 2)).toBe('-0.03');
+  });
+
+  it('sin días no hay media', () => {
+    expect(mediaDiaria('10.00', 0)).toBeNull();
   });
 });

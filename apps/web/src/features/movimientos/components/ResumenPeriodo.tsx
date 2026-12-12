@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, BarChart3 } from 'lucide-react';
 import {
   useEstadisticasComparativaQuery,
   useEstadisticasGastoPorCategoriaQuery,
+  useEstadisticasIngresosPorCategoriaQuery,
 } from '@/features/estadisticas/api/estadisticasApi';
 import { signoPorcentaje } from '@/features/estadisticas/lib/formato';
 import { useNombreCategoriaCatalogo } from '@/shared/hooks/useNombreCategoria';
@@ -15,17 +16,26 @@ import type { Rango } from '@/shared/lib/periodos';
 import { Spinner, clasesBoton } from '@/shared/ui';
 import { useMovimientosEntradasSalidasQuery, useMovimientosResumenFiltroQuery } from '../api/sqlApi';
 import type { Filtros } from '../lib/filtros';
+import { mediaDiaria } from '../lib/media';
+import { tituloDia } from '../lib/presentacion';
 import { repartirGastoCategorias, type PorcionCategoria } from '../lib/reparto-categorias';
+import type { Movimiento } from '../lib/tipos';
+
+export type ModoResumen = 'gastos' | 'ingresos';
 
 interface Props {
-  /** Filtros ya resueltos (solo periodo: con otros filtros se usa ResumenFiltro). */
+  /** Gastos (sin tipo, o solo gastos) o ingresos (solo ingresos). */
+  modo: ModoResumen;
+  /** Filtros ya resueltos (solo periodo y, como mucho, el tipo del modo). */
   filtros: Filtros;
   /** Tramo del resumen (null = sin datos todavía). */
   tramo: Rango | null;
-  /** Mismo tramo del periodo anterior; null = no se compara (Todo, fechas a mano o sin datos). */
+  /** Tramo del periodo anterior; null = no se compara (Todo, fechas a mano o sin datos). */
   anterior: Rango | null;
   /** true si el periodo admite comparación (los periodos rápidos salvo «Todo»). */
   comparable: boolean;
+  /** Ingreso más reciente de la lista (modo ingresos). */
+  ultimoIngreso: Movimiento | null;
   hoy: string;
 }
 
@@ -33,7 +43,7 @@ const RADIO = 42;
 const GROSOR = 13;
 const CIRCUNFERENCIA = 2 * Math.PI * RADIO;
 
-/** Anillo de gasto por categoría. Las fracciones salen de céntimos enteros (solo geometría). */
+/** Anillo por categoría. Las fracciones salen de céntimos enteros (solo geometría). */
 function Anillo({ porciones, etiqueta }: { porciones: readonly PorcionCategoria[]; etiqueta: string }) {
   const total = porciones.reduce((s, p) => s + p.centimos, 0n);
   let acumulado = 0;
@@ -66,36 +76,43 @@ function Anillo({ porciones, etiqueta }: { porciones: readonly PorcionCategoria[
   );
 }
 
-function Dato({ etiqueta, children }: { etiqueta: string; children: ReactNode }) {
+function Dato({ etiqueta, children, detalle }: { etiqueta: string; children: ReactNode; detalle?: ReactNode }) {
   return (
-    <div className="flex flex-col gap-0.5">
+    <div className="flex min-w-0 flex-col gap-0.5">
       <dt className="text-xs text-apagado">{etiqueta}</dt>
-      <dd className="text-xl font-semibold text-texto tabular-nums">{children}</dd>
+      <dd className="truncate text-xl font-semibold text-texto tabular-nums">{children}</dd>
+      {detalle !== undefined && <dd className="truncate text-xs text-apagado">{detalle}</dd>}
     </div>
   );
 }
 
 /**
- * Panel de escritorio sin movimiento elegido, cuando solo se filtra por periodo:
+ * Panel de escritorio sin movimiento elegido, cuando se filtra solo por periodo (y como mucho por
+ * «solo gastos» o «solo ingresos»).
+ *
+ * Gastos:
  * - Cifra principal: GASTOS NETOS del periodo, con las devoluciones imputadas al mes de su compra
  *   (reglas, sección 3), la misma cifra que Inicio y Estadísticas (comparativa_estadisticas).
- * - Comparación con el mismo tramo del periodo anterior (sección 8): rojo si suben los gastos,
- *   verde si bajan; sin base, «Sin datos del periodo anterior».
- * - Gasto por categoría (sección 8, gasto_por_categoria): anillo + leyenda con su %.
- * - Movimientos y media diaria de gasto.
- * - Entradas, salidas y neto por fecha real (sección 8), aparte y con su aclaración: son los
- *   totales de la lista, que no tienen por qué coincidir con los gastos netos.
+ * - Comparación con el tramo anterior (sección 8): rojo si suben los gastos, verde si bajan.
+ * - Gasto por categoría (sección 8, gasto_por_categoria), movimientos y media diaria.
+ * - Entradas, salidas y neto por fecha real (sección 8), aparte y con su aclaración.
+ *
+ * Ingresos:
+ * - Ingresos del periodo y su comparación (verde si suben), ingresos por categoría de ingreso
+ *   (nunca mezcladas con las de gasto), media diaria y el último ingreso.
  */
-export function ResumenPeriodo({ filtros, tramo, anterior, comparable, hoy }: Props) {
+export function ResumenPeriodo({ modo, filtros, tramo, anterior, comparable, ultimoIngreso, hoy }: Props) {
   const t = useT('movimientos');
   const { locale } = useIdioma();
   const nombreCategoria = useNombreCategoriaCatalogo();
+  const ingresos = modo === 'ingresos';
   const sinTramo = tramo === null;
   const rango = tramo ?? { desde: hoy, hasta: hoy };
   const comparativa = useEstadisticasComparativaQuery({ actual: rango, anterior }, { skip: sinTramo });
-  const categorias = useEstadisticasGastoPorCategoriaQuery(rango, { skip: sinTramo });
-  const resumen = useMovimientosResumenFiltroQuery(filtros);
-  const dinero = useMovimientosEntradasSalidasQuery(filtros);
+  const gastoCategorias = useEstadisticasGastoPorCategoriaQuery(rango, { skip: sinTramo || ingresos });
+  const ingresoCategorias = useEstadisticasIngresosPorCategoriaQuery(rango, { skip: sinTramo || !ingresos });
+  const resumen = useMovimientosResumenFiltroQuery(filtros, { skip: ingresos });
+  const dinero = useMovimientosEntradasSalidasQuery(filtros, { skip: ingresos });
 
   const anioHoy = partesDe(hoy).anio;
   const fecha = (f: string) => (partesDe(f).anio === anioHoy ? formatearDiaMes(f, locale) : formatearFecha(f, locale, 'media'));
@@ -103,10 +120,13 @@ export function ResumenPeriodo({ filtros, tramo, anterior, comparable, hoy }: Pr
   const euros = (v: string | null | undefined, signo: 'auto' | 'siempre' = 'auto') =>
     v === null || v === undefined ? t('detalle.sinDato') : formatearEuros(v, locale, { signo });
 
+  const categorias = ingresos ? ingresoCategorias : gastoCategorias;
+  const cargando = comparativa.isLoading || categorias.isLoading || resumen.isLoading || dinero.isLoading;
+
   let cuerpo;
   if (sinTramo) {
     cuerpo = <p className="text-sm text-apagado">{t('resumen.sinDatos')}</p>;
-  } else if (comparativa.isLoading || categorias.isLoading || resumen.isLoading || dinero.isLoading) {
+  } else if (cargando) {
     cuerpo = (
       <div className="flex justify-center py-6">
         <Spinner />
@@ -116,9 +136,16 @@ export function ResumenPeriodo({ filtros, tramo, anterior, comparable, hoy }: Pr
     cuerpo = <p className="text-sm text-apagado">{t('resumen.error')}</p>;
   } else {
     const c = comparativa.data;
-    const porciones = repartirGastoCategorias(categorias.data ?? []);
-    const variacion = anterior === null ? null : c.variacion_gastos;
+    const total = ingresos ? c.ingresos : c.gastos_netos;
+    const filas = ingresos
+      ? (ingresoCategorias.data ?? []).map((f) => ({ categoria_id: f.categoria_id, nombre: f.nombre, color: f.color, gasto: f.ingreso }))
+      : (gastoCategorias.data ?? []);
+    const porciones = repartirGastoCategorias(filas);
+    const variacion = anterior === null ? null : ingresos ? c.variacion_ingresos : c.variacion_gastos;
     const sentido = variacion === null ? 0 : signoPorcentaje(variacion);
+    // Color por significado (sección 8): que suban los gastos es malo; que suban los ingresos, bueno.
+    const bueno = ingresos ? sentido > 0 : sentido < 0;
+    const malo = ingresos ? sentido < 0 : sentido > 0;
     const d = dinero.data ?? null;
     const neto = d?.neto ?? null;
     const tonoNeto = neto === null || aCentimos(neto) === 0n ? 'text-texto' : aCentimos(neto) > 0n ? 'text-positivo' : 'text-negativo';
@@ -127,11 +154,14 @@ export function ResumenPeriodo({ filtros, tramo, anterior, comparable, hoy }: Pr
     cuerpo = (
       <>
         <div>
-          <p data-testid="gastos-netos-periodo" className="text-[2rem] leading-tight font-semibold text-texto tabular-nums">
-            {formatearEuros(c.gastos_netos, locale)}
+          <p
+            data-testid="total-periodo"
+            className={cx('text-[2rem] leading-tight font-semibold tabular-nums', ingresos ? 'text-positivo' : 'text-texto')}
+          >
+            {formatearEuros(total, locale, { signo: ingresos ? 'siempre' : 'auto' })}
           </p>
           <p className="mt-1 text-sm text-apagado">
-            {t('resumen.gastosNetos')} · {textoRango(rango)}
+            {t(ingresos ? 'resumen.ingresosPeriodo' : 'resumen.gastosNetos')} · {textoRango(rango)}
           </p>
           {comparable && (
             <p data-testid="comparacion-periodo" className="mt-1.5 flex flex-wrap items-center gap-x-1.5 text-sm">
@@ -139,11 +169,10 @@ export function ResumenPeriodo({ filtros, tramo, anterior, comparable, hoy }: Pr
                 <span className="text-apagado">{t('resumen.sinAnterior')}</span>
               ) : (
                 <>
-                  {/* Color por significado (sección 8): que suban los gastos es malo. */}
                   <span
                     className={cx(
                       'inline-flex items-center gap-0.5 font-semibold tabular-nums',
-                      sentido > 0 ? 'text-negativo' : sentido < 0 ? 'text-positivo' : 'text-apagado',
+                      bueno ? 'text-positivo' : malo ? 'text-negativo' : 'text-apagado',
                     )}
                   >
                     {sentido > 0 && <ArrowUp aria-hidden="true" className="size-3.5" />}
@@ -160,8 +189,11 @@ export function ResumenPeriodo({ filtros, tramo, anterior, comparable, hoy }: Pr
 
         {porciones.length > 0 ? (
           <div className="flex items-center gap-5">
-            <Anillo porciones={porciones} etiqueta={t('resumen.categoriasGrafico')} />
-            <ul aria-label={t('resumen.categorias')} className="flex min-w-0 flex-1 flex-col gap-2 text-sm">
+            <Anillo porciones={porciones} etiqueta={t(ingresos ? 'resumen.ingresosCategoriasGrafico' : 'resumen.categoriasGrafico')} />
+            <ul
+              aria-label={t(ingresos ? 'resumen.ingresosCategorias' : 'resumen.categorias')}
+              className="flex min-w-0 flex-1 flex-col gap-2 text-sm"
+            >
               {porciones.map((p) => (
                 <li key={p.id} className="flex items-center gap-2.5">
                   <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: p.color ?? 'var(--color-apagado)' }} />
@@ -174,37 +206,50 @@ export function ResumenPeriodo({ filtros, tramo, anterior, comparable, hoy }: Pr
             </ul>
           </div>
         ) : (
-          <p className="text-sm text-apagado">{t('resumen.sinGastos')}</p>
+          <p className="text-sm text-apagado">{t(ingresos ? 'resumen.sinIngresos' : 'resumen.sinGastos')}</p>
         )}
 
-        <dl className="grid grid-cols-2 gap-4 border-t border-borde pt-4">
-          <Dato etiqueta={t('resumen.movimientos')}>{resumen.data ? String(resumen.data.n) : t('detalle.sinDato')}</Dato>
-          <Dato etiqueta={t('resumen.mediaDiariaGasto')}>{formatearEuros(c.gasto_medio_diario, locale)}</Dato>
-        </dl>
-
-        {/* Totales de la lista: dinero que entra y sale por fecha real (sección 8). */}
-        <div className="flex flex-col gap-2 rounded-xl bg-superficie-2 p-3">
-          <dl className="grid grid-cols-3 gap-2 text-sm">
-            {[
-              { id: 'entradas', etiqueta: t('resumen.entradas'), valor: euros(d?.entradas), tono: 'text-texto' },
-              { id: 'salidas', etiqueta: t('resumen.salidas'), valor: euros(d?.salidas), tono: 'text-texto' },
-              { id: 'neto', etiqueta: t('resumen.neto'), valor: euros(neto, 'siempre'), tono: tonoNeto },
-            ].map((x) => (
-              <div key={x.id} className="flex min-w-0 flex-col">
-                <dt className="text-xs text-apagado">{x.etiqueta}</dt>
-                <dd className={cx('truncate font-semibold tabular-nums', x.tono)}>{x.valor}</dd>
-              </div>
-            ))}
+        {ingresos ? (
+          <dl className="grid grid-cols-2 gap-4 border-t border-borde pt-4">
+            <Dato etiqueta={t('resumen.mediaDiariaGasto')}>{euros(mediaDiaria(c.ingresos, c.dias), 'siempre')}</Dato>
+            <Dato
+              etiqueta={t('resumen.ultimoIngreso')}
+              detalle={ultimoIngreso === null ? undefined : tituloDia(ultimoIngreso.fecha, hoy, locale)}
+            >
+              {ultimoIngreso === null ? t('detalle.sinDato') : formatearEuros(ultimoIngreso.importe, locale, { signo: 'siempre' })}
+            </Dato>
           </dl>
-          <p data-testid="aclaracion-fecha-real" className="text-xs text-apagado">
-            {t('resumen.aclaracion')}
-          </p>
-          {ajustes !== null && aCentimos(ajustes) !== 0n && (
-            <p className="text-xs text-apagado">
-              {t('resumen.ajustes')}: <span className="tabular-nums">{euros(ajustes, 'siempre')}</span>
-            </p>
-          )}
-        </div>
+        ) : (
+          <>
+            <dl className="grid grid-cols-2 gap-4 border-t border-borde pt-4">
+              <Dato etiqueta={t('resumen.movimientos')}>{resumen.data ? String(resumen.data.n) : t('detalle.sinDato')}</Dato>
+              <Dato etiqueta={t('resumen.mediaDiariaGasto')}>{formatearEuros(c.gasto_medio_diario, locale)}</Dato>
+            </dl>
+            {/* Totales de la lista: dinero que entra y sale por fecha real (sección 8). */}
+            <div className="flex flex-col gap-2 rounded-xl bg-superficie-2 p-3">
+              <dl className="grid grid-cols-3 gap-2 text-sm">
+                {[
+                  { id: 'entradas', etiqueta: t('resumen.entradas'), valor: euros(d?.entradas), tono: 'text-texto' },
+                  { id: 'salidas', etiqueta: t('resumen.salidas'), valor: euros(d?.salidas), tono: 'text-texto' },
+                  { id: 'neto', etiqueta: t('resumen.neto'), valor: euros(neto, 'siempre'), tono: tonoNeto },
+                ].map((x) => (
+                  <div key={x.id} className="flex min-w-0 flex-col">
+                    <dt className="text-xs text-apagado">{x.etiqueta}</dt>
+                    <dd className={cx('truncate font-semibold tabular-nums', x.tono)}>{x.valor}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p data-testid="aclaracion-fecha-real" className="text-xs text-apagado">
+                {t('resumen.aclaracion')}
+              </p>
+              {ajustes !== null && aCentimos(ajustes) !== 0n && (
+                <p className="text-xs text-apagado">
+                  {t('resumen.ajustes')}: <span className="tabular-nums">{euros(ajustes, 'siempre')}</span>
+                </p>
+              )}
+            </div>
+          </>
+        )}
       </>
     );
   }
@@ -224,7 +269,6 @@ export function ResumenPeriodo({ filtros, tramo, anterior, comparable, hoy }: Pr
         <BarChart3 aria-hidden="true" className="size-4" />
         {t('resumen.verEstadisticas')}
       </Link>
-      <p className="-mt-2 text-center text-xs text-apagado">{t('resumen.ayuda')}</p>
     </section>
   );
 }

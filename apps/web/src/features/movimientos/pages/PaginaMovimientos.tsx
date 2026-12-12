@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { useEffect, useId, useMemo, useState, type MouseEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { ChevronDown, Plus, Search, SlidersHorizontal } from 'lucide-react';
 import { useHoyUsuario } from '@/shared/hooks/useHoyUsuario';
@@ -6,19 +6,18 @@ import { useIdioma, useT } from '@/shared/i18n';
 import { CabeceraPagina } from '@/shared/layout';
 import { cx } from '@/shared/lib/cx';
 import { formatearEuros } from '@/shared/lib/dinero';
-import { formatearFecha } from '@/shared/lib/fechas';
 import { inicioDeDatos } from '@/shared/lib/periodos';
 import { Button, EmptyState, Sheet, Spinner, clasesBoton } from '@/shared/ui';
 import { useMovimientosListarInfiniteQuery, useMovimientosObtenerQuery } from '../api/movimientosApi';
-import { useMovimientosSubtotalesDiaQuery, useMovimientosTotalesTipoQuery } from '../api/sqlApi';
+import { useMovimientosSubtotalesDiaQuery } from '../api/sqlApi';
 import { AvisoRevision } from '../components/AvisoRevision';
-import { ChipsTipo } from '../components/ChipsTipo';
 import { ConciliacionGastosNetos } from '../components/ConciliacionGastosNetos';
 import { DetalleMovimiento } from '../components/DetalleMovimiento';
 import { FiltrosActivos } from '../components/FiltrosActivos';
 import { CONSULTA_ESCRITORIO, FilaMovimiento } from '../components/FilaMovimiento';
 import { NuevoMovimiento } from '../components/NuevoMovimiento';
-import { PanelFiltros } from '../components/PanelFiltros';
+import { PanelFiltros, cambiosLimpios, type CambiosPanel } from '../components/PanelFiltros';
+import { PastillaTipo } from '../components/PastillaTipo';
 import { ResumenFiltro } from '../components/ResumenFiltro';
 import { ResumenPeriodo } from '../components/ResumenPeriodo';
 import { SelectorPeriodo } from '../components/SelectorPeriodo';
@@ -30,6 +29,7 @@ import {
   filtrosDesdeParams,
   hayOtrosFiltros,
   normalizarFiltros,
+  tipoUnico,
   type Filtros,
 } from '../lib/filtros';
 import { rangoAnterior, tramoResumen, type Periodo } from '../lib/periodo';
@@ -63,10 +63,6 @@ export default function PaginaMovimientos() {
   const movimientos = useMemo(() => lista.data?.pages.flatMap((p) => p.filas) ?? [], [lista.data]);
   const grupos = useMemo(() => agruparPorDia(movimientos), [movimientos]);
 
-  // Chips: número y total de cada tipo (SQL), con todos los filtros salvo el de tipo.
-  const consultaSinTipo = useMemo(() => ({ ...consulta, tipo: null }), [consulta]);
-  const totales = useMovimientosTotalesTipoQuery(consultaSinTipo);
-
   // Subtotal de cada día (SQL), solo de los días ya cargados: desde el más antiguo de la lista.
   const masAntigua = movimientos[movimientos.length - 1]?.fecha ?? null;
   const consultaDias = useMemo(
@@ -82,27 +78,13 @@ export default function PaginaMovimientos() {
   // filas aún no cargadas y se avisa debajo (auditoría F09: «13 oct · +117,13 €» sobre una fila de −10 €).
   const nPorDia = useMemo(() => new Map((subtotales.data ?? []).map((d) => [d.fecha, d.n])), [subtotales.data]);
 
-  // De qué periodo son los totales de los chips.
-  const fechaCorta = (v: string) => formatearFecha(v, locale, 'corta');
-  const periodoTotales =
-    consulta.desde !== null && consulta.hasta !== null
-      ? t('chips.periodoRango', { desde: fechaCorta(consulta.desde), hasta: fechaCorta(consulta.hasta) })
-      : consulta.desde !== null
-        ? t('chips.periodoDesde', { desde: fechaCorta(consulta.desde) })
-        : consulta.hasta !== null
-          ? t('chips.periodoHasta', { hasta: fechaCorta(consulta.hasta) })
-          : t('chips.periodoTodo');
-  // Los totales de los chips y de cada día son por fecha real (sección 8): una devolución cuenta
-  // el día del abono, no el de su compra (S4-01).
-  const periodoChips = `${periodoTotales} · ${t('lista.porFechaReal')}`;
-
   // Destino del KPI «Gastos netos» de Inicio (fechas a mano, sin más filtros): los dos criterios
   // conciliados (S4-02). Con un periodo rápido no sale: el panel ya da los gastos netos.
   const periodoConciliable =
     filtros.periodo === null &&
     consulta.desde !== null &&
     consulta.hasta !== null &&
-    consulta.tipo === null &&
+    consulta.tipos.length === 0 &&
     consulta.q === '' &&
     consulta.categoria === null &&
     consulta.metodo === null &&
@@ -147,32 +129,28 @@ export default function PaginaMovimientos() {
     return () => window.clearTimeout(id);
   }, [busqueda, filtros.q, setParams]);
 
-  // Filtros: panel en línea en escritorio, hoja en móvil (se decide al pulsar, no al pintar).
-  const [panelAbierto, setPanelAbierto] = useState(false);
+  // Filtros: panel lateral a la derecha en escritorio, hoja inferior en móvil.
   const [hojaAbierta, setHojaAbierta] = useState(false);
-  const abrirFiltros = () => {
-    if (esEscritorio()) setPanelAbierto((v) => !v);
-    else setHojaAbierta(true);
-  };
+  const abrirFiltros = () => setHojaAbierta(true);
+  const idFormFiltros = useId();
   const nFiltros = contarFiltrosPanel(filtros);
   const otrosFiltros = hayOtrosFiltros(consulta);
   const hayFiltros = nFiltros > 0 || otrosFiltros;
-  const soloTipoAjuste = filtros.tipo === 'ajuste' && nFiltros === 0 && consulta.q === '';
+  const unico = tipoUnico(filtros);
+  const soloTipoAjuste = unico === 'ajuste' && contarFiltrosPanel({ ...filtros, tipos: [] }) === 0 && consulta.q === '';
+  // Resumen del periodo (gastos o ingresos) si no hay más filtro que el periodo y, como mucho,
+  // «solo gastos» o «solo ingresos»; con cualquier otro, el resumen de lo filtrado.
+  const modoResumen =
+    hayOtrosFiltros({ ...consulta, tipos: [] }) || (filtros.tipos.length > 0 && unico !== 'gasto' && unico !== 'ingreso')
+      ? null
+      : unico === 'ingreso'
+        ? ('ingresos' as const)
+        : ('gastos' as const);
   const clavePanel = `${filtrosAParams(filtros).toString()}|${hoy}`;
 
-  const aplicarPanel = (cambios: Pick<Filtros, 'desde' | 'hasta' | 'categoria' | 'metodo' | 'cuenta'>) => {
-    // Las fechas del panel salen del periodo elegido: si no se tocan, se conserva el periodo
-    // («Este mes» sigue siendo el mes en curso mañana); si cambian, pasan a ser fechas a mano.
-    const mismasFechas = cambios.desde === consulta.desde && cambios.hasta === consulta.hasta;
-    const periodo: Periodo | null =
-      filtros.periodo !== null && mismasFechas
-        ? filtros.periodo
-        : cambios.desde === null && cambios.hasta === null
-          ? 'todo'
-          : null;
-    actualizar({ ...cambios, periodo });
+  const aplicarPanel = (cambios: CambiosPanel) => {
+    actualizar(cambios);
     setHojaAbierta(false);
-    setPanelAbierto(false);
   };
 
   const cambiarPeriodo = (periodo: Periodo) => actualizar({ periodo, desde: null, hasta: null });
@@ -227,7 +205,7 @@ export default function PaginaMovimientos() {
               onClick={() =>
                 setParams(
                   filtrosAParams(
-                    { ...FILTROS_VACIOS, periodo: filtros.periodo, desde: filtros.desde, hasta: filtros.hasta },
+                    { ...FILTROS_VACIOS, periodo: filtros.periodo, desde: filtros.desde, hasta: filtros.hasta, q: '' },
                     params,
                   ),
                 )
@@ -329,7 +307,9 @@ export default function PaginaMovimientos() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    // Escritorio: la página ocupa la altura de la ventana; solo se desliza la lista y el resumen
+    // queda siempre entero a la vista. Móvil: todo en una columna, con el scroll de la página.
+    <div className="flex flex-col gap-4 lg:h-[calc(100dvh-4.5rem)]">
       <CabeceraPagina
         titulo={t('titulo')}
         descripcion={t('descripcion')}
@@ -361,59 +341,44 @@ export default function PaginaMovimientos() {
             className="min-w-0 flex-1 bg-transparent text-base text-texto placeholder:text-tenue focus:outline-none sm:text-[15px]"
           />
         </label>
-        <SelectorPeriodo
-          valor={filtros.periodo}
-          onCambiar={cambiarPeriodo}
-          onPersonalizar={abrirFiltros}
-          className="flex-1 sm:flex-none"
-        />
+        <SelectorPeriodo valor={filtros.periodo} onCambiar={cambiarPeriodo} onPersonalizar={abrirFiltros} className="flex-1 sm:flex-none" />
         <Button
           variante="secundario"
           onClick={abrirFiltros}
-          aria-expanded={panelAbierto || hojaAbierta}
+          aria-expanded={hojaAbierta}
+          aria-haspopup="dialog"
           icono={<SlidersHorizontal aria-hidden="true" className="size-4" />}
           className="h-11 flex-1 sm:flex-none"
         >
           {nFiltros > 0 ? t('filtros.botonActivos', { n: nFiltros }) : t('filtros.boton')}
-          <ChevronDown aria-hidden="true" className={cx('size-4 text-apagado transition-transform', panelAbierto && 'rotate-180')} />
+          <ChevronDown aria-hidden="true" className="size-4 text-apagado" />
         </Button>
       </div>
-
-      <ChipsTipo valor={filtros.tipo} onChange={(tipo) => actualizar({ tipo })} totales={totales.data} periodo={periodoChips} />
 
       <AvisoRevision />
 
       <FiltrosActivos filtros={filtros} catalogos={catalogos} onQuitar={(cambios) => actualizar(cambios)} />
 
-      {/* En móvil y en escritorio: el panel lateral no se ve en móvil (S4-02). */}
-      {periodoConciliable && <ConciliacionGastosNetos desde={periodoConciliable.desde} hasta={periodoConciliable.hasta} />}
-
-      {panelAbierto && (
-        <PanelFiltros
-          key={clavePanel}
-          variante="panel"
-          className="hidden lg:grid"
-          filtros={consulta}
-          cuentas={catalogos.cuentas}
-          categorias={catalogos.categorias}
-          onAplicar={aplicarPanel}
-        />
-      )}
-
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
-        <section
-          aria-label={t('lista.etiqueta')}
-          className={cx(
-            'flex min-w-0 flex-[999_1_28rem] flex-col gap-4',
-            // Cargando, error o vacío: en una tarjeta; la lista ya trae una tarjeta por día.
-            movimientos.length === 0 && 'rounded-2xl border border-borde bg-superficie p-2 pb-3',
-          )}
-        >
-          {contenido}
-        </section>
+      <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1 lg:flex-row">
+        {/* Columna de la lista: en escritorio, con su propio scroll. */}
+        <div className="flex min-w-0 flex-[999_1_28rem] flex-col gap-4 lg:min-h-0 lg:overflow-y-auto lg:pr-2 lg:pb-2">
+          <PastillaTipo tipos={filtros.tipos} onCambiar={(tipos) => actualizar({ tipos })} />
+          {/* Destino del KPI de Inicio (S4-02): en móvil y en escritorio. */}
+          {periodoConciliable && <ConciliacionGastosNetos desde={periodoConciliable.desde} hasta={periodoConciliable.hasta} />}
+          <section
+            aria-label={t('lista.etiqueta')}
+            className={cx(
+              'flex min-w-0 flex-col gap-4',
+              // Cargando, error o vacío: en una tarjeta; la lista ya trae una tarjeta por día.
+              movimientos.length === 0 && 'rounded-2xl border border-borde bg-superficie p-2 pb-3',
+            )}
+          >
+            {contenido}
+          </section>
+        </div>
         <aside
           aria-label={detalle !== null ? t('detalle.titulo') : t('resumen.titulo')}
-          className="hidden min-w-0 flex-[1_1_20rem] rounded-2xl border border-borde bg-superficie p-5 lg:sticky lg:top-8 lg:block"
+          className="hidden min-w-0 flex-[1_1_20rem] self-start rounded-2xl border border-borde bg-superficie p-5 lg:block lg:max-h-full lg:overflow-y-auto"
         >
           {detalle !== null ? (
             <DetalleMovimiento
@@ -422,9 +387,9 @@ export default function PaginaMovimientos() {
               catalogos={catalogos}
               onBorrado={() => seleccionar(null)}
             />
-          ) : otrosFiltros ? (
-            // Con búsqueda, tipo, categoría, método o cuenta: los totales de lo filtrado (los gastos
-            // netos y las categorías del periodo no saben de esos filtros).
+          ) : modoResumen === null ? (
+            // Con búsqueda, categoría, método, cuenta o tipos que no son «solo gastos/ingresos»: los
+            // totales de lo filtrado (los del periodo no saben de esos filtros).
             <ResumenFiltro filtros={consulta} hayFiltros={hayFiltros} catalogos={catalogos} />
           ) : catalogos.cargando ? (
             // Sin las cuentas no se sabe desde cuándo hay datos (tramo anterior, «Todo»): se espera.
@@ -432,16 +397,44 @@ export default function PaginaMovimientos() {
               <Spinner />
             </div>
           ) : (
-            <ResumenPeriodo filtros={consulta} tramo={tramo} anterior={anterior} comparable={comparable} hoy={hoy} />
+            <ResumenPeriodo
+              modo={modoResumen}
+              filtros={consulta}
+              tramo={tramo}
+              anterior={anterior}
+              comparable={comparable}
+              ultimoIngreso={modoResumen === 'ingresos' ? (movimientos[0] ?? null) : null}
+              hoy={hoy}
+            />
           )}
         </aside>
       </div>
 
-      <Sheet abierto={hojaAbierta} onCerrar={() => setHojaAbierta(false)} titulo={t('filtros.titulo')}>
+      <Sheet
+        abierto={hojaAbierta}
+        onCerrar={() => setHojaAbierta(false)}
+        titulo={t('filtros.titulo')}
+        lado="derecha"
+        pie={
+          <div className="flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => aplicarPanel(cambiosLimpios())}
+              className="text-sm font-medium text-enlace underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-acento"
+            >
+              {t('filtros.limpiar')}
+            </button>
+            <Button type="submit" form={idFormFiltros}>
+              {t('filtros.aplicarFiltros')}
+            </Button>
+          </div>
+        }
+      >
         <PanelFiltros
           key={clavePanel}
-          variante="hoja"
-          filtros={consulta}
+          id={idFormFiltros}
+          filtros={filtros}
+          rango={{ desde: consulta.desde, hasta: consulta.hasta }}
           cuentas={catalogos.cuentas}
           categorias={catalogos.categorias}
           onAplicar={aplicarPanel}

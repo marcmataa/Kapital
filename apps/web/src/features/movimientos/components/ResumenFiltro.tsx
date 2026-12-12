@@ -60,7 +60,7 @@ export function ResumenFiltro({ filtros, hayFiltros, catalogos }: Props) {
     const tonoNeto =
       neto === null || aCentimos(neto) === 0n ? undefined : aCentimos(neto) > 0n ? 'text-positivo' : 'text-negativo';
     const categoria = data.categoria_id === null ? undefined : catalogos.categoriaPorId.get(data.categoria_id);
-    const conGasto = filtros.tipo === null || !SIN_GASTO.has(filtros.tipo);
+    const conGasto = filtros.tipos.length === 0 || filtros.tipos.some((tipo) => !SIN_GASTO.has(tipo));
     cuerpo = (
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
         <Dato etiqueta={t('resumen.movimientos')} valor={String(data.n)} />
