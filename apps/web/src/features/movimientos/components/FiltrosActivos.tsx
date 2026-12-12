@@ -33,7 +33,8 @@ export function FiltrosActivos({ filtros: f, catalogos, onQuitar }: Props) {
         : f.desde !== null
           ? t('activos.desde', { fecha: fecha(f.desde) })
           : t('activos.hasta', { fecha: fecha(f.hasta ?? '') });
-    chips.push({ id: 'periodo', texto, quitar: { desde: null, hasta: null } });
+    // Solo las fechas a mano: un periodo rápido ya se ve en su selector. Quitarlas vuelve a «Este mes».
+    chips.push({ id: 'periodo', texto, quitar: { periodo: 'mes', desde: null, hasta: null } });
   }
   if (f.categoria !== null) {
     const c = catalogos.categoriaPorId.get(f.categoria);

@@ -4,7 +4,14 @@ import type { ClaveDe } from '@/shared/i18n';
 import { clasificarErrorMovimiento, claveErrorMovimiento } from './api/errores';
 import { filtroCursor } from './api/movimientosApi';
 import { filtroBusqueda, limpiarBusqueda } from './lib/busqueda';
-import { FILTROS_VACIOS, filtrosAParams, filtrosDesdeParams, type Filtros } from './lib/filtros';
+import {
+  FILTROS_VACIOS,
+  contarFiltrosPanel,
+  filtrosAParams,
+  filtrosDesdeParams,
+  normalizarFiltros,
+  type Filtros,
+} from './lib/filtros';
 import { claveErrorAjuste, estadoPasivo, leerImportePasivo, leerSaldoReal } from './lib/ajuste';
 import { agruparPorDia, eurosRedondos, importeConSigno, signoTotalTipo, tituloDia, tonoImporte } from './lib/presentacion';
 import { repartirDevolucion, repartoValido } from './lib/reparto';
@@ -270,6 +277,7 @@ describe('cursor de paginación', () => {
 describe('filtros en la URL', () => {
   it('ida y vuelta sin perder nada', () => {
     const f: Filtros = {
+      periodo: null,
       q: 'cena',
       tipo: 'gasto',
       desde: '2026-10-01',
@@ -283,8 +291,41 @@ describe('filtros en la URL', () => {
   });
 
   it('los vacíos no aparecen y se conservan otros parámetros', () => {
-    const params = filtrosAParams({ ...FILTROS_VACIOS, tipo: 'ajuste' }, new URLSearchParams('sel=x&q=antes'));
+    const params = filtrosAParams({ ...FILTROS_VACIOS, periodo: 'todo', tipo: 'ajuste' }, new URLSearchParams('sel=x&q=antes'));
     expect(params.toString()).toBe('sel=x&tipo=ajuste');
+  });
+
+  it('periodo: sin nada en la URL es «Este mes»; con otros filtros y sin fechas, «Todo» (enlaces de otras pantallas)', () => {
+    expect(filtrosDesdeParams(new URLSearchParams('')).periodo).toBe('mes');
+    expect(filtrosDesdeParams(new URLSearchParams(`cuenta=${ID.caixa}`)).periodo).toBe('todo');
+    expect(filtrosDesdeParams(new URLSearchParams('desde=2026-10-01&hasta=2026-10-31')).periodo).toBeNull();
+    // Un periodo válido manda sobre las fechas; uno inválido se ignora.
+    expect(filtrosDesdeParams(new URLSearchParams('periodo=3m&desde=2026-10-01'))).toMatchObject({ periodo: '3m', desde: null });
+    expect(filtrosDesdeParams(new URLSearchParams('periodo=siempre')).periodo).toBe('mes');
+  });
+
+  it('periodo: solo se escribe si no es el implícito, y nunca junto a fechas', () => {
+    expect(filtrosAParams(FILTROS_VACIOS).toString()).toBe('');
+    expect(filtrosAParams({ ...FILTROS_VACIOS, periodo: 'todo' }).toString()).toBe('periodo=todo');
+    expect(filtrosAParams({ ...FILTROS_VACIOS, metodo: 'bizum' }).toString()).toBe('metodo=bizum&periodo=mes');
+    expect(filtrosAParams({ ...FILTROS_VACIOS, periodo: '6m', desde: '2026-01-01' }).toString()).toBe('periodo=6m');
+    // Fechas a mano vacías = todo el historial.
+    expect(filtrosAParams({ ...FILTROS_VACIOS, periodo: null }).toString()).toBe('periodo=todo');
+    for (const texto of ['', 'periodo=todo', 'metodo=bizum&periodo=mes', 'q=cena&periodo=anio', 'desde=2026-10-01']) {
+      expect(filtrosAParams(filtrosDesdeParams(new URLSearchParams(texto))).toString()).toBe(texto);
+    }
+  });
+
+  it('periodo: se resuelve en fechas contra hoy al consultar; las fechas a mano se respetan', () => {
+    expect(normalizarFiltros(FILTROS_VACIOS, '2026-12-12')).toMatchObject({ desde: '2026-12-01', hasta: '2026-12-12' });
+    expect(normalizarFiltros({ ...FILTROS_VACIOS, periodo: 'todo' }, '2026-12-12')).toMatchObject({ desde: null, hasta: null });
+    const aMano = { ...FILTROS_VACIOS, periodo: null, desde: '2026-09-01', hasta: null, q: '  cena ' };
+    expect(normalizarFiltros(aMano, '2026-12-12')).toMatchObject({ desde: '2026-09-01', hasta: null, q: 'cena' });
+  });
+
+  it('contarFiltrosPanel: las fechas de un periodo rápido no cuentan como filtro; las de a mano, sí', () => {
+    expect(contarFiltrosPanel({ ...FILTROS_VACIOS, periodo: '3m', categoria: ID.ocio })).toBe(1);
+    expect(contarFiltrosPanel({ ...FILTROS_VACIOS, periodo: null, desde: '2026-10-01', hasta: '2026-10-31' })).toBe(2);
   });
 
   it('valores no válidos se ignoran (no llegan a la consulta)', () => {

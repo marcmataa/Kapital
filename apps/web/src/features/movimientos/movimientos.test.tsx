@@ -146,9 +146,10 @@ describe('Lista de movimientos', () => {
     expect(screen.getByRole('heading', { name: /^10 oct/ }).textContent).toBe('10 oct');
     expect(screen.getByRole('heading', { name: /^30 sept|^30 sep/ })).toBeInTheDocument();
 
-    // El subtotal se pide a SQL con los mismos filtros, desde el día más antiguo cargado
+    // El subtotal se pide a SQL con los mismos filtros: periodo por defecto «Este mes» (1 a 20 oct),
+    // sin ir más atrás del inicio del periodo aunque haya filas más antiguas cargadas.
     const rpc = db().llamadas.find((l) => l.tabla === 'rpc:subtotales_por_dia');
-    expect(paso(rpc, 'rpc')?.[1]).toMatchObject({ p_desde: '2026-09-30', p_hasta: null, p_tipo: null, p_q: null });
+    expect(paso(rpc, 'rpc')?.[1]).toMatchObject({ p_desde: '2026-10-01', p_hasta: '2026-10-20', p_tipo: null, p_q: null });
     expect(String(paso(rpc, 'select')?.[1])).toContain('balance::text');
 
     const lista = screen.getByRole('region', { name: 'Lista de movimientos' });
@@ -196,12 +197,16 @@ describe('Lista de movimientos', () => {
     responderCon(LISTA, (l) =>
       l.tabla === 'rpc:totales_por_tipo' ? { data: [{ tipo: 'traspaso', n: 6, total: '539.00' }], error: null } : undefined,
     );
-    const { unmount } = renderRuta('/movimientos');
+    const { unmount } = renderRuta('/movimientos?periodo=todo');
     const nombre = (b: HTMLElement) => (b.textContent ?? '').replace(/\s/g, ' ');
     // Idas y vueltas entre cuentas: su suma no es ningún total.
     await waitFor(() => expect(nombre(screen.getByRole('button', { name: /^Traspasos/ }))).toBe('Traspasos · 6'));
     expect(screen.getByTestId('periodo-totales')).toHaveTextContent('Totales de todo el historial');
     unmount();
+    // Por defecto, «Este mes» resuelto contra hoy (20/10/2026).
+    const otra = renderRuta('/movimientos');
+    expect(await screen.findByTestId('periodo-totales')).toHaveTextContent('Totales del 01/10/2026 al 20/10/2026');
+    otra.unmount();
     renderRuta('/movimientos?desde=2026-10-01&hasta=2026-10-31');
     expect(await screen.findByTestId('periodo-totales')).toHaveTextContent('Totales del 01/10/2026 al 31/10/2026');
   });
@@ -269,7 +274,7 @@ describe('Lista de movimientos', () => {
     categoria_gasto: '38.50',
   };
 
-  it('escritorio sin selección: Entradas, Salidas y Neto por fecha real con la aclaración de la sección 8 (S4-01)', async () => {
+  it('escritorio con filtros además del periodo: Entradas, Salidas y Neto por fecha real con la aclaración de la sección 8 (S4-01)', async () => {
     responderCon(LISTA, (l) => {
       if (l.tabla === 'rpc:resumen_filtro') return { data: [RESUMEN_FILTRO], error: null };
       if (l.tabla === 'rpc:entradas_salidas_filtro') {
@@ -280,7 +285,8 @@ describe('Lista de movimientos', () => {
       }
       return undefined;
     });
-    renderRuta('/movimientos');
+    // Un filtro además del periodo (sin fechas: todo el historial) → resumen de lo filtrado.
+    renderRuta('/movimientos?metodo=tarjeta');
     const panel = await screen.findByRole('complementary', { name: 'Resumen de tus movimientos' });
     await within(panel).findByText('5');
     const valor = (etiqueta: string) =>
@@ -303,6 +309,95 @@ describe('Lista de movimientos', () => {
     const rpc = db().llamadas.find((l) => l.tabla === 'rpc:entradas_salidas_filtro');
     expect(paso(rpc, 'rpc')?.[1]).toMatchObject({ p_tipo: null, p_desde: null, p_hasta: null });
     expect(String(paso(rpc, 'select')?.[1])).toContain('entradas::text');
+  });
+
+  const COMPARATIVA = {
+    gastos_netos: '741.67',
+    gastos_netos_anterior: '662.21',
+    variacion_gastos: '11.9992',
+    ingresos: '1258.00',
+    ingresos_anterior: '1258.00',
+    variacion_ingresos: '0.0000',
+    balance: '516.33',
+    balance_anterior: '595.79',
+    variacion_balance: null,
+    dias: 20,
+    gasto_medio_diario: '37.0835',
+    mayor_concepto: null,
+    mayor_importe: null,
+  };
+
+  function responderPanelPeriodo(comparativa: Record<string, string | null> = {}) {
+    responderCon(LISTA, (l) => {
+      if (l.tabla === 'rpc:comparativa_estadisticas') return { data: { ...COMPARATIVA, ...comparativa }, error: null };
+      if (l.tabla === 'rpc:gasto_por_categoria') {
+        return {
+          data: [
+            { categoria_id: ID.restaurantes, nombre: 'Restaurantes', color: '#ff8a3d', gasto: '500.00' },
+            { categoria_id: ID.ocio, nombre: 'Ocio', color: '#7c5cff', gasto: '241.67' },
+          ],
+          error: null,
+        };
+      }
+      if (l.tabla === 'rpc:resumen_filtro') return { data: [RESUMEN_FILTRO], error: null };
+      if (l.tabla === 'rpc:entradas_salidas_filtro') {
+        return { data: [{ n: 4, entradas: '1282.00', ingresos: '1258.00', devoluciones: '24.00', salidas: '38.50', neto: '1243.50' }], error: null };
+      }
+      return undefined;
+    });
+  }
+
+  it('escritorio, solo periodo: gastos netos imputados, comparación en rojo si suben y gasto por categoría (secciones 3 y 8)', async () => {
+    responderPanelPeriodo();
+    renderRuta('/movimientos');
+    const panel = await screen.findByRole('complementary', { name: 'Resumen de tus movimientos' });
+    const total = await within(panel).findByTestId('gastos-netos-periodo');
+    expect(total.textContent?.replace(/\s/g, ' ')).toBe('741,67 €');
+    expect(within(panel).getByText(/^Gastos netos · 1 oct – 20 oct$/)).toBeInTheDocument();
+
+    // Mismo tramo del mes anterior (regla d'); que suban los gastos es rojo (color por significado).
+    const comparacion = within(panel).getByTestId('comparacion-periodo');
+    expect(comparacion.textContent?.replace(/\s/g, ' ')).toBe('Suben 12,0 %vs. 1 sept – 20 sept');
+    expect(within(comparacion).getByText(/12,0/).closest('span.font-semibold')).toHaveClass('text-negativo');
+    const rpc = db().llamadas.find((l) => l.tabla === 'rpc:comparativa_estadisticas');
+    expect(paso(rpc, 'rpc')?.[1]).toEqual({ p_desde: '2026-10-01', p_hasta: '2026-10-20', p_desde_ant: '2026-09-01', p_hasta_ant: '2026-09-20' });
+
+    // Categorías: % sobre la suma de las positivas (sección 8).
+    const categorias = within(panel).getByRole('list', { name: 'Gasto por categoría' });
+    expect(within(categorias).getAllByRole('listitem').map((li) => li.textContent?.replace(/\s/g, ' '))).toEqual([
+      'Restaurantes67,4 %',
+      'Ocio32,6 %',
+    ]);
+    expect(within(panel).getByText('Media diaria').nextElementSibling?.textContent?.replace(/\s/g, ' ')).toBe('37,08 €');
+    // Los totales de la lista por fecha real, aparte y con su aclaración.
+    expect(within(panel).getByTestId('aclaracion-fecha-real')).toBeInTheDocument();
+    expect(within(panel).getByText('Salidas').nextElementSibling?.textContent?.replace(/\s/g, ' ')).toBe('38,50 €');
+    expect(within(panel).getByRole('link', { name: 'Ver estadísticas' })).toHaveAttribute('href', '/estadisticas');
+  });
+
+  it('escritorio: si bajan los gastos, verde; sin base del periodo anterior, «Sin datos del periodo anterior»; con «Todo», sin comparación', async () => {
+    responderPanelPeriodo({ variacion_gastos: '-8.5000' });
+    const { unmount } = renderRuta('/movimientos?periodo=mes_pasado');
+    let panel = await screen.findByRole('complementary', { name: 'Resumen de tus movimientos' });
+    const comparacion = await within(panel).findByTestId('comparacion-periodo');
+    expect(comparacion.textContent?.replace(/\s/g, ' ')).toBe('Bajan 8,5 %vs. 1 ago – 31 ago');
+    expect(within(comparacion).getByText(/8,5/).closest('span.font-semibold')).toHaveClass('text-positivo');
+    unmount();
+
+    responderPanelPeriodo({ variacion_gastos: null, gastos_netos_anterior: '0.00' });
+    const otra = renderRuta('/movimientos');
+    panel = await screen.findByRole('complementary', { name: 'Resumen de tus movimientos' });
+    expect(await within(panel).findByTestId('comparacion-periodo')).toHaveTextContent('Sin datos del periodo anterior');
+    otra.unmount();
+
+    responderPanelPeriodo();
+    renderRuta('/movimientos?periodo=todo');
+    panel = await screen.findByRole('complementary', { name: 'Resumen de tus movimientos' });
+    await within(panel).findByTestId('gastos-netos-periodo');
+    expect(within(panel).queryByTestId('comparacion-periodo')).not.toBeInTheDocument();
+    // «Todo»: desde el primer día con datos (la cuenta más antigua) hasta hoy, sin tramo anterior.
+    const rpc = db().llamadas.filter((l) => l.tabla === 'rpc:comparativa_estadisticas').at(-1);
+    expect(paso(rpc, 'rpc')?.[1]).toEqual({ p_desde: '2026-01-01', p_hasta: '2026-10-20' });
   });
 
   it('con tipo=ingreso no dice «Balance» ni «Gastos netos 0,00» ni la media de gasto (C-01)', async () => {
@@ -582,7 +677,45 @@ describe('Lista de movimientos', () => {
     responderCon([]);
     renderRuta('/movimientos?tipo=gasto&q=nada');
     await userEvent.click(await screen.findByRole('button', { name: 'Quitar filtros' }));
-    expect(ubicacion()).toBe('/movimientos');
+    // Se quitan los filtros y se conserva el periodo (sin fechas en la URL era «Todo»).
+    expect(ubicacion()).toBe('/movimientos?periodo=todo');
+  });
+
+  it('sin movimientos en el periodo (y sin más filtros) ofrece ver todo el historial', async () => {
+    responderCon([]);
+    renderRuta('/movimientos');
+    expect(await screen.findByText('No hay movimientos en este periodo')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Ver todo el historial' }));
+    expect(ubicacion()).toBe('/movimientos?periodo=todo');
+  });
+
+  it('selector de periodo: por defecto «Este mes»; al cambiarlo, la URL guarda el periodo y la consulta sus fechas', async () => {
+    responderCon(LISTA);
+    renderRuta('/movimientos');
+    const selector = await screen.findByLabelText('Periodo');
+    expect(selector).toHaveValue('mes');
+    await userEvent.selectOptions(selector, '3m');
+    await waitFor(() => expect(ubicacion()).toBe('/movimientos?periodo=3m'));
+    await waitFor(() => {
+      const rpc = db().llamadas.filter((l) => l.tabla === 'rpc:totales_por_tipo').at(-1);
+      expect(paso(rpc, 'rpc')?.[1]).toMatchObject({ p_desde: '2026-08-01', p_hasta: '2026-10-20' });
+    });
+    // Con un periodo rápido no hay chip de fechas ni bloque de conciliación (eso es para fechas a mano).
+    expect(screen.queryByRole('group', { name: 'Filtros activos' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('conciliacion-gastos-netos')).not.toBeInTheDocument();
+    // «Personalizado…» abre los filtros para elegir fechas, sin cambiar el periodo.
+    await userEvent.selectOptions(selector, 'personalizado');
+    expect(await screen.findByRole('dialog', { name: 'Filtros' })).toBeInTheDocument();
+    expect(ubicacion()).toBe('/movimientos?periodo=3m');
+  });
+
+  it('una tarjeta por día: la fecha encima y las filas del día dentro de la misma lista', async () => {
+    responderCon(LISTA);
+    renderRuta('/movimientos?periodo=todo');
+    const dia = await screen.findByRole('region', { name: /^14 oct/ });
+    const filas = within(dia).getAllByRole('listitem');
+    expect(filas).toHaveLength(1);
+    expect(within(dia).getByRole('list')).toHaveClass('rounded-2xl', 'border');
   });
 
   it('sin ajustes (y sin más filtros) no es «sin resultados»: todavía no has hecho ninguno', async () => {

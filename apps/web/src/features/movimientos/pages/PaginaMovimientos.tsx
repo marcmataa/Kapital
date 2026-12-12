@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { Plus, Search, SlidersHorizontal } from 'lucide-react';
+import { ChevronDown, Plus, Search, SlidersHorizontal } from 'lucide-react';
 import { useHoyUsuario } from '@/shared/hooks/useHoyUsuario';
 import { useIdioma, useT } from '@/shared/i18n';
 import { CabeceraPagina } from '@/shared/layout';
 import { cx } from '@/shared/lib/cx';
 import { formatearEuros } from '@/shared/lib/dinero';
 import { formatearFecha } from '@/shared/lib/fechas';
+import { inicioDeDatos } from '@/shared/lib/periodos';
 import { Button, EmptyState, Sheet, Spinner, clasesBoton } from '@/shared/ui';
 import { useMovimientosListarInfiniteQuery, useMovimientosObtenerQuery } from '../api/movimientosApi';
 import { useMovimientosSubtotalesDiaQuery, useMovimientosTotalesTipoQuery } from '../api/sqlApi';
@@ -19,15 +20,19 @@ import { CONSULTA_ESCRITORIO, FilaMovimiento } from '../components/FilaMovimient
 import { NuevoMovimiento } from '../components/NuevoMovimiento';
 import { PanelFiltros } from '../components/PanelFiltros';
 import { ResumenFiltro } from '../components/ResumenFiltro';
+import { ResumenPeriodo } from '../components/ResumenPeriodo';
+import { SelectorPeriodo } from '../components/SelectorPeriodo';
 import { useCatalogos } from '../hooks/useCatalogos';
 import {
   FILTROS_VACIOS,
   contarFiltrosPanel,
   filtrosAParams,
   filtrosDesdeParams,
+  hayOtrosFiltros,
   normalizarFiltros,
   type Filtros,
 } from '../lib/filtros';
+import { rangoAnterior, tramoResumen, type Periodo } from '../lib/periodo';
 import { agruparPorDia, tituloDia } from '../lib/presentacion';
 import { recordarLista } from '../lib/rutaLista';
 import { esUuid } from '../lib/tipos';
@@ -46,7 +51,8 @@ export default function PaginaMovimientos() {
   const { hoy } = useHoyUsuario();
   const [params, setParams] = useSearchParams();
   const filtros = useMemo(() => filtrosDesdeParams(params), [params]);
-  const consulta = useMemo(() => normalizarFiltros(filtros), [filtros]);
+  // El periodo («Este mes»…) se resuelve en fechas contra hoy.
+  const consulta = useMemo(() => normalizarFiltros(filtros, hoy), [filtros, hoy]);
   const sel = params.get('sel');
   const seleccionado = esUuid(sel) ? sel : null;
   const catalogos = useCatalogos();
@@ -90,8 +96,10 @@ export default function PaginaMovimientos() {
   // el día del abono, no el de su compra (S4-01).
   const periodoChips = `${periodoTotales} · ${t('lista.porFechaReal')}`;
 
-  // Destino del KPI «Gastos netos» de Inicio (solo fechas): los dos criterios conciliados (S4-02).
+  // Destino del KPI «Gastos netos» de Inicio (fechas a mano, sin más filtros): los dos criterios
+  // conciliados (S4-02). Con un periodo rápido no sale: el panel ya da los gastos netos.
   const periodoConciliable =
+    filtros.periodo === null &&
     consulta.desde !== null &&
     consulta.hasta !== null &&
     consulta.tipo === null &&
@@ -147,15 +155,33 @@ export default function PaginaMovimientos() {
     else setHojaAbierta(true);
   };
   const nFiltros = contarFiltrosPanel(filtros);
-  const hayFiltros = nFiltros > 0 || filtros.tipo !== null || consulta.q !== '';
+  const otrosFiltros = hayOtrosFiltros(consulta);
+  const hayFiltros = nFiltros > 0 || otrosFiltros;
   const soloTipoAjuste = filtros.tipo === 'ajuste' && nFiltros === 0 && consulta.q === '';
-  const clavePanel = filtrosAParams(filtros).toString();
+  const clavePanel = `${filtrosAParams(filtros).toString()}|${hoy}`;
 
   const aplicarPanel = (cambios: Pick<Filtros, 'desde' | 'hasta' | 'categoria' | 'metodo' | 'cuenta'>) => {
-    actualizar(cambios);
+    // Las fechas del panel salen del periodo elegido: si no se tocan, se conserva el periodo
+    // («Este mes» sigue siendo el mes en curso mañana); si cambian, pasan a ser fechas a mano.
+    const mismasFechas = cambios.desde === consulta.desde && cambios.hasta === consulta.hasta;
+    const periodo: Periodo | null =
+      filtros.periodo !== null && mismasFechas
+        ? filtros.periodo
+        : cambios.desde === null && cambios.hasta === null
+          ? 'todo'
+          : null;
+    actualizar({ ...cambios, periodo });
     setHojaAbierta(false);
     setPanelAbierto(false);
   };
+
+  const cambiarPeriodo = (periodo: Periodo) => actualizar({ periodo, desde: null, hasta: null });
+
+  // Resumen del panel: tramo del periodo y, en los periodos rápidos, el mismo tramo del anterior.
+  const inicioDatos = catalogos.cuentas.length > 0 ? inicioDeDatos(catalogos.cuentas) : null;
+  const tramo = tramoResumen(consulta, hoy, inicioDatos);
+  const comparable = filtros.periodo !== null && filtros.periodo !== 'todo';
+  const anterior = filtros.periodo === null ? null : rangoAnterior(filtros.periodo, hoy, inicioDatos);
 
   // Nuevo movimiento en escritorio: modal sobre la lista (no se pierde la lista ni los filtros).
   const [nuevoAbierto, setNuevoAbierto] = useState(false);
@@ -195,8 +221,32 @@ export default function PaginaMovimientos() {
           titulo={t('lista.sinResultadosTitulo')}
           descripcion={t('lista.sinResultadosTexto')}
           accion={
-            <Button variante="secundario" onClick={() => setParams(filtrosAParams(FILTROS_VACIOS, params))}>
+            // Se quitan los filtros; el periodo se queda (está a la vista en su selector).
+            <Button
+              variante="secundario"
+              onClick={() =>
+                setParams(
+                  filtrosAParams(
+                    { ...FILTROS_VACIOS, periodo: filtros.periodo, desde: filtros.desde, hasta: filtros.hasta },
+                    params,
+                  ),
+                )
+              }
+            >
               {t('lista.quitarFiltros')}
+            </Button>
+          }
+        />
+      );
+    } else if (filtros.periodo !== 'todo') {
+      // Solo el periodo: no es que no haya movimientos, es que no hay en estas fechas.
+      contenido = (
+        <EmptyState
+          titulo={t('lista.sinPeriodoTitulo')}
+          descripcion={t('lista.sinPeriodoTexto')}
+          accion={
+            <Button variante="secundario" onClick={() => cambiarPeriodo('todo')}>
+              {t('lista.verTodo')}
             </Button>
           }
         />
@@ -223,20 +273,21 @@ export default function PaginaMovimientos() {
           const incompleto = faltan > 0 && lista.hasNextPage;
           const tono = balance === null || /^-?0\.00$/.test(balance) ? 'text-apagado' : balance.startsWith('-') ? 'text-negativo' : 'text-positivo';
           return (
-            <section key={g.fecha} aria-labelledby={`dia-${g.fecha}`}>
+            // Una tarjeta por día, con la fecha en una pastilla encima y las filas separadas por una línea.
+            <section key={g.fecha} aria-labelledby={`dia-${g.fecha}`} className="flex flex-col gap-2">
               <h2
                 id={`dia-${g.fecha}`}
-                className="mx-3 mt-3 mb-1 flex items-baseline justify-between gap-3 text-[13px] font-semibold text-apagado"
+                className="flex items-center justify-between gap-3 px-1 text-[13px] font-semibold text-apagado"
               >
-                <span>{tituloDia(g.fecha, hoy, locale)}</span>
+                <span className="rounded-lg bg-superficie-2 px-2.5 py-1 text-texto">{tituloDia(g.fecha, hoy, locale)}</span>
                 {balance !== null && (
-                  <span className={cx('tabular-nums', tono)}>
+                  <span className={cx('pr-2 tabular-nums', tono)}>
                     <span className="sr-only">{t(incompleto ? 'lista.subtotalCompleto' : 'lista.subtotalDia')} </span>
                     {formatearEuros(balance, locale, { signo: 'siempre' })}
                   </span>
                 )}
               </h2>
-              <ul className="flex flex-col gap-0.5">
+              <ul className="flex flex-col overflow-hidden rounded-2xl border border-borde bg-superficie">
                 {g.movimientos.map((m) => (
                   <FilaMovimiento
                     key={m.id}
@@ -254,7 +305,7 @@ export default function PaginaMovimientos() {
                   data-testid="mas-del-dia"
                   onClick={() => void lista.fetchNextPage()}
                   disabled={lista.isFetchingNextPage}
-                  className="mx-3 mt-1 text-[13px] font-semibold text-enlace hover:underline focus-visible:outline-2 focus-visible:outline-acento disabled:opacity-60"
+                  className="mx-3 self-start text-[13px] font-semibold text-enlace hover:underline focus-visible:outline-2 focus-visible:outline-acento disabled:opacity-60"
                 >
                   {faltan === 1 ? t('lista.masDelDiaUno') : t('lista.masDelDia', { n: faltan })}
                 </button>
@@ -281,6 +332,7 @@ export default function PaginaMovimientos() {
     <div className="flex flex-col gap-4">
       <CabeceraPagina
         titulo={t('titulo')}
+        descripcion={t('descripcion')}
         acciones={
           // En móvil ya está el «+» central de la barra inferior.
           <Link
@@ -294,9 +346,9 @@ export default function PaginaMovimientos() {
         }
       />
 
-      {/* Búsqueda, filtros y chips en una sola barra. */}
-      <div className="-mt-2 flex flex-wrap items-center gap-2.5 rounded-2xl border border-borde bg-superficie p-2">
-        <label className="flex h-11 min-w-0 flex-[1_1_14rem] items-center gap-2.5 rounded-xl bg-superficie-2 px-3.5 text-tenue focus-within:ring-2 focus-within:ring-acento">
+      {/* Búsqueda, periodo y filtros en una fila (en móvil, la búsqueda ocupa la primera línea). */}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <label className="flex h-11 min-w-0 flex-[1_1_100%] items-center gap-2.5 rounded-xl border border-borde bg-superficie px-3.5 text-tenue focus-within:ring-2 focus-within:ring-acento sm:flex-[1_1_14rem]">
           <Search aria-hidden="true" className="size-4 shrink-0" />
           <span className="sr-only">{t('lista.buscar')}</span>
           <input
@@ -309,24 +361,25 @@ export default function PaginaMovimientos() {
             className="min-w-0 flex-1 bg-transparent text-base text-texto placeholder:text-tenue focus:outline-none sm:text-[15px]"
           />
         </label>
+        <SelectorPeriodo
+          valor={filtros.periodo}
+          onCambiar={cambiarPeriodo}
+          onPersonalizar={abrirFiltros}
+          className="flex-1 sm:flex-none"
+        />
         <Button
           variante="secundario"
           onClick={abrirFiltros}
           aria-expanded={panelAbierto || hojaAbierta}
           icono={<SlidersHorizontal aria-hidden="true" className="size-4" />}
-          className="lg:order-last"
+          className="h-11 flex-1 sm:flex-none"
         >
           {nFiltros > 0 ? t('filtros.botonActivos', { n: nFiltros }) : t('filtros.boton')}
+          <ChevronDown aria-hidden="true" className={cx('size-4 text-apagado transition-transform', panelAbierto && 'rotate-180')} />
         </Button>
-        <div className="w-full min-w-0 lg:w-auto lg:flex-[1_1_auto]">
-          <ChipsTipo
-            valor={filtros.tipo}
-            onChange={(tipo) => actualizar({ tipo })}
-            totales={totales.data}
-            periodo={periodoChips}
-          />
-        </div>
       </div>
+
+      <ChipsTipo valor={filtros.tipo} onChange={(tipo) => actualizar({ tipo })} totales={totales.data} periodo={periodoChips} />
 
       <AvisoRevision />
 
@@ -340,7 +393,7 @@ export default function PaginaMovimientos() {
           key={clavePanel}
           variante="panel"
           className="hidden lg:grid"
-          filtros={filtros}
+          filtros={consulta}
           cuentas={catalogos.cuentas}
           categorias={catalogos.categorias}
           onAplicar={aplicarPanel}
@@ -350,7 +403,11 @@ export default function PaginaMovimientos() {
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
         <section
           aria-label={t('lista.etiqueta')}
-          className="min-w-0 flex-[999_1_28rem] rounded-2xl border border-borde bg-superficie p-2 pb-3"
+          className={cx(
+            'flex min-w-0 flex-[999_1_28rem] flex-col gap-4',
+            // Cargando, error o vacío: en una tarjeta; la lista ya trae una tarjeta por día.
+            movimientos.length === 0 && 'rounded-2xl border border-borde bg-superficie p-2 pb-3',
+          )}
         >
           {contenido}
         </section>
@@ -365,8 +422,17 @@ export default function PaginaMovimientos() {
               catalogos={catalogos}
               onBorrado={() => seleccionar(null)}
             />
-          ) : (
+          ) : otrosFiltros ? (
+            // Con búsqueda, tipo, categoría, método o cuenta: los totales de lo filtrado (los gastos
+            // netos y las categorías del periodo no saben de esos filtros).
             <ResumenFiltro filtros={consulta} hayFiltros={hayFiltros} catalogos={catalogos} />
+          ) : catalogos.cargando ? (
+            // Sin las cuentas no se sabe desde cuándo hay datos (tramo anterior, «Todo»): se espera.
+            <div className="flex justify-center py-6">
+              <Spinner />
+            </div>
+          ) : (
+            <ResumenPeriodo filtros={consulta} tramo={tramo} anterior={anterior} comparable={comparable} hoy={hoy} />
           )}
         </aside>
       </div>
@@ -375,7 +441,7 @@ export default function PaginaMovimientos() {
         <PanelFiltros
           key={clavePanel}
           variante="hoja"
-          filtros={filtros}
+          filtros={consulta}
           cuentas={catalogos.cuentas}
           categorias={catalogos.categorias}
           onAplicar={aplicarPanel}
