@@ -12,8 +12,9 @@ import { useAtajosTeclado } from './useAtajosTeclado';
 /**
  * Layout de la app con sesión. Escritorio (≥ lg): sidebar. Móvil: cabecera fija + bottom nav.
  * Todo por breakpoints CSS: no hay media queries en JS (evita parpadeos al cargar).
- * - Escritorio: el contenido empieza junto al menú (margen fijo de 40 px, sin centrar) y todas
- *   las páginas comparten el mismo ancho máximo (`max-w-contenido`, 1200 px).
+ * - Escritorio: todas las páginas comparten el mismo ancho máximo (`max-w-contenido`, 1280 px) y,
+ *   en pantallas grandes, se centran en el espacio que deja el menú (`mx-auto`): el hueco se reparte
+ *   a los dos lados en vez de quedar todo a la derecha.
  * - Móvil: padding inferior = barra inferior + botón «+» + safe-area, para que no tapen nada.
  */
 export function AppLayout() {
@@ -36,7 +37,7 @@ export function AppLayout() {
         id="contenido"
         tabIndex={-1}
         data-testid="contenido"
-        className="w-full max-w-contenido min-w-0 flex-1 px-4 pt-[calc(var(--alto-header-movil)+env(safe-area-inset-top)+1rem)] pb-[calc(var(--alto-bottom-nav)+env(safe-area-inset-bottom)+2rem)] focus:outline-none sm:px-6 lg:px-10 lg:pt-8 lg:pb-10"
+        className="mx-auto w-full max-w-contenido min-w-0 flex-1 px-4 pt-[calc(var(--alto-header-movil)+env(safe-area-inset-top)+1rem)] pb-[calc(var(--alto-bottom-nav)+env(safe-area-inset-bottom)+2rem)] focus:outline-none sm:px-6 lg:px-10 lg:pt-8 lg:pb-10"
       >
         <BannerInstalar className="lg:hidden" />
         {/* key: al cambiar de página se recupera de un error anterior. */}

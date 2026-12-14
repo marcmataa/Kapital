@@ -24,17 +24,19 @@ interface Props {
   tituloDocumento?: string;
   /** Título y descripción centrados (páginas sin acciones en la cabecera). */
   centrado?: boolean;
+  /** Sin margen inferior: lo que sigue (p. ej. un buscador) ya pone su propia separación. */
+  compacta?: boolean;
 }
 
 /**
  * Cabecera estándar de página: h1 + descripción + acciones. También fija document.title.
  * No lleva botón «Recargar»: los datos se actualizan solos (ver `useSincronizacion`).
  */
-export function CabeceraPagina({ titulo, descripcion, acciones, volverA, tituloDocumento, centrado = false }: Props) {
+export function CabeceraPagina({ titulo, descripcion, acciones, volverA, tituloDocumento, centrado = false, compacta = false }: Props) {
   const t = useT('common');
   useTituloDocumento(tituloDocumento ?? titulo);
   return (
-    <header className={cx('mb-6 flex flex-wrap items-start gap-3', centrado ? 'justify-center text-center' : 'justify-between')}>
+    <header className={cx('flex flex-wrap items-start gap-3', compacta ? 'mb-0' : 'mb-6', centrado ? 'justify-center text-center' : 'justify-between')}>
       <div className="flex min-w-0 items-start gap-2">
         {volverA !== undefined && (
           <Link

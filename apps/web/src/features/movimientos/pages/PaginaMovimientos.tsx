@@ -300,7 +300,7 @@ export default function PaginaMovimientos() {
     <div className="flex flex-col gap-4" style={{ ['--alto-cabecera-mov' as string]: `${altoCabecera}px` }}>
       <div ref={cabecera} className="flex flex-col gap-4 lg:sticky lg:top-0 lg:z-(--z-nav) lg:-mt-8 lg:bg-fondo lg:pt-8 lg:pb-2">
         {/* Sin botón «Nuevo movimiento»: ya está el «+» de la barra inferior (y el atajo N). */}
-        <CabeceraPagina titulo={t('titulo')} descripcion={t('descripcion')} centrado />
+        <CabeceraPagina titulo={t('titulo')} descripcion={t('descripcion')} centrado compacta />
 
         {/* Búsqueda, periodo y filtros en una fila (en móvil, la búsqueda ocupa la primera línea). */}
         <div className="flex flex-wrap items-center gap-2.5">
