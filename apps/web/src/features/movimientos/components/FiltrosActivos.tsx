@@ -5,6 +5,7 @@ import { useIdioma, useT } from '@/shared/i18n';
 import { formatearFecha } from '@/shared/lib/fechas';
 import type { Catalogos } from '../hooks/useCatalogos';
 import type { Filtros } from '../lib/filtros';
+import { PERIODO_POR_DEFECTO } from '../lib/periodo';
 
 interface Props {
   filtros: Filtros;
@@ -15,8 +16,8 @@ interface Props {
 
 /**
  * Filtros aplicados, visibles sobre la lista como chips con ✕ (auditoría F17): al cerrar el panel
- * de filtros se sigue viendo qué se está mirando y se quita cada uno con un toque. El tipo no sale
- * aquí: ya está marcado en los chips de tipo.
+ * de filtros se sigue viendo qué se está mirando y se quita cada uno con un toque. El tipo va primero
+ * («Solo ingresos», «Gastos + Devoluciones»): es el único sitio de la página donde se ve.
  */
 export function FiltrosActivos({ filtros: f, catalogos, onQuitar }: Props) {
   const t = useT('movimientos');
@@ -26,6 +27,11 @@ export function FiltrosActivos({ filtros: f, catalogos, onQuitar }: Props) {
   const fecha = (v: string) => formatearFecha(v, locale, 'corta');
 
   const chips: { id: string; texto: string; quitar: Partial<Filtros> }[] = [];
+  if (f.tipos.length > 0) {
+    const [unico] = f.tipos;
+    const texto = f.tipos.length === 1 && unico !== undefined ? t(`tipos.solo.${unico}`) : f.tipos.map((x) => t(`chips.${x}`)).join(' + ');
+    chips.push({ id: 'tipos', texto, quitar: { tipos: [] } });
+  }
   if (f.desde !== null || f.hasta !== null) {
     const texto =
       f.desde !== null && f.hasta !== null
@@ -33,7 +39,8 @@ export function FiltrosActivos({ filtros: f, catalogos, onQuitar }: Props) {
         : f.desde !== null
           ? t('activos.desde', { fecha: fecha(f.desde) })
           : t('activos.hasta', { fecha: fecha(f.hasta ?? '') });
-    chips.push({ id: 'periodo', texto, quitar: { desde: null, hasta: null } });
+    // Solo las fechas a mano: un periodo rápido ya se ve en su selector. Quitarlas vuelve al periodo por defecto.
+    chips.push({ id: 'periodo', texto, quitar: { periodo: PERIODO_POR_DEFECTO, desde: null, hasta: null } });
   }
   if (f.categoria !== null) {
     const c = catalogos.categoriaPorId.get(f.categoria);

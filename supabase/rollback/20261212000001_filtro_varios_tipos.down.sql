@@ -1,0 +1,141 @@
+-- Rollback de 20261212000001_filtro_varios_tipos.sql
+--
+-- ORDEN: los scripts down se ejecutan en orden inverso al de las migraciones.
+-- Este va el PRIMERO; después, 20261212000000_realtime_movimientos.down.sql.
+-- Ejecútalo entero en una transacción: psql -1 -v ON_ERROR_STOP=1 -f <este fichero>.
+-- Revertir el esquema NO cambia el historial de migraciones: después del down,
+-- repáralo (docs/despliegue.md §10.6) o un db push posterior no reaplicará nada.
+-- No toca datos: vuelve a dejar las cuatro funciones con su firma de 7 argumentos
+-- (un solo tipo). La web de esta versión manda p_tipos: hay que desplegar antes la
+-- web anterior.
+
+drop function if exists entradas_salidas_filtro(text, tipo_movimiento, date, date, uuid, metodo_pago, uuid, tipo_movimiento[]);
+drop function if exists resumen_filtro(text, tipo_movimiento, date, date, uuid, metodo_pago, uuid, tipo_movimiento[]);
+drop function if exists subtotales_por_dia(text, tipo_movimiento, date, date, uuid, metodo_pago, uuid, tipo_movimiento[]);
+drop function if exists movimientos_filtrados(text, tipo_movimiento, date, date, uuid, metodo_pago, uuid, tipo_movimiento[]);
+
+-- ---------------------------------------------------------------- 1. Filtros de la lista
+create function movimientos_filtrados(
+  p_q text default null, p_tipo tipo_movimiento default null, p_desde date default null, p_hasta date default null,
+  p_categoria uuid default null, p_metodo metodo_pago default null, p_cuenta uuid default null)
+returns setof movimientos
+language sql stable security invoker set search_path = public as $$
+  with b as (
+    select '%' || replace(replace(replace(nullif(btrim(coalesce(p_q, '')), ''), '\', '\\'), '%', '\%'), '_', '\_') || '%' as patron
+  )
+  select m.*
+  from movimientos m, b
+  where m.user_id = auth.uid()
+    and (b.patron is null or m.concepto ilike b.patron or m.comercio ilike b.patron)
+    and (p_tipo is null or m.tipo = p_tipo)
+    and (p_desde is null or m.fecha >= p_desde)
+    and (p_hasta is null or m.fecha <= p_hasta)
+    and (p_categoria is null or m.categoria_id = p_categoria)
+    and (p_metodo is null or m.metodo = p_metodo)
+    and (p_cuenta is null or m.cuenta_id = p_cuenta or m.cuenta_destino_id = p_cuenta)
+$$;
+
+
+-- ---------------------------------------------------------------- 2. Subtotal de cada día
+-- Igual que en 20261024000001_movimientos_ux.sql (firma anterior).
+create function subtotales_por_dia(
+  p_q text default null, p_tipo tipo_movimiento default null, p_desde date default null, p_hasta date default null,
+  p_categoria uuid default null, p_metodo metodo_pago default null, p_cuenta uuid default null)
+returns table (fecha date, n integer, balance numeric)
+language sql stable security invoker set search_path = public as $$
+  select f.fecha, count(*)::int,
+         case when count(*) filter (where f.tipo in ('gasto', 'ingreso', 'devolucion')) > 0 then
+           coalesce(sum(f.importe) filter (where f.tipo in ('ingreso', 'devolucion')), 0.00)
+             - coalesce(sum(f.importe) filter (where f.tipo = 'gasto'), 0.00)
+         end
+  from movimientos_filtrados(p_q, p_tipo, p_desde, p_hasta, p_categoria, p_metodo, p_cuenta) f
+  group by f.fecha
+  order by f.fecha desc
+$$;
+
+
+-- ---------------------------------------------------------------- 3. Resumen del filtro activo
+-- Igual que en 20261024000001_movimientos_ux.sql (firma anterior).
+create function resumen_filtro(
+  p_q text default null, p_tipo tipo_movimiento default null, p_desde date default null, p_hasta date default null,
+  p_categoria uuid default null, p_metodo metodo_pago default null, p_cuenta uuid default null)
+returns table (n integer, ingresos numeric, gastos numeric, devoluciones numeric, gastos_netos numeric,
+               balance numeric, ajustes numeric, dias integer, gasto_medio_diario numeric,
+               categoria_id uuid, categoria_gasto numeric)
+language sql stable security invoker set search_path = public as $$
+  with
+    f as (select * from movimientos_filtrados(p_q, p_tipo, p_desde, p_hasta, p_categoria, p_metodo, p_cuenta)),
+    t as (
+      select count(*)::int as n,
+             coalesce(sum(f.importe) filter (where f.tipo = 'ingreso'), 0.00) as ingresos,
+             coalesce(sum(f.importe) filter (where f.tipo = 'gasto'), 0.00) as gastos,
+             coalesce(sum(f.importe) filter (where f.tipo = 'devolucion'), 0.00) as devoluciones,
+             coalesce(sum(case f.sentido when 'resta' then -f.importe else f.importe end)
+                      filter (where f.tipo = 'ajuste'), 0.00) as ajustes,
+             coalesce(p_desde, min(f.fecha)) as desde,
+             coalesce(p_hasta, greatest(max(f.fecha), hoy_usuario())) as hasta
+      from f
+    ),
+    cat as (
+      select f.categoria_id, sum(case when f.tipo = 'gasto' then f.importe else -f.importe end) as gasto
+      from f
+      where f.tipo in ('gasto', 'devolucion')
+      group by f.categoria_id
+      having sum(case when f.tipo = 'gasto' then f.importe else -f.importe end) > 0
+      order by 2 desc, f.categoria_id
+      limit 1
+    )
+  select t.n,
+         case when t.n > 0 then t.ingresos end,
+         case when t.n > 0 then t.gastos end,
+         case when t.n > 0 then t.devoluciones end,
+         case when t.n > 0 then t.gastos - t.devoluciones end,
+         case when t.n > 0 then t.ingresos - (t.gastos - t.devoluciones) end,
+         case when t.n > 0 then t.ajustes end,
+         case when t.n > 0 and t.hasta >= t.desde then (t.hasta - t.desde + 1) end,
+         case when t.n > 0 and t.hasta >= t.desde then (t.gastos - t.devoluciones) / (t.hasta - t.desde + 1) end,
+         cat.categoria_id,
+         cat.gasto
+  from t
+  left join cat on true
+$$;
+
+
+-- ---------------------------------------------------------------- 4. Entradas, salidas y neto del filtro
+-- Igual que en 20261201000001_trazabilidad_devoluciones.sql (firma anterior).
+create function entradas_salidas_filtro(
+  p_q text default null, p_tipo tipo_movimiento default null, p_desde date default null, p_hasta date default null,
+  p_categoria uuid default null, p_metodo metodo_pago default null, p_cuenta uuid default null)
+returns table (n integer, entradas numeric, ingresos numeric, devoluciones numeric, salidas numeric, neto numeric)
+language sql stable security invoker set search_path = public as $$
+  with t as (
+    select count(*)::int as n,
+           coalesce(sum(f.importe) filter (where f.tipo = 'ingreso'), 0.00)    as ingresos,
+           coalesce(sum(f.importe) filter (where f.tipo = 'devolucion'), 0.00) as devoluciones,
+           coalesce(sum(f.importe) filter (where f.tipo = 'gasto'), 0.00)      as salidas
+    from movimientos_filtrados(p_q, p_tipo, p_desde, p_hasta, p_categoria, p_metodo, p_cuenta) f
+    where f.tipo in ('ingreso', 'devolucion', 'gasto')
+  )
+  select t.n,
+         case when t.n > 0 then t.ingresos + t.devoluciones end,
+         case when t.n > 0 then t.ingresos end,
+         case when t.n > 0 then t.devoluciones end,
+         case when t.n > 0 then t.salidas end,
+         case when t.n > 0 then t.ingresos + t.devoluciones - t.salidas end
+  from t
+$$;
+
+
+revoke execute on function
+  movimientos_filtrados(text, tipo_movimiento, date, date, uuid, metodo_pago, uuid),
+  subtotales_por_dia(text, tipo_movimiento, date, date, uuid, metodo_pago, uuid),
+  resumen_filtro(text, tipo_movimiento, date, date, uuid, metodo_pago, uuid),
+  entradas_salidas_filtro(text, tipo_movimiento, date, date, uuid, metodo_pago, uuid)
+from public, anon, authenticated;
+
+grant execute on function
+  movimientos_filtrados(text, tipo_movimiento, date, date, uuid, metodo_pago, uuid),
+  subtotales_por_dia(text, tipo_movimiento, date, date, uuid, metodo_pago, uuid),
+  resumen_filtro(text, tipo_movimiento, date, date, uuid, metodo_pago, uuid),
+  entradas_salidas_filtro(text, tipo_movimiento, date, date, uuid, metodo_pago, uuid)
+to authenticated;

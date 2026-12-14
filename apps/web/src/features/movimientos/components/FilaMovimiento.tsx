@@ -140,7 +140,9 @@ export function FilaMovimiento({ movimiento: m, catalogos, seleccionado, href, o
   };
 
   return (
-    <li className="relative overflow-hidden rounded-xl">
+    // Dentro de la tarjeta del día: sin esquinas propias (las pone la tarjeta) y una línea fina
+    // sobre cada fila salvo la primera, que empieza a la altura del texto, como en la referencia.
+    <li className="relative overflow-hidden before:pointer-events-none before:absolute before:inset-x-3 before:top-0 before:z-10 before:h-px before:bg-borde first:before:hidden">
       {deslizable && (
         <div
           inert={!abierta}
@@ -177,7 +179,7 @@ export function FilaMovimiento({ movimiento: m, catalogos, seleccionado, href, o
         aria-current={seleccionado ? 'true' : undefined}
         style={desplazamiento === 0 ? undefined : { transform: `translateX(${desplazamiento}px)` }}
         className={cx(
-          'relative flex min-h-14 w-full touch-pan-y items-center gap-3 rounded-xl bg-superficie px-3 py-2.5 text-left',
+          'relative flex min-h-16 w-full touch-pan-y items-center gap-3 bg-superficie px-3.5 py-3 text-left',
           !arrastrando && 'transition-[transform,background-color] duration-200',
           'hover:bg-superficie-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-acento',
           seleccionado && 'lg:bg-acento-suave',

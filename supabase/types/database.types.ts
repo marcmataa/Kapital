@@ -300,7 +300,7 @@ isOneToOne: false
             }[]
                            },
 "entradas_salidas_filtro":
-{ Args: { "p_categoria"?: string | null,"p_cuenta"?: string | null,"p_desde"?: string | null,"p_hasta"?: string | null,"p_metodo"?: Database["public"]['Enums']["metodo_pago"] | null,"p_q"?: string | null,"p_tipo"?: Database["public"]['Enums']["tipo_movimiento"] | null }; Returns: {
+{ Args: { "p_categoria"?: string | null,"p_cuenta"?: string | null,"p_desde"?: string | null,"p_hasta"?: string | null,"p_metodo"?: Database["public"]['Enums']["metodo_pago"] | null,"p_q"?: string | null,"p_tipo"?: Database["public"]['Enums']["tipo_movimiento"] | null,"p_tipos"?: Database["public"]['Enums']["tipo_movimiento"][] | null }; Returns: {
               "devoluciones": number,"entradas": number,"ingresos": number,"n": number,"neto": number,"salidas": number
             }[]
                            },
@@ -342,7 +342,7 @@ isOneToOne: false
             }[]
                            },
 "movimientos_filtrados":
-{ Args: { "p_categoria"?: string | null,"p_cuenta"?: string | null,"p_desde"?: string | null,"p_hasta"?: string | null,"p_metodo"?: Database["public"]['Enums']["metodo_pago"] | null,"p_q"?: string | null,"p_tipo"?: Database["public"]['Enums']["tipo_movimiento"] | null }; Returns: Database["public"]["Tables"]["movimientos"]["Row"][]
+{ Args: { "p_categoria"?: string | null,"p_cuenta"?: string | null,"p_desde"?: string | null,"p_hasta"?: string | null,"p_metodo"?: Database["public"]['Enums']["metodo_pago"] | null,"p_q"?: string | null,"p_tipo"?: Database["public"]['Enums']["tipo_movimiento"] | null,"p_tipos"?: Database["public"]['Enums']["tipo_movimiento"][] | null }; Returns: Database["public"]["Tables"]["movimientos"]["Row"][]
                            },
 "movimientos_por_dia":
 { Args: { "p_desde": string,"p_hasta": string }; Returns: {
@@ -383,7 +383,7 @@ isOneToOne: false
 { Args: { "p_mes": string }; Returns: undefined
                            },
 "resumen_filtro":
-{ Args: { "p_categoria"?: string | null,"p_cuenta"?: string | null,"p_desde"?: string | null,"p_hasta"?: string | null,"p_metodo"?: Database["public"]['Enums']["metodo_pago"] | null,"p_q"?: string | null,"p_tipo"?: Database["public"]['Enums']["tipo_movimiento"] | null }; Returns: {
+{ Args: { "p_categoria"?: string | null,"p_cuenta"?: string | null,"p_desde"?: string | null,"p_hasta"?: string | null,"p_metodo"?: Database["public"]['Enums']["metodo_pago"] | null,"p_q"?: string | null,"p_tipo"?: Database["public"]['Enums']["tipo_movimiento"] | null,"p_tipos"?: Database["public"]['Enums']["tipo_movimiento"][] | null }; Returns: {
               "ajustes": number,"balance": number,"categoria_gasto": number,"categoria_id": string,"devoluciones": number,"dias": number,"gasto_medio_diario": number,"gastos": number,"gastos_netos": number,"ingresos": number,"n": number
             }[]
                            },
@@ -411,7 +411,7 @@ isOneToOne: false
             }[]
                            },
 "subtotales_por_dia":
-{ Args: { "p_categoria"?: string | null,"p_cuenta"?: string | null,"p_desde"?: string | null,"p_hasta"?: string | null,"p_metodo"?: Database["public"]['Enums']["metodo_pago"] | null,"p_q"?: string | null,"p_tipo"?: Database["public"]['Enums']["tipo_movimiento"] | null }; Returns: {
+{ Args: { "p_categoria"?: string | null,"p_cuenta"?: string | null,"p_desde"?: string | null,"p_hasta"?: string | null,"p_metodo"?: Database["public"]['Enums']["metodo_pago"] | null,"p_q"?: string | null,"p_tipo"?: Database["public"]['Enums']["tipo_movimiento"] | null,"p_tipos"?: Database["public"]['Enums']["tipo_movimiento"][] | null }; Returns: {
               "balance": number | null,"fecha": string,"n": number
             }[]
                            },

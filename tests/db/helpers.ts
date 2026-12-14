@@ -44,6 +44,8 @@ export const MIGRACION_TRAZABILIDAD_DEVOLUCIONES = leer('supabase/migrations/202
 export const ROLLBACK_TRAZABILIDAD_DEVOLUCIONES = leer('supabase/rollback/20261201000001_trazabilidad_devoluciones.down.sql');
 export const MIGRACION_REALTIME_MOVIMIENTOS = leer('supabase/migrations/20261212000000_realtime_movimientos.sql');
 export const ROLLBACK_REALTIME_MOVIMIENTOS = leer('supabase/rollback/20261212000000_realtime_movimientos.down.sql');
+export const MIGRACION_FILTRO_VARIOS_TIPOS = leer('supabase/migrations/20261212000001_filtro_varios_tipos.sql');
+export const ROLLBACK_FILTRO_VARIOS_TIPOS = leer('supabase/rollback/20261212000001_filtro_varios_tipos.down.sql');
 /** Todas las migraciones, en orden de aplicación. */
 export const MIGRACIONES = [
   MIGRACION,
@@ -65,9 +67,11 @@ export const MIGRACIONES = [
   MIGRACION_AJUSTE_PASIVOS,
   MIGRACION_TRAZABILIDAD_DEVOLUCIONES,
   MIGRACION_REALTIME_MOVIMIENTOS,
+  MIGRACION_FILTRO_VARIOS_TIPOS,
 ];
 /** Todos los rollbacks, en orden inverso. */
 export const ROLLBACKS = [
+  ROLLBACK_FILTRO_VARIOS_TIPOS,
   ROLLBACK_REALTIME_MOVIMIENTOS,
   ROLLBACK_TRAZABILIDAD_DEVOLUCIONES,
   ROLLBACK_AJUSTE_PASIVOS,

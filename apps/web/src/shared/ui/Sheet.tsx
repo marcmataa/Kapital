@@ -11,6 +11,8 @@ interface Props {
   children: ReactNode;
   /** Pie fijo (botones de acción). */
   pie?: ReactNode;
+  /** centro: modal centrado desde `sm`; derecha: panel lateral a toda altura desde `sm`. */
+  lado?: 'centro' | 'derecha';
   className?: string;
 }
 
@@ -21,7 +23,7 @@ const SELECTOR_FOCO =
  * Hoja inferior en móvil y modal centrado desde `sm` (solo CSS, sin media queries en JS).
  * Escape y clic fuera cierran; el foco queda atrapado dentro y vuelve al disparador al cerrar.
  */
-export function Sheet({ abierto, onCerrar, titulo, children, pie, className }: Props) {
+export function Sheet({ abierto, onCerrar, titulo, children, pie, lado = 'centro', className }: Props) {
   const t = useT('common');
   const idTitulo = useId();
   const panel = useRef<HTMLDivElement>(null);
@@ -70,7 +72,12 @@ export function Sheet({ abierto, onCerrar, titulo, children, pie, className }: P
   if (!abierto) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-(--z-sheet) flex items-end justify-center sm:items-center sm:p-6">
+    <div
+      className={cx(
+        'fixed inset-0 z-(--z-sheet) flex items-end justify-center',
+        lado === 'derecha' ? 'sm:items-stretch sm:justify-end' : 'sm:items-center sm:p-6',
+      )}
+    >
       <div className="absolute inset-0 bg-overlay backdrop-blur-sm" aria-hidden="true" onClick={onCerrar} />
       <div
         ref={panel}
@@ -80,7 +87,10 @@ export function Sheet({ abierto, onCerrar, titulo, children, pie, className }: P
         tabIndex={-1}
         className={cx(
           'relative flex max-h-[92dvh] w-full flex-col border border-borde bg-superficie shadow-tarjeta',
-          'rounded-t-3xl pb-[env(safe-area-inset-bottom)] sm:max-w-lg sm:rounded-2xl sm:pb-0',
+          'rounded-t-3xl pb-[env(safe-area-inset-bottom)] sm:pb-0',
+          lado === 'derecha'
+            ? 'sm:max-h-none sm:max-w-sm sm:rounded-none sm:border-y-0 sm:border-r-0'
+            : 'sm:max-w-lg sm:rounded-2xl',
           className,
         )}
       >

@@ -235,7 +235,7 @@ export const sqlApi = api.injectEndpoints({
       queryFn: (f) =>
         capturar(() =>
           filas<SubtotalDia>(
-            supabase.rpc('subtotales_por_dia', { ...argsFiltros(f), p_tipo: f.tipo }).select('fecha, n, balance::text'),
+            supabase.rpc('subtotales_por_dia', { ...argsFiltros(f), p_tipos: f.tipos.length > 0 ? f.tipos : null }).select('fecha, n, balance::text'),
           ),
         ),
       providesTags: ['Movimientos'],
@@ -247,7 +247,7 @@ export const sqlApi = api.injectEndpoints({
         capturar(async () => {
           const r = await filas<ResumenFiltro>(
             supabase
-              .rpc('resumen_filtro', { ...argsFiltros(f), p_tipo: f.tipo })
+              .rpc('resumen_filtro', { ...argsFiltros(f), p_tipos: f.tipos.length > 0 ? f.tipos : null })
               .select(
                 'n, ingresos::text, gastos_netos::text, balance::text, ajustes::text, dias, gasto_medio_diario::text, categoria_id, categoria_gasto::text',
               ),
@@ -263,7 +263,7 @@ export const sqlApi = api.injectEndpoints({
         capturar(async () => {
           const r = await filas<EntradasSalidas>(
             supabase
-              .rpc('entradas_salidas_filtro', { ...argsFiltros(f), p_tipo: f.tipo })
+              .rpc('entradas_salidas_filtro', { ...argsFiltros(f), p_tipos: f.tipos.length > 0 ? f.tipos : null })
               .select('n, entradas::text, ingresos::text, devoluciones::text, salidas::text, neto::text'),
           );
           return 'error' in r ? r : { data: r.data[0] ?? null };
