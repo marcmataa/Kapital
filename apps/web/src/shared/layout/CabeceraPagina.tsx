@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ArrowLeft } from 'lucide-react';
 import { useT } from '@/shared/i18n';
+import { cx } from '@/shared/lib/cx';
 
 /** Pone «<titulo> · Kapital» como título de la pestaña. */
 export function useTituloDocumento(titulo: string): void {
@@ -21,17 +22,19 @@ interface Props {
   volverA?: string;
   /** Título de la pestaña si debe ser distinto del h1 (por defecto, `titulo`). */
   tituloDocumento?: string;
+  /** Título y descripción centrados (páginas sin acciones en la cabecera). */
+  centrado?: boolean;
 }
 
 /**
  * Cabecera estándar de página: h1 + descripción + acciones. También fija document.title.
  * No lleva botón «Recargar»: los datos se actualizan solos (ver `useSincronizacion`).
  */
-export function CabeceraPagina({ titulo, descripcion, acciones, volverA, tituloDocumento }: Props) {
+export function CabeceraPagina({ titulo, descripcion, acciones, volverA, tituloDocumento, centrado = false }: Props) {
   const t = useT('common');
   useTituloDocumento(tituloDocumento ?? titulo);
   return (
-    <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
+    <header className={cx('mb-6 flex flex-wrap items-start gap-3', centrado ? 'justify-center text-center' : 'justify-between')}>
       <div className="flex min-w-0 items-start gap-2">
         {volverA !== undefined && (
           <Link

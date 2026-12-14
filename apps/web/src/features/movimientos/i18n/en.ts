@@ -341,7 +341,6 @@ export default {
   'periodo.todo': 'All time',
   'periodo.personalizado': 'Custom (from / to)',
   'periodo.personalizadoCorto': 'Custom',
-  'tipos.etiqueta': 'Transaction type',
   'tipos.titulo': 'Transaction type',
   'tipos.todos': 'All',
   'tipos.solo.gasto': 'Expenses only',

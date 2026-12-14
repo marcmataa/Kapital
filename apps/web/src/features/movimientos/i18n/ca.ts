@@ -341,7 +341,6 @@ export default {
   'periodo.todo': 'Tot',
   'periodo.personalizado': 'Personalitzat (des de / fins a)',
   'periodo.personalizadoCorto': 'Personalitzat',
-  'tipos.etiqueta': 'Tipus de moviment',
   'tipos.titulo': 'Tipus de moviment',
   'tipos.todos': 'Tots',
   'tipos.solo.gasto': 'Només despeses',

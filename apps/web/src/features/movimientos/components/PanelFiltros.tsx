@@ -17,8 +17,6 @@ interface Props {
   id: string;
   /** Filtros de la URL (periodo sin resolver). */
   filtros: Filtros;
-  /** Fechas del periodo ya resueltas: rellenan «Personalizado» al elegirlo. */
-  rango: { desde: string | null; hasta: string | null };
   cuentas: readonly Cuenta[];
   categorias: readonly Categoria[];
   onAplicar: (cambios: CambiosPanel) => void;
@@ -41,10 +39,10 @@ function Seccion({ titulo, icono, children }: { titulo: string; icono: ReactNode
 }
 
 /**
- * Panel lateral de filtros: periodo (con «Personalizado» desde/hasta), tipos de movimiento (varios a
+ * Panel lateral de filtros: periodo, tipos de movimiento (varios a
  * la vez), categoría, cuenta y método de pago. Se edita un borrador y se aplica con «Aplicar filtros».
  */
-export function PanelFiltros({ id, filtros, rango, cuentas, categorias, onAplicar }: Props) {
+export function PanelFiltros({ id, filtros, cuentas, categorias, onAplicar }: Props) {
   const t = useT('movimientos');
   const nombreCuenta = useNombreCuenta();
   const nombreCategoria = useNombreCategoria();
@@ -56,14 +54,6 @@ export function PanelFiltros({ id, filtros, rango, cuentas, categorias, onAplica
   const [metodo, setMetodo] = useState<string>(filtros.metodo ?? TODAS);
   const [cuenta, setCuenta] = useState(filtros.cuenta ?? TODAS);
   const rangoInvalido = periodo === null && desde !== '' && hasta !== '' && desde > hasta;
-
-  const personalizar = () => {
-    if (periodo !== null) {
-      setDesde(rango.desde ?? '');
-      setHasta(rango.hasta ?? '');
-    }
-    setPeriodo(null);
-  };
 
   const marcarTipo = (tipo: TipoMovimiento, marcado: boolean) => {
     setTipos((actuales) => normalizarTipos(marcado ? [...actuales, tipo] : actuales.filter((x) => x !== tipo)));
@@ -107,7 +97,8 @@ export function PanelFiltros({ id, filtros, rango, cuentas, categorias, onAplica
   return (
     <form id={id} onSubmit={aplicar} aria-label={t('filtros.titulo')} className="flex flex-col gap-6">
       <Seccion titulo={t('periodo.etiqueta')} icono={<CalendarDays className="size-4" />}>
-        <SelectorPeriodo valor={periodo} onCambiar={setPeriodo} onPersonalizar={personalizar} variante="campo" />
+        <SelectorPeriodo valor={periodo} onCambiar={setPeriodo} variante="campo" />
+        {/* Solo si se llegó con fechas a mano (enlace): se pueden retocar o cambiar por un periodo. */}
         {periodo === null && (
           <div className="grid grid-cols-2 gap-3">
             <Input

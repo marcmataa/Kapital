@@ -1,38 +1,35 @@
 import { CalendarDays } from 'lucide-react';
 import { useT } from '@/shared/i18n';
 import { Desplegable } from '@/shared/ui';
-import { PERIODOS, esPeriodo, type Periodo } from '../lib/periodo';
-
-export const PERSONALIZADO = 'personalizado';
-type ValorPeriodo = Periodo | typeof PERSONALIZADO;
+import { PERIODOS, type Periodo } from '../lib/periodo';
 
 interface Props {
-  /** null = fechas elegidas a mano («Personalizado»). */
+  /** null = fechas a mano (llegan por enlace, p. ej. desde Inicio): el botón dice «Personalizado». */
   valor: Periodo | null;
   onCambiar: (periodo: Periodo) => void;
-  /** «Personalizado (desde / hasta)». */
-  onPersonalizar: () => void;
   variante?: 'boton' | 'campo';
   className?: string;
 }
 
-/** Selector de periodo («Últimos 30 días ▾»), con el desplegable de la app. */
-export function SelectorPeriodo({ valor, onCambiar, onPersonalizar, variante = 'boton', className }: Props) {
+/**
+ * Selector de periodo («Últimos 30 días ▾»), con el desplegable de la app.
+ * «Personalizado (desde / hasta)» no se ofrece de momento: las fechas a mano solo llegan por enlace.
+ */
+export function SelectorPeriodo({ valor, onCambiar, variante = 'boton', className }: Props) {
   const t = useT('movimientos');
-  const opciones = [
-    ...PERIODOS.map((p) => ({ valor: p as ValorPeriodo, texto: t(`periodo.${p}`) })),
-    { valor: PERSONALIZADO as ValorPeriodo, texto: t('periodo.personalizado') },
-  ];
+  const opciones = PERIODOS.map((p) => ({ valor: p, texto: t(`periodo.${p}`) }));
   return (
-    <Desplegable<ValorPeriodo>
+    <Desplegable<Periodo>
       etiqueta={t('periodo.etiqueta')}
-      valor={valor ?? PERSONALIZADO}
+      valor={valor}
       opciones={opciones}
-      onCambiar={(v) => (esPeriodo(v) ? onCambiar(v) : onPersonalizar())}
+      onCambiar={onCambiar}
       icono={<CalendarDays className="size-4.5" />}
       texto={valor === null ? t('periodo.personalizadoCorto') : undefined}
       variante={variante}
-      alinear="derecha"
+      // Hacia la derecha desde el botón: en el móvil el selector está a la izquierda y, alineado a su
+      // borde derecho, el menú se salía de la pantalla.
+      alinear="izquierda"
       data-testid="selector-periodo"
       className={className}
     />

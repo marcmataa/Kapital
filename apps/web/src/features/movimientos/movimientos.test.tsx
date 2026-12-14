@@ -169,25 +169,32 @@ describe('Lista de movimientos', () => {
     expect(screen.getByRole('link', { name: /Cena con amigos/ })).toHaveAttribute('href', `/movimientos/${ID.mov2}`);
   });
 
-  it('pastilla de tipo: «Todos» por defecto; «Solo ingresos» filtra con un tipo y «Todos» lo quita', async () => {
+  it('tipo desde el panel: «Ingresos» filtra, sale el chip «Solo ingresos» y su ✕ lo quita (sin pastilla)', async () => {
     responderCon(LISTA);
     renderRuta('/movimientos?periodo=todo');
     await screen.findByRole('heading', { name: /^14 oct/ });
-    const pastilla = screen.getByTestId('pastilla-tipo');
-    expect(pastilla).toHaveAccessibleName('Tipo de movimiento: Todos');
-    await userEvent.click(pastilla);
-    await userEvent.click(screen.getByRole('option', { name: 'Solo ingresos' }));
-    expect(ubicacion()).toBe('/movimientos?tipo=ingreso');
+    expect(screen.queryByTestId('pastilla-tipo')).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Filtros activos' })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Filtros' }));
+    const panel = await screen.findByRole('dialog', { name: 'Filtros' });
+    await userEvent.click(within(panel).getByRole('checkbox', { name: 'Ingresos' }));
+    await userEvent.click(within(panel).getByRole('button', { name: 'Aplicar filtros' }));
+    expect(new URL(ubicacion(), 'http://x').searchParams.get('tipo')).toBe('ingreso');
     await waitFor(() => expect(pasos(llamadasMovimientos('select').at(-1), 'in')).toContainEqual(['in', 'tipo', ['ingreso']]));
-    await userEvent.click(screen.getByTestId('pastilla-tipo'));
-    await userEvent.click(screen.getByRole('option', { name: 'Todos' }));
-    expect(ubicacion()).toBe('/movimientos?periodo=todo');
+
+    const grupo = screen.getByRole('group', { name: 'Filtros activos' });
+    expect(within(grupo).getAllByTestId('filtro-activo').map((c) => c.textContent)).toEqual(['Solo ingresos']);
+    await userEvent.click(within(grupo).getByRole('button', { name: 'Quitar filtro: Solo ingresos' }));
+    expect(new URL(ubicacion(), 'http://x').searchParams.get('tipo')).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Filtros activos' })).not.toBeInTheDocument();
   });
 
-  it('varios tipos: la pastilla los nombra y las funciones SQL reciben p_tipos', async () => {
+  it('varios tipos: el chip los nombra y las funciones SQL reciben p_tipos', async () => {
     responderCon(LISTA);
     renderRuta('/movimientos?tipo=devolucion,gasto&periodo=todo');
-    expect(await screen.findByTestId('pastilla-tipo')).toHaveAccessibleName('Tipo de movimiento: Gastos + Devoluciones');
+    const grupo = await screen.findByRole('group', { name: 'Filtros activos' });
+    expect(within(grupo).getAllByTestId('filtro-activo').map((c) => c.textContent)).toEqual(['Gastos + Devoluciones']);
     await waitFor(() => {
       const rpc = db().llamadas.find((l) => l.tabla === 'rpc:subtotales_por_dia');
       expect(paso(rpc, 'rpc')?.[1]).toMatchObject({ p_tipos: ['gasto', 'devolucion'] });
@@ -236,26 +243,26 @@ describe('Lista de movimientos', () => {
     expect(screen.getByRole('heading', { name: /^13 oct/ })).toHaveTextContent('incluidos los movimientos aún no cargados');
   });
 
-  it('panel de filtros: «Personalizado» rellena las fechas del periodo; varios tipos; «Aplicar» y «Limpiar filtros»', async () => {
+  it('panel de filtros: periodo y varios tipos; «Aplicar» y «Limpiar filtros»; sin «Personalizado» de momento', async () => {
     responderCon(LISTA);
     renderRuta('/movimientos');
     await screen.findByRole('heading', { name: /^14 oct/ });
     await userEvent.click(screen.getByRole('button', { name: 'Filtros' }));
     const panel = await screen.findByRole('dialog', { name: 'Filtros' });
     await userEvent.click(within(panel).getByRole('button', { name: /^Periodo:/ }));
-    await userEvent.click(screen.getByRole('option', { name: 'Personalizado (desde / hasta)' }));
-    // Las fechas del periodo que se veía (últimos 30 días hasta el 20/10).
-    expect(within(panel).getByLabelText('Desde')).toHaveValue('2026-09-21');
-    expect(within(panel).getByLabelText('Hasta')).toHaveValue('2026-10-20');
+    expect(screen.queryByRole('option', { name: /Personalizado/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('option', { name: 'Últimos 7 días' }));
+    expect(within(panel).queryByLabelText('Desde')).not.toBeInTheDocument();
     expect(within(panel).getByRole('checkbox', { name: 'Todos' })).toBeChecked();
     await userEvent.click(within(panel).getByRole('checkbox', { name: 'Devoluciones' }));
     await userEvent.click(within(panel).getByRole('checkbox', { name: 'Gastos' }));
     expect(within(panel).getByRole('checkbox', { name: 'Todos' })).not.toBeChecked();
     await userEvent.click(within(panel).getByRole('button', { name: 'Aplicar filtros' }));
-    expect(ubicacion()).toBe('/movimientos?tipo=gasto%2Cdevolucion&desde=2026-09-21&hasta=2026-10-20');
-    expect(screen.getByRole('button', { name: 'Filtros (3)' })).toBeInTheDocument();
+    const url = new URL(ubicacion(), 'http://x');
+    expect(url.searchParams.get('periodo')).toBe('7d');
+    expect(url.searchParams.get('tipo')).toBe('gasto,devolucion');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Filtros (3)' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Filtros/ }));
     const otra = await screen.findByRole('dialog', { name: 'Filtros' });
     await userEvent.click(within(otra).getByRole('button', { name: 'Limpiar filtros' }));
     expect(ubicacion()).toBe('/movimientos');
@@ -681,34 +688,30 @@ describe('Lista de movimientos', () => {
     });
   });
 
-  it('filtros en la URL: se leen al entrar, la pastilla cambia el tipo y se conservan los demás', async () => {
+  it('filtros en la URL: se leen al entrar; quitar el chip del tipo conserva los demás', async () => {
     responderCon(LISTA);
     renderRuta(`/movimientos?tipo=gasto&cuenta=${ID.caixa}`);
     await screen.findByRole('heading', { name: /^14 oct/ });
 
-    expect(screen.getByTestId('pastilla-tipo')).toHaveAccessibleName('Tipo de movimiento: Solo gastos');
     const consulta = llamadasMovimientos('select')[0];
     expect(pasos(consulta, 'in')).toContainEqual(['in', 'tipo', ['gasto']]);
     expect(pasos(consulta, 'or')).toContainEqual(['or', `cuenta_id.eq.${ID.caixa},cuenta_destino_id.eq.${ID.caixa}`]);
 
-    await userEvent.click(screen.getByTestId('pastilla-tipo'));
-    await userEvent.click(screen.getByRole('option', { name: 'Solo ingresos' }));
-    expect(ubicacion()).toBe(`/movimientos?tipo=ingreso&cuenta=${ID.caixa}`);
-    await userEvent.click(screen.getByTestId('pastilla-tipo'));
-    await userEvent.click(screen.getByRole('option', { name: 'Todos' }));
+    const grupo = await screen.findByRole('group', { name: 'Filtros activos' });
+    await waitFor(() => expect(within(grupo).getAllByTestId('filtro-activo')[0]).toHaveTextContent('Solo gastos'));
+    await userEvent.click(within(grupo).getByRole('button', { name: 'Quitar filtro: Solo gastos' }));
     expect(ubicacion()).toBe(`/movimientos?cuenta=${ID.caixa}`);
   });
 
-  it('el panel de filtros escribe fechas a mano y método en la URL', async () => {
+  it('con fechas a mano (llegan por enlace), el panel deja retocarlas y escribe fechas y método en la URL', async () => {
     responderCon(LISTA);
-    renderRuta('/movimientos');
+    renderRuta('/movimientos?desde=2026-10-01&hasta=2026-10-15');
     await screen.findByRole('heading', { name: /^14 oct/ });
+    expect(screen.getByTestId('selector-periodo')).toHaveAccessibleName('Periodo: Personalizado');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Filtros' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Filtros/ }));
     const hoja = await screen.findByRole('dialog', { name: 'Filtros' });
-    await userEvent.click(within(hoja).getByRole('button', { name: /^Periodo:/ }));
-    await userEvent.click(screen.getByRole('option', { name: 'Personalizado (desde / hasta)' }));
-    fireEvent.change(within(hoja).getByLabelText('Desde'), { target: { value: '2026-10-01' } });
+    expect(within(hoja).getByLabelText('Desde')).toHaveValue('2026-10-01');
     fireEvent.change(within(hoja).getByLabelText('Hasta'), { target: { value: '2026-10-31' } });
     await userEvent.click(within(hoja).getByRole('button', { name: /^Método de pago:/ }));
     await userEvent.click(screen.getByRole('option', { name: 'Bizum' }));
@@ -716,7 +719,6 @@ describe('Lista de movimientos', () => {
 
     expect(ubicacion()).toBe('/movimientos?desde=2026-10-01&hasta=2026-10-31&metodo=bizum');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Filtros (3)' })).toBeInTheDocument();
   });
 
   it('sin resultados con filtros ofrece quitarlos', async () => {
@@ -744,7 +746,8 @@ describe('Lista de movimientos', () => {
     expect(selector).toHaveAccessibleName('Periodo: Últimos 30 días');
     await userEvent.click(selector);
     const opciones = screen.getAllByRole('option').map((o) => o.textContent);
-    expect(opciones).toEqual(['Últimos 7 días', 'Últimos 30 días', 'Últimos 3 meses', 'Este año', 'Todo', 'Personalizado (desde / hasta)']);
+    // «Personalizado (desde / hasta)» no se ofrece de momento.
+    expect(opciones).toEqual(['Últimos 7 días', 'Últimos 30 días', 'Últimos 3 meses', 'Este año', 'Todo']);
     // Teclado: flecha abajo e Intro eligen la siguiente opción.
     await userEvent.keyboard('{ArrowDown}{Enter}');
     expect(ubicacion()).toBe('/movimientos?periodo=3m');
@@ -752,11 +755,6 @@ describe('Lista de movimientos', () => {
     // Con un periodo rápido no hay chip de fechas ni bloque de conciliación (eso es para fechas a mano).
     expect(screen.queryByRole('group', { name: 'Filtros activos' })).not.toBeInTheDocument();
     expect(screen.queryByTestId('conciliacion-gastos-netos')).not.toBeInTheDocument();
-    // «Personalizado» abre los filtros para elegir fechas, sin cambiar todavía el periodo.
-    await userEvent.click(screen.getByTestId('selector-periodo'));
-    await userEvent.click(screen.getByRole('option', { name: 'Personalizado (desde / hasta)' }));
-    expect(await screen.findByRole('dialog', { name: 'Filtros' })).toBeInTheDocument();
-    expect(ubicacion()).toBe('/movimientos?periodo=3m');
   });
 
   it('una tarjeta por día: la fecha encima y las filas del día dentro de la misma lista', async () => {

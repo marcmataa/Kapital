@@ -350,7 +350,6 @@ export default {
   'periodo.todo': 'Todo',
   'periodo.personalizado': 'Personalizado (desde / hasta)',
   'periodo.personalizadoCorto': 'Personalizado',
-  'tipos.etiqueta': 'Tipo de movimiento',
   'tipos.titulo': 'Tipo de movimiento',
   'tipos.todos': 'Todos',
   'tipos.solo.gasto': 'Solo gastos',

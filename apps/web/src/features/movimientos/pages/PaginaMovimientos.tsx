@@ -1,6 +1,6 @@
-import { useEffect, useId, useMemo, useState, type MouseEvent } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { ChevronDown, Plus, Search, SlidersHorizontal } from 'lucide-react';
+import { ChevronDown, Search, SlidersHorizontal } from 'lucide-react';
 import { useHoyUsuario } from '@/shared/hooks/useHoyUsuario';
 import { useIdioma, useT } from '@/shared/i18n';
 import { CabeceraPagina } from '@/shared/layout';
@@ -14,13 +14,12 @@ import { AvisoRevision } from '../components/AvisoRevision';
 import { ConciliacionGastosNetos } from '../components/ConciliacionGastosNetos';
 import { DetalleMovimiento } from '../components/DetalleMovimiento';
 import { FiltrosActivos } from '../components/FiltrosActivos';
-import { CONSULTA_ESCRITORIO, FilaMovimiento } from '../components/FilaMovimiento';
-import { NuevoMovimiento } from '../components/NuevoMovimiento';
+import { FilaMovimiento } from '../components/FilaMovimiento';
 import { PanelFiltros, cambiosLimpios, type CambiosPanel } from '../components/PanelFiltros';
-import { PastillaTipo } from '../components/PastillaTipo';
 import { ResumenFiltro } from '../components/ResumenFiltro';
 import { ResumenPeriodo } from '../components/ResumenPeriodo';
 import { SelectorPeriodo } from '../components/SelectorPeriodo';
+import { useAlto } from '../hooks/useAlto';
 import { useCatalogos } from '../hooks/useCatalogos';
 import {
   FILTROS_VACIOS,
@@ -38,17 +37,13 @@ import { recordarLista } from '../lib/rutaLista';
 import { esUuid } from '../lib/tipos';
 
 const ESPERA_BUSQUEDA_MS = 300;
-const SIN_PARAMS = new URLSearchParams();
-
-function esEscritorio(): boolean {
-  return typeof window.matchMedia === 'function' && window.matchMedia(CONSULTA_ESCRITORIO).matches;
-}
 
 export default function PaginaMovimientos() {
   const t = useT('movimientos');
   const tc = useT('common');
   const { locale } = useIdioma();
   const { hoy } = useHoyUsuario();
+  const [cabecera, altoCabecera] = useAlto<HTMLDivElement>();
   const [params, setParams] = useSearchParams();
   const filtros = useMemo(() => filtrosDesdeParams(params), [params]);
   // El periodo («Este mes»…) se resuelve en fechas contra hoy.
@@ -160,14 +155,6 @@ export default function PaginaMovimientos() {
   const tramo = tramoResumen(consulta, hoy, inicioDatos);
   const comparable = filtros.periodo !== null && filtros.periodo !== 'todo';
   const anterior = filtros.periodo === null ? null : rangoAnterior(filtros.periodo, hoy, inicioDatos);
-
-  // Nuevo movimiento en escritorio: modal sobre la lista (no se pierde la lista ni los filtros).
-  const [nuevoAbierto, setNuevoAbierto] = useState(false);
-  const abrirNuevo = (e: MouseEvent<HTMLAnchorElement>) => {
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0 || !esEscritorio()) return;
-    e.preventDefault();
-    setNuevoAbierto(true);
-  };
 
   const hrefDetalle = (id: string) => `/movimientos/${id}`;
 
@@ -307,62 +294,49 @@ export default function PaginaMovimientos() {
   }
 
   return (
-    // Escritorio: la página ocupa la altura de la ventana; solo se desliza la lista y el resumen
-    // queda siempre entero a la vista. Móvil: todo en una columna, con el scroll de la página.
-    <div className="flex flex-col gap-4 lg:h-[calc(100dvh-4.5rem)]">
-      <CabeceraPagina
-        titulo={t('titulo')}
-        descripcion={t('descripcion')}
-        acciones={
-          // En móvil ya está el «+» central de la barra inferior.
-          <Link
-            to="/movimientos/nuevo"
-            onClick={abrirNuevo}
-            className={cx(clasesBoton('primario'), 'hidden lg:inline-flex')}
+    // Se desliza la página entera, como en el resto de la app. En escritorio, la cabecera con la
+    // búsqueda y los filtros se queda arriba (sticky) y el resumen, a la altura de la lista, se pega
+    // justo debajo de ella: al bajar no se pierde ninguno de los dos. Móvil: una columna, sin nada pegado.
+    <div className="flex flex-col gap-4" style={{ ['--alto-cabecera-mov' as string]: `${altoCabecera}px` }}>
+      <div ref={cabecera} className="flex flex-col gap-4 lg:sticky lg:top-0 lg:z-(--z-nav) lg:-mt-8 lg:bg-fondo lg:pt-8 lg:pb-2">
+        {/* Sin botón «Nuevo movimiento»: ya está el «+» de la barra inferior (y el atajo N). */}
+        <CabeceraPagina titulo={t('titulo')} descripcion={t('descripcion')} centrado />
+
+        {/* Búsqueda, periodo y filtros en una fila (en móvil, la búsqueda ocupa la primera línea). */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <label className="flex h-11 min-w-0 flex-[1_1_100%] items-center gap-2.5 rounded-xl border border-borde bg-superficie px-3.5 text-tenue focus-within:ring-2 focus-within:ring-acento sm:flex-[1_1_14rem]">
+            <Search aria-hidden="true" className="size-4 shrink-0" />
+            <span className="sr-only">{t('lista.buscar')}</span>
+            <input
+              type="search"
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder={t('lista.buscarPlaceholder')}
+              maxLength={200}
+              enterKeyHint="search"
+              className="min-w-0 flex-1 bg-transparent text-base text-texto placeholder:text-tenue focus:outline-none sm:text-[15px]"
+            />
+          </label>
+          <SelectorPeriodo valor={filtros.periodo} onCambiar={cambiarPeriodo} className="flex-1 sm:flex-none" />
+          <Button
+            variante="secundario"
+            onClick={abrirFiltros}
+            aria-expanded={hojaAbierta}
+            aria-haspopup="dialog"
+            icono={<SlidersHorizontal aria-hidden="true" className="size-4" />}
+            className="h-11 flex-1 sm:flex-none"
           >
-            <Plus aria-hidden="true" className="size-4" />
-            {t('lista.nuevo')}
-          </Link>
-        }
-      />
+            {nFiltros > 0 ? t('filtros.botonActivos', { n: nFiltros }) : t('filtros.boton')}
+            <ChevronDown aria-hidden="true" className="size-4 text-apagado" />
+          </Button>
+        </div>
 
-      {/* Búsqueda, periodo y filtros en una fila (en móvil, la búsqueda ocupa la primera línea). */}
-      <div className="flex flex-wrap items-center gap-2.5">
-        <label className="flex h-11 min-w-0 flex-[1_1_100%] items-center gap-2.5 rounded-xl border border-borde bg-superficie px-3.5 text-tenue focus-within:ring-2 focus-within:ring-acento sm:flex-[1_1_14rem]">
-          <Search aria-hidden="true" className="size-4 shrink-0" />
-          <span className="sr-only">{t('lista.buscar')}</span>
-          <input
-            type="search"
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-            placeholder={t('lista.buscarPlaceholder')}
-            maxLength={200}
-            enterKeyHint="search"
-            className="min-w-0 flex-1 bg-transparent text-base text-texto placeholder:text-tenue focus:outline-none sm:text-[15px]"
-          />
-        </label>
-        <SelectorPeriodo valor={filtros.periodo} onCambiar={cambiarPeriodo} onPersonalizar={abrirFiltros} className="flex-1 sm:flex-none" />
-        <Button
-          variante="secundario"
-          onClick={abrirFiltros}
-          aria-expanded={hojaAbierta}
-          aria-haspopup="dialog"
-          icono={<SlidersHorizontal aria-hidden="true" className="size-4" />}
-          className="h-11 flex-1 sm:flex-none"
-        >
-          {nFiltros > 0 ? t('filtros.botonActivos', { n: nFiltros }) : t('filtros.boton')}
-          <ChevronDown aria-hidden="true" className="size-4 text-apagado" />
-        </Button>
+        <AvisoRevision />
+
+        <FiltrosActivos filtros={filtros} catalogos={catalogos} onQuitar={(cambios) => actualizar(cambios)} />
       </div>
-
-      <AvisoRevision />
-
-      <FiltrosActivos filtros={filtros} catalogos={catalogos} onQuitar={(cambios) => actualizar(cambios)} />
-
-      <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1 lg:flex-row">
-        {/* Columna de la lista: en escritorio, con su propio scroll. */}
-        <div className="flex min-w-0 flex-[999_1_28rem] flex-col gap-4 lg:min-h-0 lg:overflow-y-auto lg:pr-2 lg:pb-2">
-          <PastillaTipo tipos={filtros.tipos} onCambiar={(tipos) => actualizar({ tipos })} />
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
+        <div className="flex min-w-0 flex-[999_1_28rem] flex-col gap-4">
           {/* Destino del KPI de Inicio (S4-02): en móvil y en escritorio. */}
           {periodoConciliable && <ConciliacionGastosNetos desde={periodoConciliable.desde} hasta={periodoConciliable.hasta} />}
           <section
@@ -378,7 +352,7 @@ export default function PaginaMovimientos() {
         </div>
         <aside
           aria-label={detalle !== null ? t('detalle.titulo') : t('resumen.titulo')}
-          className="hidden min-w-0 flex-[1_1_20rem] self-start rounded-2xl border border-borde bg-superficie p-5 lg:block lg:max-h-full lg:overflow-y-auto"
+          className="hidden min-w-0 flex-[1_1_20rem] self-start rounded-2xl border border-borde bg-superficie p-5 lg:sticky lg:top-[calc(var(--alto-cabecera-mov)+1rem)] lg:block lg:max-h-[calc(100dvh-var(--alto-cabecera-mov)-2.5rem)] lg:overflow-y-auto"
         >
           {detalle !== null ? (
             <DetalleMovimiento
@@ -434,15 +408,10 @@ export default function PaginaMovimientos() {
           key={clavePanel}
           id={idFormFiltros}
           filtros={filtros}
-          rango={{ desde: consulta.desde, hasta: consulta.hasta }}
           cuentas={catalogos.cuentas}
           categorias={catalogos.categorias}
           onAplicar={aplicarPanel}
         />
-      </Sheet>
-
-      <Sheet abierto={nuevoAbierto} onCerrar={() => setNuevoAbierto(false)} titulo={t('nuevo.titulo')}>
-        {nuevoAbierto && <NuevoMovimiento params={SIN_PARAMS} onTerminar={() => setNuevoAbierto(false)} />}
       </Sheet>
     </div>
   );
