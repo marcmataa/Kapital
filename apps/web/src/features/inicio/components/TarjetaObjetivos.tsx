@@ -12,7 +12,7 @@ import { restauracionScroll } from '../hooks/useVueltaAObjetivos';
 import { iconoObjetivo } from '../lib/iconosObjetivo';
 import { precargarPaginaObjetivos } from '../precarga';
 import { estadoObjetivo, objetivosDeInicio } from '../lib/objetivos';
-import { BarraObjetivo, enRojo, PastillaEstado } from './BarraObjetivo';
+import { BarraObjetivo, enRojo, PastillaEstado, TextoEstado } from './BarraObjetivo';
 import { ErrorCarga, Esqueleto } from './Estados';
 import { FormObjetivo } from './FormObjetivo';
 
@@ -108,7 +108,8 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
   const cerrarAlta = () => setFormAbierto(false);
   // «Ver todos los objetivos» a la vista: se precarga /objetivos.
   const enlaceVerTodos = useRef<HTMLAnchorElement>(null);
-  const hayEnlace = limite !== undefined && (progreso.currentData?.length ?? 0) > 0;
+  // Solo si hay más objetivos de los que caben en Inicio.
+  const hayEnlace = limite !== undefined && (progreso.currentData?.length ?? 0) > limite;
   useEffect(() => {
     const el = enlaceVerTodos.current;
     if (!hayEnlace || !el) return;
@@ -127,7 +128,9 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
   const [errorEliminar, setErrorEliminar] = useState<string | null>(null);
   const [eliminarObjetivo, estadoEliminar] = useEliminarObjetivoMutation();
 
-  const { nombre, progreso: textoProgreso, detalle, categoriaDe } = useTextosObjetivo();
+  // En Inicio (con límite), filas compactas e importes redondos sin «,00». /objetivos, sin cambios.
+  const compacto = limite !== undefined;
+  const { nombre, progreso: textoProgreso, detalle, categoriaDe, euros } = useTextosObjetivo(compacto);
 
   const datos = progreso.currentData;
   const { pathname, search } = useLocation();
@@ -191,6 +194,52 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
               const texto = textoProgreso(o);
               const textoEstado = t(`objetivos.estado.${estado}`);
               const { icono: Icono, origen } = iconoObjetivo(o, categoriaDe(o));
+              const lectura = [texto, textoEstado, ...(linea === null ? [] : [linea])].join(' · ');
+              const colorCifras = enRojo(estado) ? 'text-negativo' : 'text-apagado';
+              // Inicio: fila compacta (~64 px) de icono en círculo y tres líneas: título, barra fina y
+              // «actual / objetivo» con el estado. El detalle se ve al abrir el objetivo.
+              if (compacto) {
+                return (
+                  <li
+                    key={o.objetivo_id}
+                    data-testid="objetivo"
+                    className="relative flex min-w-0 items-center gap-3 border-t border-borde py-2.5"
+                  >
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-acento-suave">
+                      <Icono
+                        aria-hidden="true"
+                        data-testid="icono-objetivo"
+                        data-icono={origen}
+                        strokeWidth={1.75}
+                        className="size-5 text-acento"
+                      />
+                    </span>
+                    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                      <button
+                        type="button"
+                        aria-haspopup="dialog"
+                        aria-label={t('objetivos.editar', { objetivo: titulo })}
+                        onClick={() => setEditando(o)}
+                        className="block min-w-0 truncate rounded-lg text-left text-sm leading-5 font-semibold text-texto after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-acento"
+                      >
+                        {titulo}
+                      </button>
+                      <BarraObjetivo fina objetivo={o} estado={estado} etiqueta={titulo} texto={lectura} />
+                      <div className="flex min-w-0 items-center justify-between gap-2">
+                        {/*
+                          Si no cabe todo, el estado se queda entero y «/ objetivo» baja a una segunda
+                          línea oculta (flex-wrap + alto de una línea): solo queda el importe actual.
+                        */}
+                        <span data-testid="cifras-objetivo" className={cx('cifras flex h-4 min-w-0 flex-wrap overflow-hidden text-xs leading-4', colorCifras)}>
+                          <span className="shrink-0 whitespace-nowrap">{euros(o.actual)}</span>
+                          <span className="shrink-0 whitespace-nowrap">&nbsp;/ {euros(o.importe)}</span>
+                        </span>
+                        <TextoEstado estado={estado} />
+                      </div>
+                    </div>
+                  </li>
+                );
+              }
               return (
                 <li
                   key={o.objetivo_id}
@@ -223,13 +272,10 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
                       objetivo={o}
                       estado={estado}
                       etiqueta={titulo}
-                      texto={[texto, textoEstado, ...(linea === null ? [] : [linea])].join(' · ')}
+                      texto={lectura}
                     />
                     {linea !== null && (
-                      <p
-                        data-testid="detalle-objetivo"
-                        className={cx('cifras text-xs', enRojo(estado) ? 'text-negativo' : 'text-apagado')}
-                      >
+                      <p data-testid="detalle-objetivo" className={cx('cifras text-xs', colorCifras)}>
                         {linea}
                       </p>
                     )}
@@ -241,7 +287,7 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
         )}
 
         {/* En Inicio, al pie y centrado: el listado completo con su gestión. */}
-        {limite !== undefined && datos !== undefined && datos.length > 0 && (
+        {hayEnlace && (
           <div className="-mt-1 border-t border-borde pt-1">
             <Link
               ref={enlaceVerTodos}
@@ -285,6 +331,18 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
         titulo={<TituloDialogo texto={t('form.tituloEditar')} />}
         className={CLASE_DIALOGO_FORMULARIO}
       >
+        {/* Al abrir el objetivo: su progreso, estado y la frase de detalle (en Inicio no se ven en la fila). */}
+        {editando !== null && (
+          <div data-testid="resumen-edicion" className="mb-4 flex flex-col gap-1.5 rounded-xl bg-superficie-2 px-3 py-2.5">
+            <div className="flex items-center justify-between gap-2 text-[13px]">
+              <span className={cx('cifras', enRojo(estadoObjetivo(editando, hoy)) ? 'text-negativo' : 'text-apagado')}>
+                {textoProgreso(editando)}
+              </span>
+              <PastillaEstado estado={estadoObjetivo(editando, hoy)} />
+            </div>
+            {detalle(editando) !== null && <p className="cifras text-xs text-apagado">{detalle(editando)}</p>}
+          </div>
+        )}
         {editando !== null && (
           <FormularioDialogo
             objetivo={{

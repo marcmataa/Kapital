@@ -340,6 +340,8 @@ function UbicacionCompleta() {
 }
 
 describe('Vuelta desde /objetivos a la sección de Objetivos de Inicio', () => {
+  /** «Ver todos los objetivos» solo aparece con más de 3 objetivos. */
+  const masDeTres = () => [1, 2, 3, 4].map((n) => ({ ...PROGRESO_LIMITE, objetivo_id: `o${n}` }));
   const pintarApp = (ruta: string) =>
     renderConApp(
       <>
@@ -361,7 +363,7 @@ describe('Vuelta desde /objetivos a la sección de Objetivos de Inicio', () => {
   });
 
   it('«Ver todos los objetivos» abre /objetivos arriba del todo, sin hash y sin desplazarse a la sección', async () => {
-    escenario({ progreso: [PROGRESO_LIMITE] });
+    escenario({ progreso: masDeTres() });
     pintarApp('/?mes=2026-09');
     await userEvent.click(await screen.findByRole('link', { name: 'Ver todos los objetivos' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Objetivos' })).toBeInTheDocument();
@@ -371,14 +373,14 @@ describe('Vuelta desde /objetivos a la sección de Objetivos de Inicio', () => {
   });
 
   it('entrada directa a /objetivos: también arriba del todo', async () => {
-    escenario({ progreso: [PROGRESO_LIMITE] });
+    escenario({ progreso: masDeTres() });
     pintarApp('/objetivos');
     await screen.findByRole('heading', { level: 1, name: 'Objetivos' });
     expect(arriba).toHaveBeenCalledWith(0, 0);
   });
 
   it('«Ver todos» → «Volver»: vuelve atrás, al mismo ?mes= y a #objetivos, y se desplaza a la sección', async () => {
-    escenario({ progreso: [PROGRESO_LIMITE] });
+    escenario({ progreso: masDeTres() });
     pintarApp('/?mes=2026-09');
     await userEvent.click(await screen.findByRole('link', { name: 'Ver todos los objetivos' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Objetivos' })).toBeInTheDocument();
@@ -392,7 +394,7 @@ describe('Vuelta desde /objetivos a la sección de Objetivos de Inicio', () => {
   });
 
   it('entrada directa a /objetivos: «Volver» lleva a /#objetivos', async () => {
-    escenario({ progreso: [PROGRESO_LIMITE] });
+    escenario({ progreso: masDeTres() });
     pintarApp('/objetivos');
     await userEvent.click(await screen.findByRole('button', { name: 'Volver' }));
     await waitFor(() => expect(desplazar).toHaveBeenCalledTimes(1));
@@ -413,7 +415,7 @@ describe('Vuelta desde /objetivos a la sección de Objetivos de Inicio', () => {
   });
 
   it('tres idas y vueltas seguidas (flecha, flecha, flecha): siempre vuelve a Objetivos y sin hash al final', async () => {
-    escenario({ progreso: [PROGRESO_LIMITE] });
+    escenario({ progreso: masDeTres() });
     pintarApp('/?mes=2026-09');
     for (let i = 1; i <= 3; i++) {
       await userEvent.click(await screen.findByRole('link', { name: 'Ver todos los objetivos' }));
@@ -427,7 +429,7 @@ describe('Vuelta desde /objetivos a la sección de Objetivos de Inicio', () => {
 
   it('mientras vuelve a #objetivos el navegador no restaura el scroll (scrollRestoration manual); al acabar, como estaba', async () => {
     window.history.scrollRestoration = 'auto';
-    escenario({ progreso: [PROGRESO_LIMITE] });
+    escenario({ progreso: masDeTres() });
     pintarApp('/?mes=2026-09#objetivos');
     await waitFor(() => expect(window.history.scrollRestoration).toBe('manual'));
     await waitFor(() => expect(desplazar).toHaveBeenCalled());
@@ -437,7 +439,7 @@ describe('Vuelta desde /objetivos a la sección de Objetivos de Inicio', () => {
 
   it('«Ver todos» deja la entrada de Inicio en scrollRestoration manual antes de irse (es de cada entrada)', async () => {
     window.history.scrollRestoration = 'auto';
-    escenario({ progreso: [PROGRESO_LIMITE] });
+    escenario({ progreso: masDeTres() });
     pintarApp('/?mes=2026-09');
     await userEvent.click(await screen.findByRole('link', { name: 'Ver todos los objetivos' }));
     await screen.findByRole('heading', { level: 1, name: 'Objetivos' });
@@ -445,7 +447,7 @@ describe('Vuelta desde /objetivos a la sección de Objetivos de Inicio', () => {
   });
 
   it('una restauración tardía del scroll (no del usuario) se corrige', async () => {
-    escenario({ progreso: [PROGRESO_LIMITE] });
+    escenario({ progreso: masDeTres() });
     pintarApp('/?mes=2026-09#objetivos');
     await waitFor(() => expect(desplazar).toHaveBeenCalledTimes(1));
     Object.defineProperty(window, 'scrollY', { configurable: true, value: 1234 });
@@ -725,7 +727,7 @@ describe('PaginaInicio · selector de mes', () => {
     escenario({ progreso: [PROGRESO_AHORRO] });
     pintarEn('/?mes=2026-09');
     expect(await screen.findByText('Objetivos de este mes')).toBeInTheDocument();
-    await screen.findByRole('progressbar', { name: /^Ahorrar 500,00\s€ al mes$/ });
+    await screen.findByRole('progressbar', { name: /^Ahorrar 500\s€ al mes$/ });
     // progreso_objetivos se pide con hoy (19/10), no con el mes que se mira.
     const llamadas = sb.llamadas.filter((l) => l.origen === 'rpc:progreso_objetivos');
     expect(llamadas.map((l) => l.args)).toEqual([{ p_hoy: '2026-10-19' }]);
@@ -952,12 +954,14 @@ describe('PaginaInicio · objetivos en Inicio (hasta 3)', () => {
     const filas = await screen.findAllByTestId('objetivo');
     expect(filas).toHaveLength(3);
     const texto = (e: HTMLElement) => (e.textContent ?? '').replace(/\s+/g, ' ');
-    expect(texto(filas[0] as HTMLElement)).toContain('Ahorrar 500,00 € al mes');
-    expect(texto(filas[0] as HTMLElement)).toContain('342,00 € / 500,00 €');
-    expect(texto(filas[0] as HTMLElement)).toContain('Te faltan 158,00 € · quedan 13 días · necesitas ahorrar 12,15 €/día');
-    expect(texto(filas[1] as HTMLElement)).toContain('Ocio por debajo de 200,00 €');
-    expect(texto(filas[1] as HTMLElement)).toContain('Te has pasado 15,00 €');
-    expect(texto(filas[2] as HTMLElement)).toContain('Ropa por debajo de 200,00 €');
+    // Compactas: importes redondos sin «,00», «actual / objetivo» con el estado y sin frase de detalle.
+    expect(texto(filas[0] as HTMLElement)).toContain('Ahorrar 500 € al mes');
+    expect(within(filas[0] as HTMLElement).getByTestId('cifras-objetivo').textContent?.replace(/\s+/g, ' ')).toBe('342 € / 500 €');
+    expect(within(filas[0] as HTMLElement).getByTestId('estado-objetivo')).toHaveTextContent('En camino');
+    expect(texto(filas[0] as HTMLElement)).not.toContain('Te faltan');
+    expect(texto(filas[1] as HTMLElement)).toContain('Ocio por debajo de 200 €');
+    expect(texto(filas[1] as HTMLElement)).not.toContain('Te has pasado');
+    expect(texto(filas[2] as HTMLElement)).toContain('Ropa por debajo de 200 €');
     // Icono de línea por tipo/categoría: hucha, ticket (ocio), camiseta (ropa).
     expect(screen.getAllByTestId('icono-objetivo').map((i) => i.getAttribute('data-icono'))).toEqual(['ahorro', 'ocio', 'ropa']);
     // En el verde de acento de la app (el del + central y los enlaces de acento).
@@ -986,7 +990,7 @@ describe('PaginaInicio · objetivos en Inicio (hasta 3)', () => {
     expect(fila.className).not.toMatch(/first:border-t-0/);
     expect(within(fila).queryByTestId('acciones-objetivo')).not.toBeInTheDocument();
     expect(within(fila).getAllByRole('button')).toHaveLength(1);
-    await userEvent.click(within(fila).getByRole('button', { name: /^Editar el objetivo «Ahorrar 500,00\s€ al mes»$/ }));
+    await userEvent.click(within(fila).getByRole('button', { name: /^Editar el objetivo «Ahorrar 500\s€ al mes»$/ }));
     const edicion = screen.getByRole('dialog', { name: 'Editar objetivo' });
     await userEvent.click(within(edicion).getByRole('button', { name: 'Eliminar objetivo' }));
     expect(screen.getByRole('dialog', { name: 'Eliminar objetivo' })).toBeInTheDocument();
