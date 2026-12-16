@@ -95,7 +95,9 @@ export function UltimosMovimientos({ ajustarAlto = false }: Props) {
       // Se mide la posición de la lista, no su alto: así no depende de las filas ya pintadas.
       const inicioLista = ul.getBoundingClientRect().top - tarjeta.getBoundingClientRect().top;
       const estilo = getComputedStyle(tarjeta);
-      const margenInferior = (parseFloat(estilo.paddingBottom) || 0) + (parseFloat(estilo.borderBottomWidth) || 0);
+      // Píxeles de CSS ('20px'), no importes.
+      const px = (v: string) => Number(v.replace('px', '')) || 0;
+      const margenInferior = px(estilo.paddingBottom) + px(estilo.borderBottomWidth);
       const disponible = celda.getBoundingClientRect().height - inicioLista - margenInferior;
       const natural = fila.getBoundingClientRect().height;
       if (natural <= 0 || disponible <= 0) return;
