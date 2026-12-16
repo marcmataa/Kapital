@@ -1,9 +1,24 @@
-import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
-import { ArrowLeftRight, Receipt, Scale, Undo2, Wallet } from 'lucide-react';
-import type { Categoria } from '@/shared/api/catalogos';
+import { useId, useRef, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  ArrowLeftRight,
+  Banknote,
+  ChevronDown,
+  CreditCard,
+  Receipt,
+  RefreshCw,
+  Scale,
+  Send,
+  Smartphone,
+  Undo2,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react';
+import type { Categoria, Cuenta } from '@/shared/api/catalogos';
 import { useNombreCategoria } from '@/shared/hooks/useNombreCategoria';
-import { useT } from '@/shared/i18n';
+import { useNombreCuenta } from '@/shared/hooks/useNombreCuenta';
+import { useIdioma, useT } from '@/shared/i18n';
 import { cx } from '@/shared/lib/cx';
+import { BankLogo } from '@/shared/ui';
 import { IconoCategoria } from '@/shared/ui/IconoCategoria';
 import { TIPOS, type MetodoPago, type TipoMovimiento } from '../lib/tipos';
 
@@ -25,12 +40,21 @@ export function useRoving(total: number, elegir: (i: number) => void) {
   return { mover, registrar, refs };
 }
 
-const ICONO_TIPO: Record<TipoMovimiento, typeof Receipt> = {
+const ICONO_TIPO: Record<TipoMovimiento, LucideIcon> = {
   gasto: Receipt,
   ingreso: Wallet,
   devolucion: Undo2,
   traspaso: ArrowLeftRight,
   ajuste: Scale,
+};
+
+export const ICONO_METODO: Record<MetodoPago, LucideIcon> = {
+  tarjeta: CreditCard,
+  apple_pay: Smartphone,
+  efectivo: Banknote,
+  transferencia: ArrowLeftRight,
+  bizum: Send,
+  domiciliacion: RefreshCw,
 };
 
 interface PropsTipo {
@@ -39,10 +63,7 @@ interface PropsTipo {
   deshabilitado?: boolean;
 }
 
-/**
- * Tipo de movimiento con etiquetas completas («Devolución») e icono. En móvil se desliza en
- * horizontal si no cabe (nada de abreviaturas).
- */
+/** Tipo de movimiento: un control de 5 partes iguales, icono encima del texto (nada de abreviaturas). */
 export function SelectorTipo({ valor, onChange, deshabilitado = false }: PropsTipo) {
   const t = useT('movimientos');
   const { mover, registrar } = useRoving(TIPOS.length, (i) => {
@@ -54,7 +75,7 @@ export function SelectorTipo({ valor, onChange, deshabilitado = false }: PropsTi
       role="radiogroup"
       aria-label={t('tipo.etiqueta')}
       aria-disabled={deshabilitado || undefined}
-      className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] sm:mx-0 sm:px-0"
+      className="grid grid-cols-5 gap-0.5 rounded-2xl border border-borde bg-superficie-2 p-1 sm:gap-1"
     >
       {TIPOS.map((tipo, i) => {
         const Icono = ICONO_TIPO[tipo];
@@ -72,16 +93,16 @@ export function SelectorTipo({ valor, onChange, deshabilitado = false }: PropsTi
             }}
             onKeyDown={(e) => mover(e, i)}
             className={cx(
-              'flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm font-medium whitespace-nowrap transition-colors sm:flex-1 sm:justify-center sm:px-2',
+              'flex min-w-0 flex-col items-center gap-1 rounded-xl border px-0 py-2 text-[11px] font-medium tracking-tight transition-colors sm:text-sm sm:tracking-normal',
               'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento',
               activo
-                ? 'border-acento bg-acento text-sobre-acento'
-                : 'border-borde-input text-texto hover:bg-superficie-2',
+                ? 'border-acento-borde bg-acento-suave text-acento'
+                : 'border-transparent text-apagado hover:bg-superficie-3 hover:text-texto',
               deshabilitado && !activo && 'opacity-50',
             )}
           >
-            <Icono aria-hidden="true" className="size-4 shrink-0" />
-            {t(`tipo.${tipo}`)}
+            <Icono aria-hidden="true" className="size-5 shrink-0" />
+            <span className="whitespace-nowrap">{t(`tipo.${tipo}`)}</span>
           </button>
         );
       })}
@@ -101,25 +122,20 @@ interface PropsCategoria {
 }
 
 /**
- * Deslizador horizontal de chips de categoría con su icono (radiogroup), en el orden de
- * Configuración (lo decide quien la usa). La elegida (o la sugerida) se desplaza a la vista.
+ * Categorías en cuadrícula, todas a la vista (radiogroup), en el orden de Configuración:
+ * 4 columnas en móvil y 6 en ordenador; 3 si hay 3 o menos.
  */
 export function SelectorCategoria({ etiqueta, categorias, valor, onChange, sugerida = null, error, ayuda }: PropsCategoria) {
   const t = useT('movimientos');
+  const { locale } = useIdioma();
   const nombre = useNombreCategoria();
   const id = useId();
   const idError = `${id}-error`;
   const idAyuda = `${id}-ayuda`;
-  const { mover, registrar, refs } = useRoving(categorias.length, (i) => {
+  const { mover, registrar } = useRoving(categorias.length, (i) => {
     const c = categorias[i];
     if (c) onChange(c.id);
   });
-  const indiceElegida = categorias.findIndex((c) => c.id === valor);
-  useEffect(() => {
-    if (indiceElegida < 0) return;
-    // scrollIntoView no existe en jsdom; en el navegador, solo se mueve el deslizador.
-    refs.current[indiceElegida]?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
-  }, [indiceElegida, refs]);
   // Si no hay ninguna elegida, la primera es la que recibe el foco con Tab.
   const tabulable = categorias.some((c) => c.id === valor) ? valor : categorias[0]?.id;
   const describe = [ayuda !== undefined ? idAyuda : null, error ? idError : null].filter(Boolean).join(' ');
@@ -134,7 +150,7 @@ export function SelectorCategoria({ etiqueta, categorias, valor, onChange, suger
         aria-labelledby={`${id}-etiqueta`}
         aria-describedby={describe || undefined}
         aria-invalid={error ? true : undefined}
-        className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:scroll-px-0 sm:px-0"
+        className={cx('grid gap-1 sm:gap-1.5', categorias.length <= 3 ? 'grid-cols-3' : 'grid-cols-4 sm:grid-cols-6')}
       >
         {categorias.map((c, i) => {
           const activa = c.id === valor;
@@ -149,17 +165,17 @@ export function SelectorCategoria({ etiqueta, categorias, valor, onChange, suger
               onClick={() => onChange(c.id)}
               onKeyDown={(e) => mover(e, i)}
               className={cx(
-                'flex min-h-11 max-w-[11rem] shrink-0 snap-start items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-sm whitespace-nowrap transition-colors',
+                'relative flex min-w-0 flex-col items-center gap-1.5 rounded-xl border px-0 pt-2 pb-1.5 text-center text-[11px] leading-tight sm:px-1 sm:text-xs transition-colors',
                 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento',
                 activa
                   ? 'border-acento bg-acento-suave font-semibold text-texto'
-                  : 'border-borde-input text-texto hover:bg-superficie-2',
+                  : 'border-transparent text-apagado hover:bg-superficie-2 hover:text-texto',
               )}
             >
-              <IconoCategoria categoria={c} tamano="sm" className="size-7" />
-              <span className="min-w-0 flex-1 truncate">{nombre(c)}</span>
+              <IconoCategoria categoria={c} className="size-10 rounded-xl" />
+              <span lang={locale} className="max-w-full hyphens-auto">{nombre(c)}</span>
               {c.id === sugerida && (
-                <span className="shrink-0 rounded-full bg-acento-suave px-1.5 text-[11px] font-medium text-acento">
+                <span className="absolute -top-1.5 right-0.5 rounded-full bg-acento px-1.5 text-[10px] font-semibold text-sobre-acento">
                   {t('form.sugerida')}
                 </span>
               )}
@@ -187,57 +203,129 @@ export function SelectorCategoria({ etiqueta, categorias, valor, onChange, suger
   );
 }
 
+/** Tarjeta con filas (icono, nombre, valor) del formulario: cuenta, método, fecha, notas. */
+export function TarjetaFilas({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div className={cx('flex flex-col divide-y divide-borde rounded-2xl border border-borde bg-superficie-2/50', className)}>
+      {children}
+    </div>
+  );
+}
+
+interface PropsFila {
+  icono: LucideIcon;
+  etiqueta: ReactNode;
+  /** id del control: la etiqueta lo nombra. Sin él, la etiqueta es solo texto. */
+  htmlFor?: string | undefined;
+  error?: string | undefined;
+  idError?: string | undefined;
+  children: ReactNode;
+}
+
+/** Fila de la tarjeta: icono, nombre y el control a la derecha; el error debajo. */
+export function FilaFormulario({ icono: Icono, etiqueta, htmlFor, error, idError, children }: PropsFila) {
+  const clases = 'flex shrink-0 items-center gap-2.5 text-[15px] text-apagado sm:w-32';
+  return (
+    <div className="flex flex-col px-3.5">
+      <div className="flex min-h-14 items-center sm:min-h-12 gap-3">
+        {htmlFor !== undefined ? (
+          <label htmlFor={htmlFor} className={clases}>
+            <Icono aria-hidden="true" className="size-5 shrink-0" />
+            <span className="w-16 sm:w-auto">{etiqueta}</span>
+          </label>
+        ) : (
+          <span className={clases}>
+            <Icono aria-hidden="true" className="size-5 shrink-0" />
+            <span className="w-16 sm:w-auto">{etiqueta}</span>
+          </span>
+        )}
+        <div className="flex min-w-0 flex-1 items-center gap-2">{children}</div>
+      </div>
+      {error && (
+        <p id={idError} className="pb-2.5 text-xs font-medium text-negativo">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+type PropsSelectFila = Omit<ComponentProps<'select'>, 'className'> & {
+  icono: LucideIcon;
+  etiqueta: ReactNode;
+  /** Logo o icono delante del valor elegido. */
+  adorno?: ReactNode;
+  error?: string | undefined;
+};
+
+/** <select> nativo (mejor en iPhone) dentro de una fila de la tarjeta, con su adorno a la izquierda. */
+export function SelectFila({ icono, etiqueta, adorno, error, children, id, ...resto }: PropsSelectFila) {
+  const generado = useId();
+  const idControl = id ?? generado;
+  const idError = `${idControl}-error`;
+  return (
+    <FilaFormulario icono={icono} etiqueta={etiqueta} htmlFor={idControl} error={error} idError={idError}>
+      {adorno}
+      <div className="relative min-w-0 flex-1">
+        <select
+          id={idControl}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? idError : undefined}
+          className="h-14 w-full sm:h-12 min-w-0 appearance-none truncate bg-transparent pr-7 text-base font-medium text-texto focus:outline-none focus-visible:underline sm:text-[15px] [&>option]:bg-superficie"
+          {...resto}
+        >
+          {children}
+        </select>
+        <ChevronDown
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 right-0 size-4 -translate-y-1/2 text-apagado"
+        />
+      </div>
+    </FilaFormulario>
+  );
+}
+
+/** Logo del banco de una cuenta (o un hueco del mismo tamaño si no hay cuenta elegida). */
+export function LogoCuenta({ cuenta }: { cuenta: Cuenta | undefined }) {
+  const nombreCuenta = useNombreCuenta();
+  if (cuenta === undefined) return <span aria-hidden="true" className="size-7 shrink-0 rounded-lg bg-superficie-3" />;
+  return <BankLogo entidad={cuenta.entidad} nombre={nombreCuenta(cuenta)} color={cuenta.color} tamano="sm" className="shrink-0" />;
+}
+
 interface PropsMetodo {
   etiqueta: string;
   metodos: readonly MetodoPago[];
   valor: MetodoPago | '';
   onChange: (metodo: MetodoPago) => void;
+  error?: string | undefined;
 }
 
-/** Fila de chips con los métodos que tienen sentido para la cuenta y el tipo (radiogroup). */
-export function SelectorMetodo({ etiqueta, metodos, valor, onChange }: PropsMetodo) {
+/** Método de pago: select como el de la cuenta, con el icono del método elegido. */
+export function SelectorMetodo({ etiqueta, metodos, valor, onChange, error }: PropsMetodo) {
   const t = useT('movimientos');
-  const id = useId();
-  const { mover, registrar } = useRoving(metodos.length, (i) => {
-    const m = metodos[i];
-    if (m) onChange(m);
-  });
-  const tabulable = metodos.includes(valor as MetodoPago) ? valor : metodos[0];
+  const Icono = valor === '' ? CreditCard : ICONO_METODO[valor];
   return (
-    <div className="flex flex-col gap-1.5">
-      <span id={`${id}-etiqueta`} className="text-sm font-medium text-texto">
-        {etiqueta}
-      </span>
-      <div
-        role="radiogroup"
-        aria-labelledby={`${id}-etiqueta`}
-        className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0"
-      >
-        {metodos.map((m, i) => {
-          const activo = m === valor;
-          return (
-            <button
-              key={m}
-              ref={registrar(i)}
-              type="button"
-              role="radio"
-              aria-checked={activo}
-              tabIndex={m === tabulable ? 0 : -1}
-              onClick={() => onChange(m)}
-              onKeyDown={(e) => mover(e, i)}
-              className={cx(
-                'shrink-0 rounded-full border px-3.5 py-1.5 text-sm whitespace-nowrap transition-colors',
-                'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento',
-                activo
-                  ? 'border-acento bg-acento-suave font-semibold text-texto'
-                  : 'border-borde-input text-texto hover:bg-superficie-2',
-              )}
-            >
-              {t(`metodo.${m}`)}
-            </button>
-          );
-        })}
-      </div>
-    </div>
+    <SelectFila
+      icono={Wallet}
+      etiqueta={etiqueta}
+      error={error}
+      adorno={
+        <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-acento-suave text-acento">
+          <Icono className="size-4" />
+        </span>
+      }
+      value={valor}
+      onChange={(e) => {
+        const m = metodos.find((x) => x === e.target.value);
+        if (m) onChange(m);
+      }}
+    >
+      {valor === '' && <option value="" disabled />}
+      {metodos.map((m) => (
+        <option key={m} value={m}>
+          {t(`metodo.${m}`)}
+        </option>
+      ))}
+    </SelectFila>
   );
 }

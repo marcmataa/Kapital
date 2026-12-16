@@ -25,6 +25,8 @@ interface Props<T extends string> {
   alinear?: 'izquierda' | 'derecha';
   className?: string | undefined;
   'data-testid'?: string;
+  /** Textos que fijan el ancho del botón (mide lo que el más largo): no cambia al elegir otra opción. */
+  medida?: readonly string[] | undefined;
 }
 
 /**
@@ -43,6 +45,7 @@ export function Desplegable<T extends string>({
   alinear = 'izquierda',
   className,
   'data-testid': testId,
+  medida,
 }: Props<T>) {
   const id = useId();
   const [abierto, setAbierto] = useState(false);
@@ -149,7 +152,19 @@ export function Desplegable<T extends string>({
             {icono}
           </span>
         )}
-        <span className={cx('min-w-0 truncate', variante === 'campo' && 'flex-1')}>{texto ?? elegida?.texto ?? ''}</span>
+        {medida !== undefined ? (
+          // Todos los textos en la misma celda, invisibles salvo el actual: el ancho es el del más largo.
+          <span className="grid min-w-0 overflow-hidden">
+            {medida.map((m) => (
+              <span key={m} aria-hidden="true" className="invisible col-start-1 row-start-1 whitespace-nowrap">
+                {m}
+              </span>
+            ))}
+            <span className="col-start-1 row-start-1 truncate">{texto ?? elegida?.texto ?? ''}</span>
+          </span>
+        ) : (
+          <span className={cx('min-w-0 truncate', variante === 'campo' && 'flex-1')}>{texto ?? elegida?.texto ?? ''}</span>
+        )}
         <ChevronDown
           aria-hidden="true"
           className={cx('size-4 shrink-0 text-apagado transition-transform', abierto && 'rotate-180', variante !== 'campo' && 'ml-auto')}

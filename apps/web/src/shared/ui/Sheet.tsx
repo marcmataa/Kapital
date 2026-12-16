@@ -14,6 +14,10 @@ interface Props {
   /** centro: modal centrado desde `sm`; derecha: panel lateral a toda altura desde `sm`. */
   lado?: 'centro' | 'derecha';
   className?: string;
+  /** false: el clic fuera no cierra (formularios largos; se cierra con X, Escape o al terminar). */
+  cerrarFuera?: boolean;
+  /** Selector del elemento que recibe el foco al abrir (por defecto, el primero enfocable). */
+  focoInicial?: string;
 }
 
 const SELECTOR_FOCO =
@@ -23,7 +27,7 @@ const SELECTOR_FOCO =
  * Hoja inferior en móvil y modal centrado desde `sm` (solo CSS, sin media queries en JS).
  * Escape y clic fuera cierran; el foco queda atrapado dentro y vuelve al disparador al cerrar.
  */
-export function Sheet({ abierto, onCerrar, titulo, children, pie, lado = 'centro', className }: Props) {
+export function Sheet({ abierto, onCerrar, titulo, children, pie, lado = 'centro', className, cerrarFuera = true, focoInicial }: Props) {
   const t = useT('common');
   const idTitulo = useId();
   const panel = useRef<HTMLDivElement>(null);
@@ -39,8 +43,23 @@ export function Sheet({ abierto, onCerrar, titulo, children, pie, lado = 'centro
     const overflowAnterior = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
-    const primero = panel.current?.querySelector<HTMLElement>(SELECTOR_FOCO);
-    (primero ?? panel.current)?.focus();
+    // Con foco pedido, el contenido (un formulario que aún carga) puede tardar: se reintenta un momento.
+    let espera: number | undefined;
+    const enfocar = (intentos: number) => {
+      const pedido = focoInicial === undefined ? null : panel.current?.querySelector<HTMLElement>(focoInicial);
+      if (pedido) {
+        pedido.focus();
+        return;
+      }
+      if (focoInicial !== undefined && intentos > 0) {
+        espera = window.setTimeout(() => enfocar(intentos - 1), 50);
+        return;
+      }
+      const primero = panel.current?.querySelector<HTMLElement>(SELECTOR_FOCO);
+      (primero ?? panel.current)?.focus();
+    };
+    if (focoInicial !== undefined) panel.current?.focus();
+    enfocar(focoInicial === undefined ? 0 : 20);
 
     const alPulsar = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -65,9 +84,10 @@ export function Sheet({ abierto, onCerrar, titulo, children, pie, lado = 'centro
     return () => {
       document.removeEventListener('keydown', alPulsar);
       document.body.style.overflow = overflowAnterior;
+      window.clearTimeout(espera);
       anterior?.focus();
     };
-  }, [abierto]);
+  }, [abierto, focoInicial]);
 
   if (!abierto) return null;
 
@@ -78,7 +98,7 @@ export function Sheet({ abierto, onCerrar, titulo, children, pie, lado = 'centro
         lado === 'derecha' ? 'sm:items-stretch sm:justify-end' : 'sm:items-center sm:p-6',
       )}
     >
-      <div className="absolute inset-0 bg-overlay backdrop-blur-sm" aria-hidden="true" onClick={onCerrar} />
+      <div className="absolute inset-0 bg-overlay backdrop-blur-sm" aria-hidden="true" onClick={cerrarFuera ? onCerrar : undefined} />
       <div
         ref={panel}
         role="dialog"
@@ -107,7 +127,10 @@ export function Sheet({ abierto, onCerrar, titulo, children, pie, lado = 'centro
             <X aria-hidden="true" className="size-5" />
           </button>
         </header>
-        <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        {/* Las variables ajustan el pie fijo de los formularios (PieFormulario) al fondo y margen de la hoja. */}
+        <div className="flex-1 overflow-y-auto px-5 py-4 has-[[data-pie-formulario]]:pb-0 [--pie-fondo:var(--color-superficie)] [--pie-margen:1.25rem]">
+          {children}
+        </div>
         {pie !== undefined && <footer className="border-t border-borde px-5 py-4">{pie}</footer>}
       </div>
     </div>,

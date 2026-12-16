@@ -1,6 +1,8 @@
 import type { FocusEvent, ReactNode, Ref } from 'react';
 import { useIdioma } from '@/shared/i18n';
 import { parsearImporteLocal, separadorDecimal } from '@/shared/lib/dinero';
+import { cx } from '@/shared/lib/cx';
+import { Field } from './Field';
 import { Input } from './Input';
 
 export { separadorDecimal };
@@ -32,6 +34,11 @@ export interface MoneyInputProps {
    * idioma al validar y al enviar (pulsar Enter no pasa por onBlur).
    */
   normalizar?: (texto: string, locale: string) => string | null;
+  /**
+   * Importe grande y centrado, con el € al lado (formularios de movimiento). El signo es solo
+   * visual: el texto sigue siendo positivo y lo decide el tipo de movimiento.
+   */
+  grande?: { signo?: '-' | '+' | null; positivo?: boolean } | undefined;
 }
 
 /**
@@ -57,9 +64,11 @@ export function MoneyInput({
   ref,
   normalizar = parsearImporteLocal,
   placeholder,
+  grande,
   ...resto
 }: MoneyInputProps) {
   const { locale } = useIdioma();
+  const marcador = placeholder ?? importeParaEditar('0.00', locale);
 
   const alSalir = (_evento: FocusEvent<HTMLInputElement>) => {
     const normalizado = normalizar(value, locale);
@@ -70,10 +79,60 @@ export function MoneyInput({
     onBlur?.();
   };
 
+  if (grande !== undefined) {
+    const { label, error, ayuda, opcional, id, disabled, className, name } = resto;
+    const tono = grande.positivo === true ? 'text-positivo' : 'text-texto';
+    return (
+      <Field
+        label={label}
+        error={error}
+        ayuda={ayuda}
+        opcional={opcional ?? false}
+        id={id}
+        className={cx('items-center text-center [&>label]:font-normal [&>label]:text-apagado', className)}
+      >
+        {(props) => (
+          <div className={cx('flex max-w-full items-baseline justify-center gap-1 font-bold tabular-nums', tono)}>
+            {grande.signo != null && (
+              <span aria-hidden="true" className={cx('text-[2.75rem] leading-none sm:text-5xl', value === '' && 'text-tenue')}>
+                {grande.signo}
+              </span>
+            )}
+            {/* El texto invisible da el ancho al campo: crece con lo que se escribe y sigue centrado. */}
+            <span className="inline-grid min-w-0 text-[2.75rem] leading-tight sm:text-5xl">
+              <span aria-hidden="true" className="invisible col-start-1 row-start-1 overflow-hidden px-0.5 whitespace-pre">
+                {value === '' ? marcador : value}
+              </span>
+              <input
+                {...props}
+                ref={ref ?? null}
+                name={name}
+                disabled={disabled}
+                placeholder={marcador}
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                enterKeyHint="done"
+                spellCheck={false}
+                value={value}
+                onChange={(e) => onChange(e.target.value)}
+                onBlur={alSalir}
+                className="col-start-1 row-start-1 w-0 min-w-full bg-transparent text-left caret-acento placeholder:text-tenue focus:outline-none"
+              />
+            </span>
+            <span aria-hidden="true" className="text-2xl font-semibold text-apagado">
+              €
+            </span>
+          </div>
+        )}
+      </Field>
+    );
+  }
+
   return (
     <Input
       {...resto}
-      placeholder={placeholder ?? importeParaEditar('0.00', locale)}
+      placeholder={marcador}
       ref={ref ?? null}
       type="text"
       inputMode="decimal"

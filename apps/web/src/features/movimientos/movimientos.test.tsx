@@ -84,6 +84,12 @@ const ubicacion = () => screen.getByTestId('ubicacion').textContent ?? '';
 const conTexto = (texto: string) => (_: string, el: Element | null) =>
   el !== null && el.children.length === 0 && (el.textContent ?? '').replace(/\s/g, ' ') === texto;
 
+/** Abre el calendario de la fecha y toca el día (nombre accesible completo, p. ej. «sábado, 17 de octubre de 2026»). */
+async function elegirFecha(dia: string) {
+  await userEvent.click(screen.getByRole('button', { name: /^Fecha:/ }));
+  await userEvent.click(within(screen.getByRole('dialog', { name: 'Fecha' })).getByRole('button', { name: dia }));
+}
+
 beforeEach(() => {
   db().llamadas.length = 0;
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -903,8 +909,9 @@ describe('Formulario', () => {
     await userEvent.type(importe, '38,5');
     await elegirCategoria('Restaurantes');
     expect(screen.getByLabelText('Sale de')).toHaveValue(ID.caixa); // principal por defecto
-    expect(screen.getByLabelText('Fecha en que ocurrió')).toHaveValue('2026-10-20'); // hoy en Madrid
-    fireEvent.change(screen.getByLabelText('Fecha en que ocurrió'), { target: { value: '2026-10-17' } });
+    expect(screen.getByRole('button', { name: 'Fecha: Mar, 20 oct' })).toBeInTheDocument(); // hoy en Madrid
+    await elegirFecha('sábado, 17 de octubre de 2026');
+    expect(screen.getByRole('button', { name: 'Fecha: Sáb, 17 oct' })).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText('Concepto'), 'Cena');
     await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
 
@@ -929,34 +936,35 @@ describe('Formulario', () => {
     responderCon([], respuestaInsert);
     renderRuta('/movimientos/nuevo');
     await userEvent.type(await screen.findByLabelText('Importe'), '0');
-    fireEvent.change(screen.getByLabelText('Fecha en que ocurrió'), { target: { value: '2026-10-21' } });
+    // Una fecha futura no se puede ni elegir: el calendario la bloquea.
+    await userEvent.click(screen.getByRole('button', { name: /^Fecha:/ }));
+    expect(screen.getByRole('button', { name: 'miércoles, 21 de octubre de 2026' })).toBeDisabled();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Fecha' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
     expect(await screen.findByText('Introduce un importe mayor que 0.')).toBeInTheDocument();
-    expect(screen.getByText('La fecha no puede ser futura: apunta el día en que ocurrió.')).toBeInTheDocument();
     expect(llamadasMovimientos('insert')).toHaveLength(0);
   });
 
   it('método según la cuenta: banco → Tarjeta (se puede cambiar, sin Efectivo); efectivo → sin preguntar', async () => {
     responderCon([]);
     renderRuta('/movimientos/nuevo');
-    const metodo = await screen.findByRole('radiogroup', { name: 'Método de pago' });
-    expect(within(metodo).getAllByRole('radio').map((r) => r.textContent)).toEqual([
+    const metodo = await screen.findByLabelText('Método');
+    expect(within(metodo).getAllByRole('option').map((r) => r.textContent)).toEqual([
       'Tarjeta',
       'Apple Pay',
       'Bizum',
       'Domiciliación',
       'Transferencia',
     ]);
-    expect(within(metodo).getByRole('radio', { name: 'Tarjeta' })).toHaveAttribute('aria-checked', 'true');
-    await userEvent.click(within(metodo).getByRole('radio', { name: 'Domiciliación' }));
-    expect(within(metodo).getByRole('radio', { name: 'Domiciliación' })).toHaveAttribute('aria-checked', 'true');
+    expect(metodo).toHaveValue('tarjeta');
+    await userEvent.selectOptions(metodo, 'domiciliacion');
+    expect(metodo).toHaveValue('domiciliacion');
     await userEvent.selectOptions(screen.getByLabelText('Sale de'), ID.efectivo);
-    expect(screen.queryByRole('radiogroup', { name: 'Método de pago' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Método')).not.toBeInTheDocument();
     // Al volver a un banco, vuelve el de por defecto (Tarjeta).
     await userEvent.selectOptions(screen.getByLabelText('Sale de'), ID.caixa);
-    expect(
-      within(await screen.findByRole('radiogroup', { name: 'Método de pago' })).getByRole('radio', { name: 'Tarjeta' }),
-    ).toHaveAttribute('aria-checked', 'true');
+    expect(await screen.findByLabelText('Método')).toHaveValue('tarjeta');
     // las cuentas cerradas no se ofrecen
     expect(within(screen.getByLabelText('Sale de')).queryByRole('option', { name: 'Banco Viejo' })).not.toBeInTheDocument();
   });
@@ -968,7 +976,7 @@ describe('Formulario', () => {
     await userEvent.type(screen.getByLabelText('Importe'), '1.258,00');
     await elegirCategoria('Nómina');
     await userEvent.selectOptions(screen.getByLabelText('Entra en'), ID.ing);
-    expect(screen.queryByRole('radiogroup', { name: 'Método de pago' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Método')).not.toBeInTheDocument();
     await userEvent.type(screen.getByLabelText('Concepto'), 'Nómina');
     await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
 
@@ -988,13 +996,13 @@ describe('Formulario', () => {
     renderRuta('/movimientos/nuevo');
     await userEvent.click(await screen.findByRole('radio', { name: 'Traspaso' }));
     expect(screen.queryByLabelText('Categoría')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText(/Método de pago/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Método')).not.toBeInTheDocument();
     await userEvent.type(screen.getByLabelText('Importe'), '100');
     await userEvent.type(screen.getByLabelText('Concepto'), 'Ahorro');
     await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
     expect(await screen.findByText('Elige una cuenta.')).toBeInTheDocument();
 
-    await userEvent.selectOptions(screen.getByLabelText('Hacia (otra cuenta tuya, distinta)'), ID.efectivo);
+    await userEvent.selectOptions(screen.getByLabelText('Hacia'), ID.efectivo);
     await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
     await waitFor(() => expect(insertado()).toBeDefined());
     expect(insertado()).toMatchObject({
@@ -1018,13 +1026,15 @@ describe('Formulario', () => {
     renderRuta(`/movimientos/nuevo?tipo=ajuste&cuenta=${ID.ing}`);
 
     expect(await screen.findByRole('radio', { name: 'Ajuste' })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByLabelText('Cuenta a corregir')).toHaveValue(ID.ing);
-    expect(screen.getByRole('note')).toHaveTextContent('No cuenta en el balance');
+    expect(screen.getByLabelText('Cuenta')).toHaveValue(ID.ing);
+    expect(screen.getByText(/No cuenta en el balance/)).toBeInTheDocument();
 
     const saldo = screen.getByLabelText('¿Cuánto tienes ahora en Banco Dos?');
     expect(saldo).toHaveFocus();
     await userEvent.type(saldo, '103,12');
-    expect(await screen.findByText(conTexto('Se creará un ajuste de +3,12 €'))).toBeInTheDocument();
+    expect(await screen.findByText(conTexto('+3,12 €'))).toBeInTheDocument();
+    expect(screen.getByText('Se creará un ajuste de')).toBeInTheDocument();
+    expect(screen.getByText(conTexto('100,00 €'))).toBeInTheDocument(); // saldo en Kapital (de la base)
     const calculo = db().llamadas.find((l) => l.tabla === 'rpc:calcular_ajuste');
     expect(paso(calculo, 'rpc')?.[1]).toEqual({ p_cuenta: ID.ing, p_saldo_real: '103.12' });
 
@@ -1032,7 +1042,7 @@ describe('Formulario', () => {
     expect(await screen.findByText('Un ajuste necesita una nota que explique el descuadre.')).toBeInTheDocument();
     expect(db().llamadas.some((l) => l.tabla === 'rpc:crear_ajuste')).toBe(false);
 
-    await userEvent.type(screen.getByLabelText(/Nota \(obligatoria\)/), 'Diferencia con el extracto');
+    await userEvent.type(screen.getByLabelText('Motivo'), 'Diferencia con el extracto');
     await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
     await waitFor(() => expect(db().llamadas.some((l) => l.tabla === 'rpc:crear_ajuste')).toBe(true));
     const creado = db().llamadas.find((l) => l.tabla === 'rpc:crear_ajuste');
@@ -1118,9 +1128,9 @@ describe('Formulario', () => {
       responderTarjeta();
       renderRuta(`/movimientos/nuevo?tipo=ajuste&cuenta=${TARJETA}`);
       await userEvent.type(await screen.findByLabelText('¿Cuánto debes ahora en Tarjeta?'), '60');
-      expect(await screen.findByText(conTexto('Se creará un ajuste de -7,49 €'))).toBeInTheDocument();
-      expect(screen.getByText(conTexto('Ahora: debes 52,51 € · Después: debes 60,00 €'))).toBeInTheDocument();
-      expect(screen.getByText(conTexto('Efecto en tu patrimonio: -7,49 €'))).toBeInTheDocument();
+      expect(await screen.findByText(conTexto('-7,49 €'))).toBeInTheDocument();
+      expect(screen.getByText(conTexto('debes 52,51 €'))).toBeInTheDocument();
+      expect(screen.getByText(conTexto('debes 60,00 €'))).toBeInTheDocument();
       expect(screen.queryByText(/pasará de deber dinero/)).not.toBeInTheDocument();
     });
 
@@ -1131,11 +1141,12 @@ describe('Formulario', () => {
       await screen.findByLabelText('¿Cuánto debes ahora en Tarjeta?');
       await userEvent.click(screen.getByRole('radio', { name: 'Tengo saldo a favor' }));
       await userEvent.type(screen.getByLabelText('¿Cuánto tienes a favor en Tarjeta?'), '52,51');
-      expect(await screen.findByText(conTexto('Ahora: debes 52,51 € · Después: 52,51 € a favor'))).toBeInTheDocument();
-      expect(screen.getByText(conTexto('Efecto en tu patrimonio: +105,02 €'))).toBeInTheDocument();
+      expect(await screen.findByText(conTexto('52,51 € a favor'))).toBeInTheDocument();
+      expect(screen.getByText(conTexto('debes 52,51 €'))).toBeInTheDocument();
+      expect(screen.getByText(conTexto('+105,02 €'))).toBeInTheDocument();
       expect(screen.getByText(/pasará de deber dinero a tener saldo a favor/)).toBeInTheDocument();
 
-      await userEvent.type(screen.getByLabelText(/Nota \(obligatoria\)/), 'Abono del comercio');
+      await userEvent.type(screen.getByLabelText('Motivo'), 'Abono del comercio');
       await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
       await waitFor(() => expect(exito).toHaveBeenCalled());
       const creado = db().llamadas.find((l) => l.tabla === 'rpc:crear_ajuste');
@@ -1173,9 +1184,9 @@ describe('Formulario', () => {
       screen.getByLabelText('Concepto'),
       screen.getByRole('radiogroup', { name: 'Categoría' }),
       screen.getByLabelText('Sale de'),
-      screen.getByLabelText('Método de pago'),
-      screen.getByLabelText('Fecha en que ocurrió'),
-      screen.getByLabelText(/^Notas/),
+      screen.getByLabelText('Método'),
+      screen.getByRole('button', { name: /^Fecha:/ }),
+      screen.getByLabelText('Notas'),
     ];
     for (let i = 1; i < campos.length; i++) {
       const anterior = campos[i - 1] as HTMLElement;
@@ -1213,10 +1224,10 @@ describe('Formulario', () => {
   it('chips «Hoy» y «Ayer» junto a la fecha', async () => {
     responderCon([]);
     renderRuta('/movimientos/nuevo');
-    const fecha = await screen.findByLabelText('Fecha en que ocurrió');
+    expect(await screen.findByRole('button', { name: 'Fecha: Mar, 20 oct' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Hoy' })).toHaveAttribute('aria-pressed', 'true');
     await userEvent.click(screen.getByRole('button', { name: 'Ayer' }));
-    expect(fecha).toHaveValue('2026-10-19');
+    expect(screen.getByRole('button', { name: 'Fecha: Lun, 19 oct' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Ayer' })).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -1350,46 +1361,40 @@ describe('Devolución: gasto original obligatorio', () => {
     await userEvent.click(await screen.findByRole('radio', { name: 'Devolución' }));
   }
 
-  /** Despliega la lista plegada de gastos recientes y la devuelve. */
+  /** La lista de gastos (sugerencias y recientes, a la vista bajo el buscador). */
   async function verRecientes() {
-    const boton = await screen.findByRole('button', { name: 'Ver gastos recientes' });
-    expect(boton).toHaveAttribute('aria-expanded', 'false');
-    await userEvent.click(boton);
-    expect(screen.getByRole('button', { name: 'Ocultar gastos recientes' })).toHaveAttribute('aria-expanded', 'true');
-    return screen.findByRole('group', { name: 'Gastos recientes' });
+    const lista = await screen.findByRole('group', { name: '¿Qué compra te devuelven?' });
+    await within(lista).findAllByRole('checkbox');
+    return lista;
   }
 
   const llamadasRegistrar = () =>
     db().llamadas.filter((l) => l.tabla === 'rpc:registrar_devoluciones').map((l) => paso(l, 'rpc')?.[1]);
 
-  it('orden: Importe → Concepto → Gasto original → Cuenta…; recientes plegados; sin selector de categoría ni «Sin vincular»', async () => {
+  it('orden: Importe → Concepto → Gasto original → Cuenta…; gastos a la vista; sin selector de categoría ni «Sin vincular»', async () => {
     responderDevolucion([]);
     await abrirDevolucion();
-    // Plegados: no se piden ni se pintan hasta pulsar el botón (Guardar queda cerca).
-    expect(screen.queryByRole('group', { name: 'Gastos recientes' })).not.toBeInTheDocument();
-    expect(llamadasBuscar().filter((a) => a.p_concepto === null && a.p_importe === null)).toHaveLength(0);
+    const recientes = await verRecientes();
     const campos = [
       screen.getByLabelText('Importe'),
       screen.getByLabelText('Concepto'),
-      screen.getByRole('heading', { name: 'Gasto original' }),
-      screen.getByRole('button', { name: 'Ver gastos recientes' }),
+      screen.getByRole('heading', { name: '¿Qué compra te devuelven?' }),
+      screen.getByLabelText('Buscar el gasto'),
+      recientes,
       screen.getByLabelText('Entra en'),
-      screen.getByLabelText(/Método de pago/),
-      screen.getByLabelText('Fecha en que ocurrió'),
+      screen.getByLabelText('Método'),
+      screen.getByRole('button', { name: /^Fecha:/ }),
       screen.getByRole('button', { name: 'Guardar' }),
     ];
     for (let i = 1; i < campos.length; i++) {
       const anterior = campos[i - 1] as HTMLElement;
       expect(anterior.compareDocumentPosition(campos[i] as HTMLElement) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
-    const recientes = await verRecientes();
+    // Nada se elige solo.
     expect(within(recientes).getByRole('checkbox', { name: /Entradas/ })).toHaveAttribute('aria-checked', 'false');
     expect(screen.queryByRole('radiogroup', { name: 'Categoría' })).not.toBeInTheDocument();
     expect(screen.queryByText('Sin vincular')).not.toBeInTheDocument();
     expect(screen.queryByText(/opcional/i, { selector: 'h2 *, h2' })).not.toBeInTheDocument();
-    expect(screen.getByText('Todavía no has elegido el gasto original.')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Ocultar gastos recientes' }));
-    expect(screen.queryByRole('group', { name: 'Gastos recientes' })).not.toBeInTheDocument();
   });
 
   it('las sugerencias llegan con su motivo y no se eligen solas; al marcar una se vincula y se guarda con la RPC', async () => {
@@ -1408,26 +1413,23 @@ describe('Devolución: gasto original obligatorio', () => {
         p_limite: 10,
       }),
     );
-    const sugerencias = await screen.findByRole('group', { name: 'Sugerencias' });
-    const sugerida = within(sugerencias).getByRole('checkbox', { name: /Pedido auriculares · Amazon/ });
-    expect(sugerida).toHaveTextContent('Mismo importe');
-    expect(sugerida.textContent?.replace(/\s/g, ' ')).toContain('15/10/2026 · Importe 24,50 € · Quedan 24,50 €');
+    const lista = await verRecientes();
+    // Primero la sugerencia y luego los recientes, sin repetirla.
+    await waitFor(() => expect(within(lista).getAllByRole('checkbox')[0]).toHaveAccessibleName(/Pedido auriculares · Amazon/));
+    expect(within(lista).getAllByRole('checkbox', { name: /Pedido auriculares/ })).toHaveLength(1);
+    const sugerida = within(lista).getByRole('checkbox', { name: /Pedido auriculares · Amazon/ });
+    expect(sugerida).toHaveAccessibleName(/15 oct · Restaurantes, Quedan 24,50\s€/);
     expect(sugerida).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByText('Todavía no has elegido el gasto original.')).toBeInTheDocument();
-    // Las sugeridas no se repiten en la lista de recientes.
-    const recientes = await verRecientes();
-    expect(within(recientes).queryByRole('checkbox', { name: /Pedido auriculares/ })).not.toBeInTheDocument();
 
     await userEvent.click(sugerida);
     expect(sugerida).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByText('Categoría: Restaurantes (la del gasto original)')).toBeInTheDocument();
     expect(screen.getByLabelText('Entra en')).toHaveValue(ID.ing);
     expect(screen.getByLabelText('Importe')).toHaveValue('24,50'); // lo escrito (formateado al salir), no lo pendiente
     // La cuenta sigue siendo editable.
     await userEvent.selectOptions(screen.getByLabelText('Entra en'), ID.caixa);
     // Métodos de una devolución con banco: transferencia (por defecto), Bizum o domiciliación.
-    const metodo = screen.getByRole('radiogroup', { name: 'Método de pago' });
-    expect(within(metodo).getAllByRole('radio').map((r) => r.textContent)).toEqual(['Transferencia', 'Bizum', 'Domiciliación']);
+    const metodo = screen.getByLabelText('Método');
+    expect(within(metodo).getAllByRole('option').map((r) => r.textContent)).toEqual(['Transferencia', 'Bizum', 'Domiciliación']);
 
     await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
     await waitFor(() => expect(llamadasRegistrar()).toHaveLength(1));
@@ -1451,9 +1453,9 @@ describe('Devolución: gasto original obligatorio', () => {
     responderDevolucion([], { sugerencias: [RAZZ, FLOJA] });
     await abrirDevolucion();
     await userEvent.type(screen.getByLabelText('Concepto'), 'entrada razz');
-    const sugerencias = await screen.findByRole('group', { name: 'Sugerencias' });
-    expect(within(sugerencias).getByRole('checkbox', { name: /Razzmatazz/ })).toHaveTextContent('Palabras en común');
-    expect(within(sugerencias).queryByRole('checkbox', { name: /Cena/ })).not.toBeInTheDocument();
+    const lista = await verRecientes();
+    expect(await within(lista).findByRole('checkbox', { name: /Razzmatazz/ })).toBeInTheDocument();
+    expect(within(lista).queryByRole('checkbox', { name: /Cena/ })).not.toBeInTheDocument();
   });
 
   it('no se guarda sin gasto original; si el importe supera lo pendiente, avisa del sobrante y su categoría antes de guardar', async () => {
@@ -1494,7 +1496,7 @@ describe('Devolución: gasto original obligatorio', () => {
     const recientes = await verRecientes();
     await userEvent.click(within(recientes).getByRole('checkbox', { name: /Entradas/ }));
     expect(screen.getByLabelText('Importe')).toHaveValue('85,00');
-    expect(screen.getByText(conTexto('Quedan 85,00 € por devolver de ese gasto.'))).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /Entradas.*Quedan 85,00\s€/ })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('varios gastos: el total se reparte en el orden elegido, se puede ajustar y la suma tiene que cuadrar', async () => {
@@ -1506,11 +1508,10 @@ describe('Devolución: gasto original obligatorio', () => {
     await userEvent.type(screen.getByLabelText('Importe'), '56');
     await userEvent.type(screen.getByLabelText('Concepto'), 'Bizum pádel');
     const recientes = await verRecientes();
-    for (const fecha of ['01/10/2026', '03/10/2026', '02/10/2026']) {
+    for (const fecha of ['1 oct', '3 oct', '2 oct']) {
       const casilla = within(recientes).getAllByRole('checkbox').find((b) => b.textContent?.includes(fecha));
       await userEvent.click(casilla as HTMLElement);
     }
-    expect(screen.getByText('Repartida entre 3 gastos')).toBeInTheDocument();
     // En el orden elegido: 01/10, 03/10 y 02/10.
     expect(screen.getByLabelText('Clase pádel (01/10/2026)')).toHaveValue('20,00');
     expect(screen.getByLabelText('Clase pádel (03/10/2026)')).toHaveValue('20,00');
@@ -1549,11 +1550,11 @@ describe('Devolución: gasto original obligatorio', () => {
     responderDevolucion([], { recientes: [ENTRADAS, AMAZON], busqueda: [IKEA] });
     await abrirDevolucion();
     await userEvent.type(screen.getByLabelText('Buscar el gasto'), 'ikea{Enter}');
-    const resultados = await screen.findByRole('group', { name: 'Resultados de la búsqueda' });
-    // Al buscar, los resultados se ven aunque los recientes estén plegados.
-    expect(within(resultados).getByRole('checkbox', { name: /Estantería · IKEA/ }).textContent?.replace(/\s/g, ' ')).toContain(
-      '05/01/2024 · Importe 149,00 € · Quedan 149,00 €',
+    expect(await screen.findByRole('checkbox', { name: /Estantería · IKEA/ })).toHaveAccessibleName(
+      /5 ene · Ocio, Quedan 149,00\s€/,
     );
+    // Al buscar, solo los resultados: no los recientes.
+    expect(screen.queryByRole('checkbox', { name: /Entradas/ })).not.toBeInTheDocument();
     expect(llamadasBuscar()).toContainEqual(expect.objectContaining({ p_busqueda: 'ikea', p_concepto: null }));
     expect(llamadasMovimientos('insert')).toHaveLength(0);
     expect(llamadasRegistrar()).toHaveLength(0);
@@ -1627,9 +1628,7 @@ describe('Devolución: gasto original obligatorio', () => {
     renderRuta(`/movimientos/${ID.mov1}/editar`);
 
     // 100,00 − (24,00 + 15,00) + 24,00 = 85,00
-    expect(await screen.findByText(conTexto('Quedan 85,00 € por devolver de ese gasto.'))).toBeInTheDocument();
-    expect(screen.getByText('Vinculada a')).toBeInTheDocument();
-    expect(screen.getByText('Entradas')).toBeInTheDocument();
+    expect(await screen.findByRole('radio', { name: /Entradas.*Quedan 85,00\s€/ })).toHaveAttribute('aria-checked', 'true');
     const excluye = llamadasBuscar()[0] as unknown as { p_excluir: string };
     expect(excluye.p_excluir).toBe(ID.mov1);
 
@@ -1640,14 +1639,14 @@ describe('Devolución: gasto original obligatorio', () => {
       await screen.findByText(conTexto('De ese gasto solo quedan 85,00 € por devolver: el importe no puede ser mayor.')),
     ).toBeInTheDocument();
     // Antes de la compra, tampoco.
-    fireEvent.change(screen.getByLabelText('Fecha en que ocurrió'), { target: { value: '2026-10-11' } });
+    await elegirFecha('domingo, 11 de octubre de 2026');
     await userEvent.clear(screen.getByLabelText('Importe'));
     await userEvent.type(screen.getByLabelText('Importe'), '85');
     await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
     expect(await screen.findByText('La devolución no puede ser anterior a la compra (12/10/2026).')).toBeInTheDocument();
     expect(llamadasMovimientos('update')).toHaveLength(0);
 
-    fireEvent.change(screen.getByLabelText('Fecha en que ocurrió'), { target: { value: '2026-10-12' } });
+    await elegirFecha('lunes, 12 de octubre de 2026');
     await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
     await waitFor(() => expect(llamadasMovimientos('update')).toHaveLength(1));
     expect(paso(llamadasMovimientos('update')[0], 'update')?.[1]).toMatchObject({
@@ -1741,5 +1740,18 @@ describe('Devoluciones pendientes de revisión (sección 3)', () => {
     conPendientes([]);
     renderRuta('/movimientos/revision');
     expect(await screen.findByText('No hay devoluciones por revisar')).toBeInTheDocument();
+  });
+});
+
+describe('Calendario de la fecha', () => {
+  it('bloquea los días futuros y los anteriores a la cuenta, y elige el día tocado', async () => {
+    const { Calendario } = await import('./components/Calendario');
+    const onElegir = vi.fn();
+    renderConApp(<Calendario valor="2026-12-12" hoy="2026-12-16" min="2026-12-03" max="2026-12-16" onElegir={onElegir} onCerrar={() => {}} />);
+    expect(screen.getByRole('button', { name: /17 de diciembre de 2026/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /, 2 de diciembre de 2026$/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /16 de diciembre de 2026/ })).toHaveAttribute('aria-current', 'date');
+    await userEvent.click(screen.getByRole('button', { name: /10 de diciembre de 2026/ }));
+    expect(onElegir).toHaveBeenCalledWith('2026-12-10');
   });
 });

@@ -2,15 +2,14 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Controller, useForm, useWatch, type Resolver } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import toast from 'react-hot-toast';
-import { Info, TriangleAlert } from 'lucide-react';
+import { ArrowDownUp, CalendarDays, ChevronDown, Landmark, StickyNote, TriangleAlert } from 'lucide-react';
 import type { Categoria, Cuenta } from '@/shared/api/catalogos';
-import { useNombreCategoria } from '@/shared/hooks/useNombreCategoria';
 import { useNombreCuenta } from '@/shared/hooks/useNombreCuenta';
 import { useIdioma, useT } from '@/shared/i18n';
 import { cx } from '@/shared/lib/cx';
-import { aCentimos, desdeCentimos, formatearEuros, importePositivo } from '@/shared/lib/dinero';
-import { formatearFecha, sumarDias } from '@/shared/lib/fechas';
-import { Field, Input, MoneyInput, SegmentedControl, Select, clasesControl, importeParaEditar } from '@/shared/ui';
+import { aCentimos, desdeCentimos, importePositivo } from '@/shared/lib/dinero';
+import { sumarDias } from '@/shared/lib/fechas';
+import { Input, MoneyInput, SegmentedControl, importeParaEditar } from '@/shared/ui';
 import {
   useMovimientosActualizarMutation,
   useMovimientosCrearMutation,
@@ -38,7 +37,16 @@ import {
   type ValoresMovimiento,
 } from '../schemas/movimiento';
 import { AjusteSaldoReal, PieFormulario } from './AjusteSaldoReal';
-import { SelectorCategoria, SelectorMetodo, SelectorTipo } from './SelectoresFormulario';
+import { SelectorFecha } from './Calendario';
+import {
+  FilaFormulario,
+  LogoCuenta,
+  SelectFila,
+  SelectorCategoria,
+  SelectorMetodo,
+  SelectorTipo,
+  TarjetaFilas,
+} from './SelectoresFormulario';
 import { RepartoDevolucion } from './RepartoDevolucion';
 import { SelectorGastoOriginal } from './SelectorGastoOriginal';
 
@@ -55,9 +63,20 @@ interface Props {
   onCancelar: () => void;
 }
 
-const MENSAJE_TIPO: Partial<Record<TipoMovimiento, 'form.avisoTraspaso' | 'form.avisoDevolucion'>> = {
+/** Nota en gris bajo el importe, según el tipo. */
+const MENSAJE_TIPO: Partial<Record<TipoMovimiento, 'form.avisoTraspaso' | 'form.avisoDevolucion' | 'form.avisoAjuste'>> = {
   traspaso: 'form.avisoTraspaso',
   devolucion: 'form.avisoDevolucion',
+  ajuste: 'form.avisoAjuste',
+};
+
+/** Signo visual del importe (el importe siempre es positivo; el tipo decide el signo). */
+const SIGNO: Record<TipoMovimiento, '-' | '+' | null> = {
+  gasto: '-',
+  ingreso: '+',
+  devolucion: '+',
+  traspaso: null,
+  ajuste: null,
 };
 
 /** Pausa tras escribir el concepto antes de pedir la sugerencia de categoría. */
@@ -92,8 +111,8 @@ function gastoDeLaDevolucion(
  * Formulario de movimiento. Orden: Importe → Concepto → Categoría → Cuenta → Método → Fecha →
  * Notas. El método lo pone la cuenta y solo se pregunta si hay varios posibles (`metodosElegibles`).
  * En una devolución, el «Gasto original» (obligatorio) va justo después del concepto y no hay
- * selector de categoría: se hereda del gasto. Valida al salir de cada campo o al enviar,
- * nunca antes de escribir. Un ajuste NUEVO se hace por saldo real (AjusteSaldoReal); al editar
+ * selector de categoría: se hereda del gasto. Los errores salen al guardar o al salir de un
+ * importe mal escrito (nunca por dejar un campo vacío). Un ajuste NUEVO se hace por saldo real (AjusteSaldoReal); al editar
  * un ajuste existente se corrige su importe y sentido.
  */
 export function FormularioMovimiento({
@@ -108,7 +127,6 @@ export function FormularioMovimiento({
 }: Props) {
   const t = useT('movimientos');
   const nombreCuenta = useNombreCuenta();
-  const nombreCategoria = useNombreCategoria();
   const { locale } = useIdioma();
   const [crear] = useMovimientosCrearMutation();
   const [actualizar] = useMovimientosActualizarMutation();
@@ -135,12 +153,13 @@ export function FormularioMovimiento({
     setValue,
     getValues,
     setFocus,
+    trigger,
     formState: { errors, isSubmitting },
   } = useForm<ValoresMovimiento, unknown, PayloadMovimiento>({
     defaultValues: inicial,
     resolver,
-    // Errores al salir del campo o al enviar; después se corrigen mientras se escribe.
-    mode: 'onBlur',
+    // Errores al guardar (salir de un campo vacío no es un error); después se corrigen al escribir.
+    mode: 'onSubmit',
     reValidateMode: 'onChange',
   });
 
@@ -379,7 +398,7 @@ export function FormularioMovimiento({
   // Ajuste nuevo: por saldo real (la diferencia la calcula la base).
   if (tipo === 'ajuste' && original === undefined) {
     return (
-      <div className="flex flex-col gap-4">
+      <div className="flex min-h-full flex-1 flex-col gap-5 sm:gap-4">
         {selectorTipo}
         <AjusteSaldoReal cuentas={cuentas} cuentaInicial={cuentaId} onGuardado={onGuardado} onCancelar={onCancelar} />
       </div>
@@ -394,46 +413,78 @@ export function FormularioMovimiento({
     ajuste: t('form.cuentaAjuste'),
   }[tipo];
   const aviso = MENSAJE_TIPO[tipo];
+  const cuentaElegida = cuentas.find((c) => c.id === cuentaId);
+  const cuentaDestino = cuentas.find((c) => c.id === destinoId);
 
-  // Lo que queda por devolver del gasto: al editar, el vinculado; en una nueva, si hay uno solo.
-  const ayudaPendiente = varios ? (seleccion.length === 1 ? (seleccion[0]?.pendiente ?? null) : null) : pendiente;
-  const nombreCategoriaDe = (id: string) => {
-    const c = categorias.find((x) => x.id === id);
-    return c ? nombreCategoria(c) : t('meta.sinCategoria');
-  };
-  const textoGasto = (g: GastoDevolvible) =>
-    g.comercio !== null && g.comercio !== '' && g.comercio !== g.concepto ? `${g.concepto} · ${g.comercio}` : g.concepto;
-  const datosGasto = (g: GastoDevolvible) =>
-    [
-      formatearFecha(g.fecha, locale, 'corta'),
-      t('form.candidatoImporte', { importe: formatearEuros(g.importe, locale) }),
-      t('form.candidatoQueda', { pendiente: formatearEuros(g.pendiente, locale) }),
-    ].join(' · ');
-  const resumenSeleccion =
-    seleccion.length === 1 && seleccion[0] ? (
-      <div className="flex flex-col gap-0.5">
-        <span className="text-xs text-apagado">{t('form.gastoElegido')}</span>
-        <span className="font-medium text-texto">{textoGasto(seleccion[0])}</span>
-        <span className="text-xs text-apagado tabular-nums">{datosGasto(seleccion[0])}</span>
-        <span className="text-xs text-apagado">
-          {t('form.categoriaHeredada', { categoria: nombreCategoriaDe(seleccion[0].categoria_id) })}
-        </span>
-      </div>
-    ) : (
-      // Una sola línea: el detalle de cada gasto ya está en «Reparto entre los gastos».
-      <span className="text-texto">{t('form.gastosElegidos', { n: seleccion.length })}</span>
-    );
+  const opcionesCuenta = (excluir: string | null) => (
+    <>
+      <option value="">{t('form.elegirCuenta')}</option>
+      {abiertas.map((c) => (
+        <option key={c.id} value={c.id} disabled={c.id === excluir}>
+          {nombreCuenta(c)}
+        </option>
+      ))}
+    </>
+  );
+
+  // Traspaso: «Desde» y «Hacia» juntas, con sus logos y un botón para intercambiarlas.
+  const filasTraspaso = [
+    { campo: 'cuenta_id' as const, etiqueta: t('form.desde'), cuenta: cuentaElegida, error: errors.cuenta_id?.message, excluir: null },
+    {
+      campo: 'cuenta_destino_id' as const,
+      etiqueta: t('form.hacia'),
+      cuenta: cuentaDestino,
+      error: errors.cuenta_destino_id?.message,
+      excluir: cuentaId,
+    },
+  ];
+  const tarjetaTraspaso = (
+    <TarjetaFilas className="relative">
+      {filasTraspaso.map((f) => (
+        <div key={f.campo} className="flex flex-col px-3.5 py-3 pr-16">
+          <div className="flex items-center gap-3">
+            <LogoCuenta cuenta={f.cuenta} />
+            <div className="flex min-w-0 flex-1 flex-col">
+              <label htmlFor={`${f.campo}-traspaso`} className="text-[13px] text-apagado">
+                {f.etiqueta}
+              </label>
+              <div className="relative min-w-0">
+                <select
+                  id={`${f.campo}-traspaso`}
+                  aria-invalid={f.error ? true : undefined}
+                  className="w-full min-w-0 appearance-none truncate bg-transparent pr-6 text-base font-semibold text-texto focus:outline-none focus-visible:underline [&>option]:bg-superficie"
+                  {...register(f.campo)}
+                >
+                  {opcionesCuenta(f.excluir)}
+                </select>
+                <ChevronDown
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1/2 right-0 size-4 -translate-y-1/2 text-apagado"
+                />
+              </div>
+            </div>
+          </div>
+          {f.error && <p className="pt-1.5 text-xs font-medium text-negativo">{f.error}</p>}
+        </div>
+      ))}
+      <button
+        type="button"
+        aria-label={t('form.intercambiar')}
+        onClick={() => {
+          const [origen, destino] = getValues(['cuenta_id', 'cuenta_destino_id']);
+          setValue('cuenta_id', destino);
+          setValue('cuenta_destino_id', origen);
+        }}
+        className="absolute top-1/2 right-3.5 flex size-11 -translate-y-1/2 items-center justify-center rounded-full border border-acento-borde bg-acento-suave text-acento transition-colors hover:bg-superficie-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento"
+      >
+        <ArrowDownUp aria-hidden="true" className="size-5" />
+      </button>
+    </TarjetaFilas>
+  );
 
   return (
-    <form onSubmit={(e) => void enviar(e)} noValidate className="flex flex-col gap-4">
+    <form onSubmit={(e) => void enviar(e)} noValidate className="flex min-h-full flex-1 flex-col gap-5 sm:gap-4">
       {selectorTipo}
-
-      {aviso !== undefined && (
-        <p role="note" className="flex gap-2 rounded-xl bg-superficie-2 px-3 py-2.5 text-sm text-apagado">
-          <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          {t(aviso)}
-        </p>
-      )}
 
       {sinVincular && (
         <p
@@ -445,38 +496,30 @@ export function FormularioMovimiento({
         </p>
       )}
 
-      {tipo === 'ajuste' && (
-        <p
-          role="note"
-          className="flex gap-2 rounded-xl border border-aviso-borde bg-aviso-suave px-3 py-2.5 text-sm text-aviso"
-        >
-          <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          {t('form.avisoAjuste')}
-        </p>
-      )}
-
       <Controller
         name="importe"
         control={control}
         render={({ field, fieldState }) => (
           <MoneyInput
             label={t('form.importe')}
+            grande={{ signo: SIGNO[tipo], positivo: tipo === 'ingreso' || tipo === 'devolucion' }}
             value={field.value}
             onChange={(texto) => {
               // Normalizar al salir no cuenta como escribirlo el usuario.
               if (importePositivo(texto, locale) !== importePositivo(field.value, locale)) setImporteAuto(false);
               field.onChange(texto);
+              if (fieldState.error) void trigger('importe');
             }}
-            onBlur={field.onBlur}
+            onBlur={() => {
+              field.onBlur();
+              // Solo si se ha escrito algo: salir de un importe vacío no es un error.
+              if (getValues('importe').trim() !== '') void trigger('importe');
+            }}
             name={field.name}
             ref={field.ref}
             error={fieldState.error?.message}
-            ayuda={
-              ayudaPendiente !== null
-                ? t('form.gastoOriginalQueda', { pendiente: formatearEuros(ayudaPendiente, locale) })
-                : undefined
-            }
-            className="[&_input]:h-14 [&_input]:text-2xl [&_input]:font-semibold [&_input]:tabular-nums"
+            ayuda={aviso !== undefined ? t(aviso) : undefined}
+            className="[&>p]:text-sm"
           />
         )}
       />
@@ -500,6 +543,8 @@ export function FormularioMovimiento({
         />
       )}
 
+      {tipo === 'traspaso' && tarjetaTraspaso}
+
       <Input
         label={t('form.concepto')}
         maxLength={CONCEPTO_MAXIMO}
@@ -514,7 +559,6 @@ export function FormularioMovimiento({
             multiple
             seleccion={seleccion}
             onAlternar={alternarGasto}
-            resumen={resumenSeleccion}
             concepto={concepto}
             importe={importeTexto}
             fecha={fecha}
@@ -563,7 +607,6 @@ export function FormularioMovimiento({
               categorias={categoriasTipo}
               valor={field.value}
               sugerida={sugerida}
-              ayuda={sugerida !== null && field.value === sugerida ? t('form.categoriaSugeridaAyuda') : undefined}
               error={fieldState.error?.message}
               onChange={(id) => {
                 setCategoriaTocada(true);
@@ -574,97 +617,99 @@ export function FormularioMovimiento({
         />
       )}
 
-      <Select
-        label={etiquetaCuenta}
-        error={errors.cuenta_id?.message}
-        {...register('cuenta_id')}
-      >
-        <option value="">{t('form.elegirCuenta')}</option>
-        {abiertas.map((c) => (
-          <option key={c.id} value={c.id}>
-            {nombreCuenta(c)}
-          </option>
-        ))}
-      </Select>
+      <TarjetaFilas>
+        {tipo !== 'traspaso' && (
+          <SelectFila
+            icono={Landmark}
+            etiqueta={etiquetaCuenta}
+            adorno={<LogoCuenta cuenta={cuentaElegida} />}
+            error={errors.cuenta_id?.message}
+            {...register('cuenta_id')}
+          >
+            {opcionesCuenta(null)}
+          </SelectFila>
+        )}
 
-      {tipo === 'traspaso' && (
-        <Select label={t('form.hacia')} error={errors.cuenta_destino_id?.message} {...register('cuenta_destino_id')}>
-          <option value="">{t('form.elegirCuenta')}</option>
-          {abiertas.map((c) => (
-            <option key={c.id} value={c.id} disabled={c.id === cuentaId}>
-              {nombreCuenta(c)}
-            </option>
-          ))}
-        </Select>
-      )}
-
-      {opcionesMetodo.length > 0 && (
-        <SelectorMetodo
-          etiqueta={t('form.metodo')}
-          metodos={opcionesMetodo}
-          valor={metodo}
-          onChange={(m) => {
-            setMetodoTocado(true);
-            setValue('metodo', m, { shouldValidate: true });
-          }}
-        />
-      )}
-      {errors.metodo?.message !== undefined && (
-        <p className="text-xs font-medium text-negativo">{errors.metodo.message}</p>
-      )}
-
-      <div className="flex flex-col gap-2">
-        <Input
-          label={t('form.fecha')}
-          type="date"
-          max={hoy}
-          min={fechaMinima}
-          ayuda={t('form.fechaAyuda')}
-          error={errors.fecha?.message}
-          // iOS pinta el input de fecha con su propio ancho y se sale de la pantalla.
-          className="min-w-0 [&_input]:w-full [&_input]:max-w-full [&_input]:min-w-0 [&_input]:appearance-none"
-          {...register('fecha')}
-        />
-        <div role="group" aria-label={t('form.atajosFecha')} className="flex gap-2">
-          {[
-            { valor: hoy, etiqueta: t('form.hoy') },
-            { valor: ayer, etiqueta: t('form.ayer') },
-          ].map((o) => (
-            <button
-              key={o.valor}
-              type="button"
-              aria-pressed={fecha === o.valor}
-              onClick={() => setValue('fecha', o.valor, { shouldValidate: true })}
-              className={cx(
-                'area-tactil rounded-full border px-3.5 py-1.5 text-sm transition-colors',
-                'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento',
-                fecha === o.valor
-                  ? 'border-acento bg-acento-suave font-semibold text-texto'
-                  : 'border-borde-input text-texto hover:bg-superficie-2',
-              )}
-            >
-              {o.etiqueta}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <Field
-        label={tipo === 'ajuste' ? t('form.notaAjuste') : t('form.notas')}
-        opcional={tipo !== 'ajuste'}
-        ayuda={tipo === 'ajuste' ? t('form.notaAjusteAyuda') : undefined}
-        error={errors.notas?.message}
-      >
-        {(props) => (
-          <textarea
-            rows={3}
-            maxLength={NOTAS_MAXIMO}
-            className={cx(clasesControl, 'h-auto min-h-20 py-2.5')}
-            {...register('notas')}
-            {...props}
+        {opcionesMetodo.length > 0 && (
+          <SelectorMetodo
+            etiqueta={t('form.metodo')}
+            metodos={opcionesMetodo}
+            valor={metodo}
+            error={errors.metodo?.message}
+            onChange={(m) => {
+              setMetodoTocado(true);
+              setValue('metodo', m, { shouldValidate: true });
+            }}
           />
         )}
-      </Field>
+
+        <FilaFormulario icono={CalendarDays} etiqueta={t('form.fecha')} error={errors.fecha?.message}>
+          <SelectorFecha
+            etiqueta={t('form.fecha')}
+            valor={fecha}
+            hoy={hoy}
+            min={fechaMinima}
+            max={hoy}
+            onCambiar={(f) => setValue('fecha', f, { shouldValidate: true })}
+          />
+          <div
+            role="group"
+            aria-label={t('form.atajosFecha')}
+            // Móvil: si no caben junto a la fecha (medido por idioma) o la fecha lleva el año, se ocultan los dos;
+            // la fecha se cambia en el calendario. En ordenador se ven siempre.
+            className={cx(
+              'ml-auto flex shrink-0 gap-1.5 max-[410px]:hidden [:lang(ca)_&]:max-[420px]:hidden [:lang(en)_&]:max-[450px]:hidden',
+              fecha.slice(0, 4) !== hoy.slice(0, 4) && 'max-sm:hidden',
+            )}
+          >
+            {[
+              { valor: hoy, etiqueta: t('form.hoy') },
+              { valor: ayer, etiqueta: t('form.ayer') },
+            ].map((o) => (
+              <button
+                key={o.valor}
+                type="button"
+                aria-pressed={fecha === o.valor}
+                onClick={() => setValue('fecha', o.valor, { shouldValidate: true })}
+                className={cx(
+                  'area-tactil rounded-full border px-2.5 py-1 text-sm transition-colors',
+                  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento',
+                  fecha === o.valor
+                    ? 'border-acento bg-acento-suave font-semibold text-texto'
+                    : 'border-borde-input text-texto hover:bg-superficie-2',
+                )}
+              >
+                {o.etiqueta}
+              </button>
+            ))}
+          </div>
+        </FilaFormulario>
+
+        <FilaFormulario
+          icono={StickyNote}
+          etiqueta={tipo === 'ajuste' ? t('form.notaAjuste') : t('form.notas')}
+          htmlFor="notas-movimiento"
+          error={errors.notas?.message}
+          idError="notas-movimiento-error"
+        >
+          {/* Una línea que crece al escribir. */}
+          <textarea
+            id="notas-movimiento"
+            rows={1}
+            maxLength={NOTAS_MAXIMO}
+            placeholder={tipo === 'ajuste' ? t('form.notaAjustePlaceholder') : t('form.notasPlaceholder')}
+            aria-invalid={errors.notas ? true : undefined}
+            aria-describedby={errors.notas ? 'notas-movimiento-error' : undefined}
+            onInput={(e) => {
+              const el = e.currentTarget;
+              el.style.height = 'auto';
+              el.style.height = `${el.scrollHeight}px`;
+            }}
+            className="block w-full resize-none overflow-hidden bg-transparent py-4 text-base sm:py-3 text-texto placeholder:text-tenue focus:outline-none sm:text-[15px]"
+            {...register('notas')}
+          />
+        </FilaFormulario>
+      </TarjetaFilas>
 
       {varios && repartoIntentado && !repartoValido(reparto) && (
         <p role="alert" className="rounded-xl bg-negativo-suave px-3 py-2.5 text-sm font-medium text-negativo">

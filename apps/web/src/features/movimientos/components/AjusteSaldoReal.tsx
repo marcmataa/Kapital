@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import toast from 'react-hot-toast';
-import { Scale } from 'lucide-react';
+import { Landmark, StickyNote } from 'lucide-react';
 import type { Cuenta } from '@/shared/api/catalogos';
 import { useNombreCuenta } from '@/shared/hooks/useNombreCuenta';
 import { useIdioma, useT } from '@/shared/i18n';
 import { cx } from '@/shared/lib/cx';
 import { formatearEuros } from '@/shared/lib/dinero';
-import { Button, Field, MoneyInput, SegmentedControl, Select, clasesControl, importeParaEditar } from '@/shared/ui';
+import { Button, MoneyInput, SegmentedControl, importeParaEditar } from '@/shared/ui';
 import { useMovimientosCalcularAjusteQuery, useMovimientosCrearAjusteMutation } from '../api/sqlApi';
 import { type TipoSaldoPasivo, claveErrorAjuste, estadoPasivo, leerImportePasivo, leerSaldoReal } from '../lib/ajuste';
 import { NOTAS_MAXIMO, cuentaUsable } from '../schemas/movimiento';
+import { FilaFormulario, LogoCuenta, SelectFila, TarjetaFilas } from './SelectoresFormulario';
 
 interface Props {
   cuentas: readonly Cuenta[];
@@ -48,6 +49,7 @@ export function AjusteSaldoReal({ cuentas, cuentaInicial, onGuardado, onCancelar
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
   const [crear, { isLoading }] = useMovimientosCrearAjusteMutation();
   const refSaldo = useRef<HTMLInputElement>(null);
+  const idNota = useId();
   // El saldo real recibe el foco al abrir (teclado decimal directamente en el móvil).
   useEffect(() => {
     refSaldo.current?.focus();
@@ -125,72 +127,45 @@ export function AjusteSaldoReal({ cuentas, cuentaInicial, onGuardado, onCancelar
     }
   };
 
+
+  // Bloque con lo que devuelve la base: saldo en Kapital, saldo real y la diferencia (no se resta aquí).
   let vistaPrevia;
   if (saldo === null) {
     vistaPrevia = null;
   } else if (resultado === undefined) {
     vistaPrevia = (
-      <p className="text-sm text-apagado" aria-busy="true">
+      <p className="px-4 py-3.5 text-sm text-apagado" aria-busy="true">
         {calculo.isError ? t(claveErrorAjuste(calculo.error)) : t('ajuste.calculando')}
       </p>
     );
   } else if (cuadra) {
-    vistaPrevia = <p className="text-sm font-medium text-positivo">{t('ajuste.cuadra')}</p>;
-  } else if (resultado !== null && esPasivo) {
-    const importe = efecto(resultado.diferencia, resultado.sentido);
-    const pasaAFavor = estadoPasivo(resultado.saldo_app).estado !== 'aFavor' && estadoPasivo(resultado.saldo_real).estado === 'aFavor';
-    vistaPrevia = (
-      <div className="flex flex-col gap-1">
-        <p className="text-sm font-semibold text-texto">{t('ajuste.seCrearaAjuste', { importe })}</p>
-        <p className="text-sm text-texto">
-          {t('ajuste.pasivo.cambio', { antes: decirPasivo(resultado.saldo_app), despues: decirPasivo(resultado.saldo_real) })}
-        </p>
-        <p className="text-sm font-medium text-texto">{t('ajuste.efecto', { importe })}</p>
-        {pasaAFavor && <p className="text-xs font-medium text-aviso">{t('ajuste.pasivo.avisoAFavor')}</p>}
-      </div>
-    );
+    vistaPrevia = <p className="px-4 py-3.5 text-sm font-medium text-positivo">{t('ajuste.cuadra')}</p>;
   } else if (resultado !== null) {
     const importe = efecto(resultado.diferencia, resultado.sentido);
+    const pasaAFavor =
+      esPasivo && estadoPasivo(resultado.saldo_app).estado !== 'aFavor' && estadoPasivo(resultado.saldo_real).estado === 'aFavor';
+    const valor = (v: string) => (esPasivo ? decirPasivo(v) : formatearEuros(v, locale));
     vistaPrevia = (
-      <div className="flex flex-col gap-1">
-        <p className="text-sm font-semibold text-texto">{t('ajuste.seCrearaAjuste', { importe })}</p>
-        <p className="text-xs text-apagado">
-          {t('ajuste.detalle', {
-            app: formatearEuros(resultado.saldo_app, locale),
-            real: formatearEuros(resultado.saldo_real, locale),
-          })}
-        </p>
-      </div>
+      <dl className="flex flex-col divide-y divide-borde">
+        <div className="flex items-center justify-between gap-3 px-4 py-3 text-[15px]">
+          <dt className="text-apagado">{t('ajuste.saldoKapital')}</dt>
+          <dd className="text-right font-medium text-texto tabular-nums">{valor(resultado.saldo_app)}</dd>
+        </div>
+        <div className="flex items-center justify-between gap-3 px-4 py-3 text-[15px]">
+          <dt className="text-apagado">{t('ajuste.saldoReal')}</dt>
+          <dd className="text-right font-medium text-texto tabular-nums">{valor(resultado.saldo_real)}</dd>
+        </div>
+        <div className="flex items-center justify-between gap-3 bg-acento-suave px-4 py-3.5">
+          <dt className="font-semibold text-texto">{t('ajuste.seCrearaAjuste')}</dt>
+          <dd className="text-lg font-bold text-texto tabular-nums">{importe}</dd>
+        </div>
+        {pasaAFavor && <p className="px-4 py-2.5 text-xs font-medium text-aviso">{t('ajuste.pasivo.avisoAFavor')}</p>}
+      </dl>
     );
   }
 
   return (
-    <form onSubmit={(e) => void enviar(e)} noValidate className="flex flex-col gap-4">
-      <p
-        role="note"
-        className="flex gap-2 rounded-xl border border-aviso-borde bg-aviso-suave px-3 py-2.5 text-sm text-aviso"
-      >
-        <Scale aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-        {t('form.avisoAjuste')}
-      </p>
-
-      <Select
-        label={t('form.cuentaAjuste')}
-        value={cuentaId}
-        onChange={(e) => {
-          setCuentaId(e.target.value);
-          setTipoSaldo('deuda');
-          setErrorEnvio(null);
-          onCambioCuenta?.(e.target.value);
-        }}
-      >
-        {ajustables.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.valor === null ? nombreCuenta(c) : `${nombreCuenta(c)} · ${formatearEuros(c.valor, locale)}`}
-          </option>
-        ))}
-      </Select>
-
+    <form onSubmit={(e) => void enviar(e)} noValidate className="flex min-h-full flex-1 flex-col gap-5 sm:gap-4">
       {esPasivo && (
         <SegmentedControl<TipoSaldoPasivo>
           etiqueta={t('ajuste.tipoSaldo')}
@@ -213,7 +188,8 @@ export function AjusteSaldoReal({ cuentas, cuentaInicial, onGuardado, onCancelar
             ? t(tipoSaldo === 'deuda' ? 'ajuste.preguntaDeuda' : 'ajuste.preguntaAFavor', { cuenta: nombreCuenta(cuenta) })
             : t('ajuste.pregunta', { cuenta: cuenta ? nombreCuenta(cuenta) : '' })
         }
-        ayuda={esPasivo ? t(tipoSaldo === 'deuda' ? 'ajuste.preguntaDeudaAyuda' : 'ajuste.preguntaAFavorAyuda') : t('ajuste.preguntaAyuda')}
+        grande={{}}
+        ayuda={t('form.avisoAjuste')}
         value={texto}
         onChange={(v) => {
           setTexto(v);
@@ -223,25 +199,54 @@ export function AjusteSaldoReal({ cuentas, cuentaInicial, onGuardado, onCancelar
         error={errorSaldo}
         placeholder={importeParaEditar('0.00', locale)}
         ref={refSaldo}
-        className="[&_input]:h-14 [&_input]:text-2xl [&_input]:font-semibold"
+        className="[&>p]:text-sm"
       />
 
-      <div aria-live="polite" className={cx('rounded-xl bg-superficie-2 px-3 py-2.5', vistaPrevia === null && 'hidden')}>
-        {vistaPrevia}
-      </div>
+      <TarjetaFilas>
+        <SelectFila
+          icono={Landmark}
+          etiqueta={t('form.cuentaAjuste')}
+          adorno={<LogoCuenta cuenta={cuenta} />}
+          value={cuentaId}
+          onChange={(e) => {
+            setCuentaId(e.target.value);
+            setTipoSaldo('deuda');
+            setErrorEnvio(null);
+            onCambioCuenta?.(e.target.value);
+          }}
+        >
+          {ajustables.map((c) => (
+            <option key={c.id} value={c.id}>
+              {nombreCuenta(c)}
+            </option>
+          ))}
+        </SelectFila>
+      </TarjetaFilas>
 
-      <Field label={t('form.notaAjuste')} ayuda={t('form.notaAjusteAyuda')} error={errorNota}>
-        {(props) => (
+      <TarjetaFilas className={cx('overflow-hidden', vistaPrevia === null && 'hidden')}>
+        <div aria-live="polite">{vistaPrevia}</div>
+      </TarjetaFilas>
+
+      <TarjetaFilas>
+        <FilaFormulario icono={StickyNote} etiqueta={t('form.notaAjuste')} htmlFor={idNota} error={errorNota} idError={`${idNota}-error`}>
           <textarea
-            rows={3}
+            id={idNota}
+            rows={1}
             maxLength={NOTAS_MAXIMO}
             value={nota}
-            onChange={(e) => setNota(e.target.value)}
-            className={cx(clasesControl, 'h-auto min-h-20 py-2.5')}
-            {...props}
+            placeholder={t('form.notaAjustePlaceholder')}
+            aria-invalid={errorNota ? true : undefined}
+            aria-describedby={errorNota ? `${idNota}-error` : undefined}
+            onChange={(e) => {
+              setNota(e.target.value);
+              // Una línea que crece al escribir.
+              e.currentTarget.style.height = 'auto';
+              e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`;
+            }}
+            className="block w-full resize-none overflow-hidden bg-transparent py-4 text-base sm:py-3 text-texto placeholder:text-tenue focus:outline-none sm:text-[15px]"
           />
-        )}
-      </Field>
+        </FilaFormulario>
+      </TarjetaFilas>
 
       {errorEnvio !== null && (
         <p role="alert" className="rounded-xl bg-negativo-suave px-3 py-2.5 text-sm font-medium text-negativo">
@@ -269,13 +274,14 @@ interface PropsPie {
 }
 
 /**
- * Botones del formulario. En móvil, Guardar ocupa todo el ancho y queda fijo abajo (Cancelar es
- * la flecha de volver de la cabecera); en escritorio, Cancelar y Guardar en línea.
+ * Botones del formulario, siempre a la vista abajo (también dentro de una ventana: el fondo y el
+ * margen los ajustan `--pie-fondo` y `--pie-margen`). Guardar ocupa el ancho; Cancelar solo en
+ * ordenador (en móvil está la flecha de volver de la cabecera).
  */
 export function PieFormulario({ cancelar, guardar, cargando, deshabilitado = false, onCancelar }: PropsPie) {
   return (
-    <div className="sticky bottom-0 -mx-4 mt-1 flex gap-2 border-t border-borde bg-fondo px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0 lg:pt-1">
-      <Button variante="secundario" onClick={onCancelar} className="max-lg:hidden">
+    <div data-pie-formulario="" className="sticky bottom-0 z-10 mt-auto flex gap-2 border-t border-borde [margin-inline:calc(var(--pie-margen,1rem)*-1)] [background-color:var(--pie-fondo,var(--color-fondo))] [padding-inline:var(--pie-margen,1rem)] pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] lg:rounded-b-2xl lg:pb-3">
+      <Button variante="secundario" tamano="lg" onClick={onCancelar} className="max-lg:hidden">
         {cancelar}
       </Button>
       <Button type="submit" tamano="lg" cargando={cargando} disabled={deshabilitado} className="flex-1">

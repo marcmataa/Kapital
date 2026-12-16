@@ -71,7 +71,6 @@ export function RepartoDevolucion({
 
       {varios && (
         <>
-          <p className="text-xs text-apagado">{t('form.repartoAyuda')}</p>
           <ul className="flex flex-col gap-3">
             {seleccion.map((g) => {
               const l = linea(g.id);
