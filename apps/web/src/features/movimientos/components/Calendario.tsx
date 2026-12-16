@@ -83,7 +83,8 @@ export function Calendario({ valor, hoy, min, max, onElegir, onCerrar }: PropsCa
   const dias = Array.from({ length: diasMes }, (_, i) => sumarDias(mes, i));
   const semanas: (string | null)[][] = [];
   const celdas: (string | null)[] = [...Array<null>(hueco).fill(null), ...dias];
-  while (celdas.length % 7 !== 0) celdas.push(null);
+  // Siempre 6 semanas (42 casillas): todos los meses miden lo mismo.
+  while (celdas.length < 42) celdas.push(null);
   for (let i = 0; i < celdas.length; i += 7) semanas.push(celdas.slice(i, i + 7));
 
   // 2024-01-01 fue lunes: de ahí salen los nombres de la semana en el idioma activo.
@@ -150,7 +151,13 @@ export function Calendario({ valor, hoy, min, max, onElegir, onCerrar }: PropsCa
     'rounded-lg p-2 text-texto transition-colors hover:bg-superficie-3 focus-visible:outline-2 focus-visible:outline-acento disabled:text-tenue disabled:hover:bg-transparent';
 
   return (
-    <div ref={raiz} role="group" aria-labelledby={idTitulo} className="flex flex-col gap-3">
+    <div
+      ref={raiz}
+      role="group"
+      aria-labelledby={idTitulo}
+      // Cuadrado y del mismo tamaño en móvil y en ordenador: 19 rem de lado, con 6 filas en todos los meses.
+      className="mx-auto flex aspect-square w-full max-w-[19rem] flex-col justify-between gap-3"
+    >
       <div className="flex items-center justify-between gap-2">
         <h2 id={idTitulo} aria-live="polite" className="text-lg font-semibold text-texto">
           {titulo}
@@ -176,7 +183,7 @@ export function Calendario({ valor, hoy, min, max, onElegir, onCerrar }: PropsCa
           </button>
         </div>
       </div>
-      <table role="grid" aria-labelledby={idTitulo} className="w-full border-collapse text-center">
+      <table role="grid" aria-labelledby={idTitulo} className="w-full table-fixed border-collapse text-center">
         <thead>
           <tr>
             {nombresDia.map((d) => (
@@ -191,9 +198,9 @@ export function Calendario({ valor, hoy, min, max, onElegir, onCerrar }: PropsCa
             <tr key={i}>
               {semana.map((f, j) =>
                 f === null ? (
-                  <td key={`v${j}`} />
+                  <td key={`v${j}`} className="h-9.5 p-0" />
                 ) : (
-                  <td key={f} className="p-0.5">
+                  <td key={f} className="h-9.5 p-0">
                     <button
                       type="button"
                       data-fecha={f}
@@ -204,7 +211,7 @@ export function Calendario({ valor, hoy, min, max, onElegir, onCerrar }: PropsCa
                       tabIndex={f === tabulable ? 0 : -1}
                       onClick={() => onElegir(f)}
                       className={cx(
-                        'mx-auto flex size-10 items-center justify-center rounded-full text-[15px] tabular-nums transition-colors',
+                        'mx-auto flex size-9.5 items-center justify-center rounded-full text-[15px] tabular-nums transition-colors',
                         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento',
                         f === valor
                           ? 'bg-acento font-bold text-sobre-acento'
