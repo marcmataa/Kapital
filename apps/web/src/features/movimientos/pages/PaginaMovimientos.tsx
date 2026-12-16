@@ -1,9 +1,10 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { ChevronDown, Search, SlidersHorizontal } from 'lucide-react';
+import { ChevronDown, Plus, Search, SlidersHorizontal } from 'lucide-react';
 import { useHoyUsuario } from '@/shared/hooks/useHoyUsuario';
 import { useIdioma, useT } from '@/shared/i18n';
 import { CabeceraPagina } from '@/shared/layout';
+import { EVENTO_NUEVO_MOVIMIENTO } from '@/shared/layout/useAtajosTeclado';
 import { cx } from '@/shared/lib/cx';
 import { formatearEuros } from '@/shared/lib/dinero';
 import { inicioDeDatos } from '@/shared/lib/periodos';
@@ -15,6 +16,7 @@ import { ConciliacionGastosNetos } from '../components/ConciliacionGastosNetos';
 import { DetalleMovimiento } from '../components/DetalleMovimiento';
 import { FiltrosActivos } from '../components/FiltrosActivos';
 import { FilaMovimiento } from '../components/FilaMovimiento';
+import { NuevoMovimiento } from '../components/NuevoMovimiento';
 import { PanelFiltros, cambiosLimpios, type CambiosPanel } from '../components/PanelFiltros';
 import { ResumenFiltro } from '../components/ResumenFiltro';
 import { ResumenPeriodo } from '../components/ResumenPeriodo';
@@ -37,6 +39,7 @@ import { recordarLista } from '../lib/rutaLista';
 import { esUuid } from '../lib/tipos';
 
 const ESPERA_BUSQUEDA_MS = 300;
+const SIN_PARAMS = new URLSearchParams();
 
 export default function PaginaMovimientos() {
   const t = useT('movimientos');
@@ -155,6 +158,15 @@ export default function PaginaMovimientos() {
   const tramo = tramoResumen(consulta, hoy, inicioDatos);
   const comparable = filtros.periodo !== null && filtros.periodo !== 'todo';
   const anterior = filtros.periodo === null ? null : rangoAnterior(filtros.periodo, hoy, inicioDatos);
+
+  // Nuevo movimiento en escritorio: ventana sobre la lista (no se pierden ni la lista ni los filtros).
+  // La abren su botón y el atajo N (useAtajosTeclado); en móvil está el «+» de la barra inferior.
+  const [nuevoAbierto, setNuevoAbierto] = useState(false);
+  useEffect(() => {
+    const abrir = () => setNuevoAbierto(true);
+    window.addEventListener(EVENTO_NUEVO_MOVIMIENTO, abrir);
+    return () => window.removeEventListener(EVENTO_NUEVO_MOVIMIENTO, abrir);
+  }, []);
 
   const hrefDetalle = (id: string) => `/movimientos/${id}`;
 
@@ -299,8 +311,20 @@ export default function PaginaMovimientos() {
     // justo debajo de ella: al bajar no se pierde ninguno de los dos. Móvil: una columna, sin nada pegado.
     <div className="flex flex-col gap-4" style={{ ['--alto-cabecera-mov' as string]: `${altoCabecera}px` }}>
       <div ref={cabecera} className="flex flex-col gap-4 lg:sticky lg:top-0 lg:z-(--z-nav) lg:-mt-8 lg:bg-fondo lg:pt-8 lg:pb-2">
-        {/* Sin botón «Nuevo movimiento»: ya está el «+» de la barra inferior (y el atajo N). */}
-        <CabeceraPagina titulo={t('titulo')} compacta />
+        <CabeceraPagina
+          titulo={t('titulo')}
+          compacta
+          acciones={
+            <Button
+              onClick={() => setNuevoAbierto(true)}
+              aria-haspopup="dialog"
+              icono={<Plus aria-hidden="true" className="size-4" />}
+              className="hidden lg:inline-flex"
+            >
+              {t('lista.nuevo')}
+            </Button>
+          }
+        />
 
         {/* Búsqueda, periodo y filtros en una fila (en móvil, la búsqueda ocupa la primera línea). */}
         <div className="flex flex-wrap items-center gap-2.5">
@@ -324,10 +348,20 @@ export default function PaginaMovimientos() {
             aria-expanded={hojaAbierta}
             aria-haspopup="dialog"
             icono={<SlidersHorizontal aria-hidden="true" className="size-4" />}
-            className="h-11 flex-1 sm:flex-none"
+            // El texto no cambia; el número va en un círculo en la esquina (no altera el ancho).
+            aria-label={nFiltros > 0 ? t('filtros.botonActivos', { n: nFiltros }) : t('filtros.boton')}
+            className="relative h-11 flex-1 sm:flex-none"
           >
-            {nFiltros > 0 ? t('filtros.botonActivos', { n: nFiltros }) : t('filtros.boton')}
+            {t('filtros.boton')}
             <ChevronDown aria-hidden="true" className="size-4 text-apagado" />
+            {nFiltros > 0 && (
+              <span
+                aria-hidden="true"
+                className="absolute -top-2 -right-2 flex size-5 items-center justify-center rounded-full bg-acento text-[11px] font-bold text-sobre-acento ring-2 ring-fondo tabular-nums"
+              >
+                {nFiltros}
+              </span>
+            )}
           </Button>
         </div>
 
@@ -412,6 +446,18 @@ export default function PaginaMovimientos() {
           categorias={catalogos.categorias}
           onAplicar={aplicarPanel}
         />
+      </Sheet>
+
+      <Sheet
+        abierto={nuevoAbierto}
+        onCerrar={() => setNuevoAbierto(false)}
+        titulo={t('nuevo.titulo')}
+        cerrarFuera={false}
+        focoInicial='input[name="importe"]'
+        // Hueco de la barra siempre reservado: el contenido no se mueve de lado al cambiar de tipo.
+        className="sm:max-w-2xl! [&>div:nth-child(2)]:[scrollbar-gutter:stable]"
+      >
+        {nuevoAbierto && <NuevoMovimiento params={SIN_PARAMS} onTerminar={() => setNuevoAbierto(false)} />}
       </Sheet>
     </div>
   );

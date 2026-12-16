@@ -26,6 +26,8 @@ export function SelectorPeriodo({ valor, onCambiar, variante = 'boton', classNam
       onCambiar={onCambiar}
       icono={<CalendarDays className="size-4.5" />}
       texto={valor === null ? t('periodo.personalizadoCorto') : undefined}
+      // Mide siempre lo que su opción más larga en el idioma activo (incluida «Personalizado»).
+      medida={[...opciones.map((o) => o.texto), t('periodo.personalizadoCorto')]}
       variante={variante}
       // Hacia la derecha desde el botón: en el móvil el selector está a la izquierda y, alineado a su
       // borde derecho, el menú se salía de la pantalla.
