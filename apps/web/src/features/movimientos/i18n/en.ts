@@ -332,7 +332,6 @@ export default {
   'detalle.grupoEnlaceIngreso': 'Leftover income of {importe}',
 
   // List redesign (12/12/2026): period, period summary
-  'descripcion': 'Browse and filter all your transactions',
   'periodo.etiqueta': 'Period',
   'periodo.7d': 'Last 7 days',
   'periodo.30d': 'Last 30 days',
