@@ -1,8 +1,8 @@
 import { Link, NavLink, useLocation } from 'react-router';
-import { Ellipsis, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useT } from '@/shared/i18n';
 import { cx } from '@/shared/lib/cx';
-import { NAV_ESTADISTICAS, NAV_INICIO, NAV_MAS, NAV_MOVIMIENTOS, RUTA_NUEVO_MOVIMIENTO, type ItemNav } from './navegacion';
+import { NAV_ANALISIS, NAV_ESTADISTICAS, NAV_INICIO, NAV_MOVIMIENTOS, RUTA_NUEVO_MOVIMIENTO, type ItemNav } from './navegacion';
 
 const claseItem = (activo: boolean) =>
   cx(
@@ -32,8 +32,6 @@ function Item({ item }: { item: ItemNav }) {
 export function BottomNav({ className }: { className?: string }) {
   const t = useT('common');
   const { pathname } = useLocation();
-  const masActivo =
-    pathname === '/mas' || NAV_MAS.some((i) => pathname === i.ruta || pathname.startsWith(`${i.ruta}/`));
   const nuevoActivo = pathname === RUTA_NUEVO_MOVIMIENTO;
 
   return (
@@ -66,10 +64,7 @@ export function BottomNav({ className }: { className?: string }) {
           <Item item={NAV_ESTADISTICAS} />
         </li>
         <li className="flex flex-1">
-          <Link to="/mas" aria-current={masActivo ? 'page' : undefined} className={claseItem(masActivo)}>
-            <Ellipsis aria-hidden="true" className="size-5" />
-            <span>{t('nav.mas')}</span>
-          </Link>
+          <Item item={NAV_ANALISIS} />
         </li>
       </ul>
     </nav>

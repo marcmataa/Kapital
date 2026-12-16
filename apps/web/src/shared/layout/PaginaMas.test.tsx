@@ -23,9 +23,10 @@ function pintar(cerrarSesion = vi.fn(() => Promise.resolve())) {
 }
 
 describe('Más (móvil)', () => {
-  it('tiene Análisis, Configuración, Apariencia, Cuenta y, al final, Cerrar sesión', () => {
+  it('se titula Ajustes y tiene Configuración (sin Análisis), Apariencia, Cuenta y, al final, Cerrar sesión', () => {
     pintar();
-    expect(screen.getByRole('link', { name: /Análisis/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Ajustes' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Análisis/ })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Configuración/ })).toBeInTheDocument();
     const apariencia = screen.getByRole('region', { name: 'Apariencia' });
     expect(within(apariencia).getByRole('radiogroup', { name: 'Tema' })).toBeInTheDocument();

@@ -24,7 +24,5 @@ export const NAV_ESCRITORIO: readonly ItemNav[] = [
   NAV_CONFIGURACION,
 ];
 
-/** Lo que agrupa «Más» en el móvil. */
-export const NAV_MAS: readonly ItemNav[] = [NAV_ANALISIS, NAV_CONFIGURACION];
 
 export const RUTA_NUEVO_MOVIMIENTO = '/movimientos/nuevo';

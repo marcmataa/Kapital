@@ -6,11 +6,10 @@ import { useNombreUsuario } from '@/shared/hooks/useNombreUsuario';
 import { useT, type ClaveDe } from '@/shared/i18n';
 import { Button, Card } from '@/shared/ui';
 import { CabeceraPagina } from './CabeceraPagina';
-import { NAV_ANALISIS, NAV_CONFIGURACION, type ItemNav } from './navegacion';
+import { NAV_CONFIGURACION, type ItemNav } from './navegacion';
 import { SelectorTema } from './SelectorTema';
 
 const ENTRADAS: readonly { item: ItemNav; descripcion: ClaveDe<'common'> }[] = [
-  { item: NAV_ANALISIS, descripcion: 'mas.analisisDescripcion' },
   { item: NAV_CONFIGURACION, descripcion: 'mas.configuracionDescripcion' },
 ];
 
