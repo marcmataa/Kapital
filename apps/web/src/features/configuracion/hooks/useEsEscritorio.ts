@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
-/** Breakpoint `md` de Tailwind: por debajo, Configuración es una lista tipo Ajustes de iOS. */
-export const CONSULTA_ESCRITORIO_CONFIG = '(min-width: 48rem)';
+/** Breakpoint `lg` de Tailwind (el de la navegación móvil): por debajo, Configuración es una lista tipo Ajustes de iOS. */
+export const CONSULTA_ESCRITORIO_CONFIG = '(min-width: 64rem)';
 
 function consulta(): MediaQueryList | null {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
