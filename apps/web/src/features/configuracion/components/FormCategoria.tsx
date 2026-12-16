@@ -62,12 +62,17 @@ function SelectorIcono({
 
   const botones = () => Array.from(lista.current?.querySelectorAll<HTMLButtonElement>('[data-icono-opcion]') ?? []);
 
-  // Al abrir: foco en el elegido y a la vista.
+  // Al abrir: foco en el elegido y su grupo entero (título incluido) a la vista dentro de la lista.
   const inicial = useRef(valor);
   useEffect(() => {
-    const elegido = lista.current?.querySelector<HTMLButtonElement>(`[data-icono-opcion="${inicial.current}"]`);
-    elegido?.focus();
-    elegido?.scrollIntoView?.({ block: 'center' });
+    const caja = lista.current;
+    const elegido = caja?.querySelector<HTMLButtonElement>(`[data-icono-opcion="${inicial.current}"]`);
+    elegido?.focus({ preventScroll: true });
+    const seccion = elegido?.closest('section');
+    if (!caja || !seccion) return;
+    const c = caja.getBoundingClientRect();
+    const s = seccion.getBoundingClientRect();
+    if (s.top < c.top || s.bottom > c.bottom) caja.scrollTop += s.top - c.top - 4;
   }, []);
 
   const mover = (e: KeyboardEvent<HTMLButtonElement>) => {
@@ -120,14 +125,19 @@ function SelectorIcono({
         ref={lista}
         role="group"
         aria-labelledby={idTitulo}
-        className="flex max-h-[60vh] flex-col gap-4 overflow-y-auto overscroll-contain p-1"
+        className={cx(
+          'flex max-h-[60vh] flex-col gap-4 overflow-x-hidden overflow-y-auto overscroll-contain p-1',
+          // Barra fina con los colores del tema (los tokens cambian solos entre claro y oscuro).
+          '[scrollbar-color:var(--color-borde-fuerte)_transparent] [scrollbar-width:thin]',
+          '[&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-borde-fuerte [&::-webkit-scrollbar-track]:bg-transparent',
+        )}
       >
         {ICONOS_POR_GRUPO.map(({ grupo, claves }) => (
           <section key={grupo} aria-labelledby={`${idTitulo}-${grupo}`} className="flex flex-col gap-1.5">
             <h4 id={`${idTitulo}-${grupo}`} className="text-xs font-medium text-apagado">
               {GRUPOS_ICONO[grupo][idioma]}
             </h4>
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(2.75rem,1fr))] gap-1.5">
+            <div className="grid grid-cols-6 gap-1.5">
               {claves.map((clave) => {
                 const { icono: Icono, nombre } = CATALOGO_ICONOS[clave];
                 const activo = clave === valor;
@@ -143,7 +153,7 @@ function SelectorIcono({
                     onKeyDown={mover}
                     onClick={() => onElegir(clave)}
                     className={cx(
-                      'flex size-11 items-center justify-center rounded-xl border-2 transition-colors',
+                      'flex aspect-square min-h-11 w-full min-w-11 items-center justify-center rounded-xl border-2 transition-colors',
                       'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento',
                       activo ? 'k-icono-categoria border-current' : 'border-transparent text-apagado hover:bg-superficie-2 hover:text-texto',
                     )}
