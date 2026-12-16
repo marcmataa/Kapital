@@ -9,6 +9,7 @@ export { EmptyState } from './EmptyState';
 export { Esqueleto, EsqueletoPagina, EsqueletoTarjeta } from './Esqueleto';
 export { ErrorBoundary, FallbackError } from './ErrorBoundary';
 export { Field, clasesControl, type FieldProps, type PropsControl } from './Field';
+export { IconoCategoria } from './IconoCategoria';
 export { Input, type InputProps } from './Input';
 export { LecturaGrafico } from './LecturaGrafico';
 export { MoneyInput, importeParaEditar, separadorDecimal, type MoneyInputProps } from './MoneyInput';

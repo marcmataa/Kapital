@@ -174,7 +174,7 @@ export function FormObjetivo({
                 render={({ field, fieldState }) => (
                   <SelectorCategoria
                     etiqueta={t('form.categoria')}
-                    opciones={disponibles.map((c) => ({ id: c.id, nombre: nombreCategoria(c, tc), clave: c.clave }))}
+                    opciones={disponibles.map((c) => ({ id: c.id, nombre: nombreCategoria(c, tc), clave: c.clave, icono: c.icono }))}
                     valor={field.value}
                     onChange={field.onChange}
                     onBlur={field.onBlur}

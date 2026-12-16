@@ -4,7 +4,7 @@ import { Archive, ArchiveRestore, ArrowDown, ArrowLeft, ArrowUp, Lock, Pencil } 
 import type { Categoria } from '@/shared/api/catalogos';
 import { useNombreCategoria } from '@/shared/hooks/useNombreCategoria';
 import { useT } from '@/shared/i18n';
-import { Button, SegmentedControl, Sheet } from '@/shared/ui';
+import { Button, IconoCategoria, SegmentedControl, Sheet } from '@/shared/ui';
 import { useConfigActualizarCategoriaMutation, useConfigReordenarCategoriasMutation } from '../api/configuracionApi';
 import { claveError } from '../api/errores';
 import { AlertaError } from './AlertaError';
@@ -22,24 +22,13 @@ interface Props {
 const CLASE_ICONO =
   'rounded-lg p-2 text-apagado transition-colors hover:bg-superficie-2 hover:text-texto disabled:pointer-events-none disabled:opacity-30';
 
-function Muestra({ categoria }: { categoria: Categoria }) {
-  return (
-    <span
-      aria-hidden="true"
-      className="flex size-8 shrink-0 items-center justify-center rounded-lg text-sm"
-      style={{ backgroundColor: categoria.color }}
-    >
-      {categoria.icono}
-    </span>
-  );
-}
-
 /** Gestión de categorías: gasto e ingreso separados (reglas, sección 8), nunca mezclados. */
 export function SheetCategorias({ categorias, onCerrar }: Props) {
   const t = useT('configuracion');
   const nombreCategoria = useNombreCategoria();
   const [tipo, setTipo] = useState<Tipo>('gasto');
   const [vista, setVista] = useState<Vista>({ modo: 'lista' });
+  const [eligiendoIcono, setEligiendoIcono] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [actualizar] = useConfigActualizarCategoriaMutation();
   const [reordenarCategorias, estadoOrden] = useConfigReordenarCategoriasMutation();
@@ -86,21 +75,25 @@ export function SheetCategorias({ categorias, onCerrar }: Props) {
     <Sheet abierto onCerrar={onCerrar} titulo={titulo}>
       {vista.modo !== 'lista' ? (
         <div className="flex flex-col gap-4">
-          <Button
-            variante="fantasma"
-            tamano="sm"
-            className="self-start"
-            icono={<ArrowLeft aria-hidden="true" className="size-4" />}
-            onClick={() => setVista({ modo: 'lista' })}
-          >
-            {t('categorias.volver')}
-          </Button>
+          {/* Con la lista de iconos abierta, su propio «← Volver» sustituye a este. */}
+          {!eligiendoIcono && (
+            <Button
+              variante="fantasma"
+              tamano="sm"
+              className="self-start"
+              icono={<ArrowLeft aria-hidden="true" className="size-4" />}
+              onClick={() => setVista({ modo: 'lista' })}
+            >
+              {t('categorias.volver')}
+            </Button>
+          )}
           <FormCategoria
             tipo={tipo}
             ordenNueva={ordenNueva}
             {...(vista.modo === 'editar' ? { categoria: vista.categoria } : {})}
             onHecho={terminar}
             onCancelar={() => setVista({ modo: 'lista' })}
+            onEligiendoIcono={setEligiendoIcono}
           />
         </div>
       ) : (
@@ -130,7 +123,7 @@ export function SheetCategorias({ categorias, onCerrar }: Props) {
                 return (
                   <li key={c.id} className="flex flex-col gap-1 border-t border-borde py-2 first:border-t-0">
                     <div className="flex items-center gap-2">
-                      <Muestra categoria={c} />
+                      <IconoCategoria categoria={c} tamano="sm" />
                       <span className="min-w-0 flex-1 truncate font-medium text-texto">{nombreCategoria(c)}</span>
                       <button
                         type="button"
@@ -196,7 +189,7 @@ export function SheetCategorias({ categorias, onCerrar }: Props) {
               <ul className="mt-2 flex flex-col">
                 {archivadas.map((c) => (
                   <li key={c.id} className="flex items-center gap-2 py-1.5">
-                    <Muestra categoria={c} />
+                    <IconoCategoria categoria={c} tamano="sm" />
                     <span className="min-w-0 flex-1 truncate text-sm text-apagado">{nombreCategoria(c)}</span>
                     <button
                       type="button"

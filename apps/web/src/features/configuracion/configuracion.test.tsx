@@ -506,9 +506,33 @@ describe('Categorías', () => {
     expect(await within(hoja).findByRole('alert')).toHaveTextContent('Ya tienes una categoría con ese nombre.');
     expect(escrituras('categorias')[0]).toMatchObject({
       op: 'insert',
-      valores: { nombre: 'Ocio', tipo: 'gasto', color: '#ff8a3d', icono: null, orden: 6 },
+      valores: { nombre: 'Ocio', tipo: 'gasto', color: '#ff8a3d', icono: 'tag', orden: 6 },
     });
     expect(screen.queryByText(/duplicate/)).not.toBeInTheDocument();
+  });
+
+  it('elegir un icono conserva el nombre y el color (y solo se guarda con «Guardar»)', async () => {
+    const hoja = await abrir();
+    await userEvent.click(within(hoja).getByRole('button', { name: '+ Nueva categoría' }));
+    await userEvent.type(within(hoja).getByLabelText('Nombre'), 'Bar');
+    await userEvent.click(within(hoja).getByRole('radio', { name: 'Color 2' }));
+    await userEvent.click(within(hoja).getByRole('button', { name: 'Cambiar' }));
+    // Misma hoja: la lista sustituye al formulario, con el elegido marcado y enfocado.
+    expect(within(hoja).queryByLabelText('Nombre')).not.toBeInTheDocument();
+    expect(within(hoja).getByRole('button', { name: 'Etiqueta' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(hoja).getByRole('button', { name: 'Etiqueta' })).toHaveFocus();
+    await userEvent.click(within(hoja).getByRole('button', { name: 'Cerveza' }));
+    expect(within(hoja).getByLabelText('Nombre')).toHaveValue('Bar');
+    expect(within(hoja).getByRole('radio', { name: 'Color 2' })).toBeChecked();
+    expect(within(hoja).getByTestId('icono-elegido')).toHaveTextContent('Cerveza');
+    expect(within(hoja).getByRole('button', { name: 'Cambiar' })).toHaveFocus();
+    expect(escrituras('categorias')).toHaveLength(0);
+    await userEvent.click(within(hoja).getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(escrituras('categorias')).toHaveLength(1));
+    expect(escrituras('categorias')[0]).toMatchObject({
+      op: 'insert',
+      valores: { nombre: 'Bar', color: '#9b6bff', icono: 'beer' },
+    });
   });
 
   it('subir una categoría actualiza su orden', async () => {
@@ -577,7 +601,7 @@ describe('Categorías por defecto traducidas', () => {
     expect(within(hoja).getByLabelText('Name')).toHaveValue('Leisure');
     await userEvent.click(within(hoja).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(escrituras('categorias')).toHaveLength(1));
-    expect(escrituras('categorias')[0]?.valores).toEqual({ color: '#ff8a3d', icono: null });
+    expect(escrituras('categorias')[0]?.valores).toEqual({ color: '#ff8a3d' });
   });
 
   it('cambiar el nombre lo guarda tal cual y la categoría pasa a ser propia (sin clave)', async () => {
@@ -590,7 +614,7 @@ describe('Categorías por defecto traducidas', () => {
     await waitFor(() => expect(escrituras('categorias')).toHaveLength(1));
     expect(escrituras('categorias')[0]).toMatchObject({
       op: 'update',
-      valores: { nombre: 'Going out', clave: null, color: '#ff8a3d', icono: null },
+      valores: { nombre: 'Going out', clave: null, color: '#ff8a3d' },
       filtros: [['id', 'c1']],
     });
   });

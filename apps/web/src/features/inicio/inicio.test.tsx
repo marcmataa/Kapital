@@ -962,21 +962,21 @@ describe('PaginaInicio · objetivos en Inicio (hasta 3)', () => {
     expect(texto(filas[1] as HTMLElement)).toContain('Ocio por debajo de 200 €');
     expect(texto(filas[1] as HTMLElement)).not.toContain('Te has pasado');
     expect(texto(filas[2] as HTMLElement)).toContain('Ropa por debajo de 200 €');
-    // Icono de línea por tipo/categoría: hucha, ticket (ocio), camiseta (ropa).
-    expect(screen.getAllByTestId('icono-objetivo').map((i) => i.getAttribute('data-icono'))).toEqual(['ahorro', 'ocio', 'ropa']);
+    // Icono de línea por tipo/categoría: hucha, copa (ocio), camiseta (ropa).
+    expect(screen.getAllByTestId('icono-objetivo').map((i) => i.getAttribute('data-icono'))).toEqual(['ahorro', 'wine', 'shirt']);
     // En el verde de acento de la app (el del + central y los enlaces de acento).
     for (const icono of screen.getAllByTestId('icono-objetivo')) expect(icono).toHaveClass('text-acento');
     expect(screen.getByRole('link', { name: 'Ver todos los objetivos' })).toHaveAttribute('href', '/objetivos');
   });
 
-  it('una categoría sin clave: el icono por su nombre («Salud y farmacia») o, si no encaja, el de por defecto', async () => {
-    escenario({ categorias: CATS, progreso: [LIMITE('s', 'salud', '10.00')] });
+  it('una categoría sin clave: el icono sale de la propia categoría (su emoji antiguo) o, si no hay, la etiqueta', async () => {
+    escenario({ categorias: CATS.map((c) => (c.id === 'salud' ? { ...c, icono: '🩺' } : c)), progreso: [LIMITE('s', 'salud', '10.00')] });
     const { unmount } = pintar();
-    expect(await screen.findByTestId('icono-objetivo')).toHaveAttribute('data-icono', 'salud');
+    expect(await screen.findByTestId('icono-objetivo')).toHaveAttribute('data-icono', 'heart-pulse');
     unmount();
     escenario({ categorias: CATS, progreso: [LIMITE('m', 'mia', '10.00')] });
     pintar();
-    expect(await screen.findByTestId('icono-objetivo')).toHaveAttribute('data-icono', 'defecto');
+    expect(await screen.findByTestId('icono-objetivo')).toHaveAttribute('data-icono', 'tag');
   });
 
   it('sin lápiz ni papelera: pulsar el objetivo abre su edición y desde ahí se elimina', async () => {

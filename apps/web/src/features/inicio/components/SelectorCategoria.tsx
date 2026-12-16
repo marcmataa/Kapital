@@ -10,6 +10,7 @@ export interface OpcionCategoria {
   /** Nombre visible (ya traducido si es una categoría por defecto). */
   nombre: string;
   clave?: string | null;
+  icono?: string | null;
 }
 
 interface Props {
