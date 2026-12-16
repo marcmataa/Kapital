@@ -124,7 +124,7 @@ export function UltimosMovimientos({ ajustarAlto = false }: Props) {
     return (
       <Link
         to={`/movimientos/${m.id}`}
-        className="flex h-full items-center justify-between gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-superficie-2"
+        className="-mx-2 flex h-full items-center justify-between gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-superficie-2"
       >
         <span className="flex min-w-0 flex-col gap-1">
           <span className="truncate text-sm font-medium text-texto">{m.concepto}</span>
@@ -160,7 +160,8 @@ export function UltimosMovimientos({ ajustarAlto = false }: Props) {
     >
     <Card
       titulo={t('movimientos.titulo')}
-      className={cx(llena && 'h-full')}
+      // Desde md, 4 px de margen inferior (no 20): el espacio ganado se reparte entre las filas.
+      className={cx(ajustar && 'pb-1!', llena && 'h-full')}
       accion={
         <Link to="/movimientos" className="text-sm text-enlace hover:underline">
           {t('movimientos.verTodos')}
@@ -186,12 +187,13 @@ export function UltimosMovimientos({ ajustarAlto = false }: Props) {
         />
       ) : (
         <div className="relative">
-          <ul ref={lista} className="-mx-2 flex flex-col">
+          <ul ref={lista} className="flex flex-col">
             {visibles.map((m) => (
-              // box-sizing border-box: el alto incluye la línea de arriba.
+              // Todas con la línea de arriba, también la primera (como Objetivos y Cuentas). Con
+              // box-sizing border-box, el alto incluye la línea: todas las filas miden lo mismo.
               <li
                 key={m.id}
-                className="border-t border-borde first:border-t-0"
+                className="border-t border-borde"
                 style={llena && ajuste?.alto != null ? { height: ajuste.alto } : undefined}
               >
                 {fila(m)}
@@ -200,7 +202,7 @@ export function UltimosMovimientos({ ajustarAlto = false }: Props) {
           </ul>
           {/* Fila de muestra, invisible y fuera del flujo: da el alto natural de una fila (con su línea). */}
           {ajustar && data[0] !== undefined && (
-            <ul aria-hidden="true" inert className="invisible absolute inset-x-0 top-0 -mx-2">
+            <ul aria-hidden="true" inert className="invisible absolute inset-x-0 top-0">
               <li ref={muestra} className="border-t border-borde">
                 {fila(data[0])}
               </li>

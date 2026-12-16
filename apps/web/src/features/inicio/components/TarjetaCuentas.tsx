@@ -79,7 +79,8 @@ export function TarjetaCuentas({ cuentas, fecha, error = false, onReintentar }: 
         <>
           <ul id={idLista} aria-label={t('kpi.cuentas')} className="flex flex-col">
             {mostradas.map((c) => (
-              <li key={c.id} className="border-t border-borde first:border-t-0">
+              // También la primera lleva la línea de arriba, como en Objetivos.
+              <li key={c.id} className="border-t border-borde">
                 {/* Cada cuenta abre sus movimientos (auditoría F08). */}
                 <Link
                   to={enlaceMovimientos({ cuenta: c.id })}
