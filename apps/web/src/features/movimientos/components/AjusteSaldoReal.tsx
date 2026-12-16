@@ -165,7 +165,7 @@ export function AjusteSaldoReal({ cuentas, cuentaInicial, onGuardado, onCancelar
   }
 
   return (
-    <form onSubmit={(e) => void enviar(e)} noValidate className="flex flex-col gap-5">
+    <form onSubmit={(e) => void enviar(e)} noValidate className="flex min-h-full flex-1 flex-col gap-5">
       {esPasivo && (
         <SegmentedControl<TipoSaldoPasivo>
           etiqueta={t('ajuste.tipoSaldo')}
@@ -280,7 +280,7 @@ interface PropsPie {
  */
 export function PieFormulario({ cancelar, guardar, cargando, deshabilitado = false, onCancelar }: PropsPie) {
   return (
-    <div className="sticky bottom-0 z-10 mt-1 flex gap-2 border-t border-borde [margin-inline:calc(var(--pie-margen,1rem)*-1)] [background-color:var(--pie-fondo,var(--color-fondo))] [padding-inline:var(--pie-margen,1rem)] pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] lg:rounded-b-2xl lg:pb-3">
+    <div data-pie-formulario="" className="sticky bottom-0 z-10 mt-auto flex gap-2 border-t border-borde [margin-inline:calc(var(--pie-margen,1rem)*-1)] [background-color:var(--pie-fondo,var(--color-fondo))] [padding-inline:var(--pie-margen,1rem)] pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] lg:rounded-b-2xl lg:pb-3">
       <Button variante="secundario" tamano="lg" onClick={onCancelar} className="max-lg:hidden">
         {cancelar}
       </Button>

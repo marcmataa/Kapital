@@ -398,7 +398,7 @@ export function FormularioMovimiento({
   // Ajuste nuevo: por saldo real (la diferencia la calcula la base).
   if (tipo === 'ajuste' && original === undefined) {
     return (
-      <div className="flex flex-col gap-5">
+      <div className="flex min-h-full flex-1 flex-col gap-5">
         {selectorTipo}
         <AjusteSaldoReal cuentas={cuentas} cuentaInicial={cuentaId} onGuardado={onGuardado} onCancelar={onCancelar} />
       </div>
@@ -483,7 +483,7 @@ export function FormularioMovimiento({
   );
 
   return (
-    <form onSubmit={(e) => void enviar(e)} noValidate className="flex flex-col gap-5">
+    <form onSubmit={(e) => void enviar(e)} noValidate className="flex min-h-full flex-1 flex-col gap-5">
       {selectorTipo}
 
       {sinVincular && (

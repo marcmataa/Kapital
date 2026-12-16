@@ -94,7 +94,7 @@ export function MoneyInput({
         {(props) => (
           <div className={cx('flex max-w-full items-baseline justify-center gap-1 font-bold tabular-nums', tono)}>
             {grande.signo != null && (
-              <span aria-hidden="true" className="text-[2.75rem] leading-none sm:text-5xl">
+              <span aria-hidden="true" className={cx('text-[2.75rem] leading-none sm:text-5xl', value === '' && 'text-tenue')}>
                 {grande.signo}
               </span>
             )}
@@ -117,7 +117,7 @@ export function MoneyInput({
                 value={value}
                 onChange={(e) => onChange(e.target.value)}
                 onBlur={alSalir}
-                className="col-start-1 row-start-1 w-full min-w-0 bg-transparent text-center caret-acento placeholder:text-tenue focus:outline-none"
+                className="col-start-1 row-start-1 w-0 min-w-full bg-transparent text-left caret-acento placeholder:text-tenue focus:outline-none"
               />
             </span>
             <span aria-hidden="true" className="text-2xl font-semibold text-apagado">

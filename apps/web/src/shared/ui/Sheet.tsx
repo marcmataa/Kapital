@@ -128,7 +128,7 @@ export function Sheet({ abierto, onCerrar, titulo, children, pie, lado = 'centro
           </button>
         </header>
         {/* Las variables ajustan el pie fijo de los formularios (PieFormulario) al fondo y margen de la hoja. */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 [--pie-fondo:var(--color-superficie)] [--pie-margen:1.25rem]">
+        <div className="flex-1 overflow-y-auto px-5 py-4 has-[[data-pie-formulario]]:pb-0 [--pie-fondo:var(--color-superficie)] [--pie-margen:1.25rem]">
           {children}
         </div>
         {pie !== undefined && <footer className="border-t border-borde px-5 py-4">{pie}</footer>}

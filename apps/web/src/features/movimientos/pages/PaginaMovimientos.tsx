@@ -319,7 +319,7 @@ export default function PaginaMovimientos() {
               onClick={() => setNuevoAbierto(true)}
               aria-haspopup="dialog"
               icono={<Plus aria-hidden="true" className="size-4" />}
-              className="hidden lg:inline-flex"
+              className="max-lg:hidden"
             >
               {t('lista.nuevo')}
             </Button>
@@ -455,7 +455,7 @@ export default function PaginaMovimientos() {
         cerrarFuera={false}
         focoInicial='input[name="importe"]'
         // Hueco de la barra siempre reservado: el contenido no se mueve de lado al cambiar de tipo.
-        className="sm:max-w-2xl! [&>div:nth-child(2)]:[scrollbar-gutter:stable]"
+        className="sm:h-[min(52rem,92dvh)] sm:max-w-2xl! [&>div:nth-child(2)]:[scrollbar-gutter:stable]"
       >
         {nuevoAbierto && <NuevoMovimiento params={SIN_PARAMS} onTerminar={() => setNuevoAbierto(false)} />}
       </Sheet>
