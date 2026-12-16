@@ -145,7 +145,7 @@ export default function PaginaEstadisticas() {
       <CabeceraPagina
         titulo={t('titulo')}
         acciones={
-          <SelectorMes mes={mes} anterior={seleccion.anterior} siguiente={seleccion.siguiente} onElegir={seleccion.elegir} />
+          <SelectorMes fino mes={mes} hoy={hoy} anterior={seleccion.anterior} siguiente={seleccion.siguiente} onElegir={seleccion.elegir} />
         }
       />
 

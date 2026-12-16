@@ -341,7 +341,6 @@ export default {
   'detalle.grupoEnlaceIngreso': 'Ingreso del sobrante de {importe}',
 
   // Rediseño de la lista (12/12/2026): periodo, resumen del periodo
-  'descripcion': 'Consulta y filtra todos tus movimientos',
   'periodo.etiqueta': 'Periodo',
   'periodo.7d': 'Últimos 7 días',
   'periodo.30d': 'Últimos 30 días',
