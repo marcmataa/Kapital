@@ -111,7 +111,7 @@ export default defineConfig(({ mode }) => {
       VitePWA({
         registerType: 'autoUpdate',
         injectRegister: 'script-defer',
-        includeAssets: ['favicon.ico', 'apple-touch-icon-180x180.png', 'brand/kapital-marca-96.png', 'bancos/*.svg'],
+        includeAssets: ['favicon.ico', 'apple-touch-icon-v2.png', 'brand/kapital-marca-96.png', 'bancos/*.svg'],
         manifest: {
           name: 'Kapital',
           short_name: 'Kapital',
