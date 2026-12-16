@@ -9,12 +9,13 @@ import { restarImportes } from '../lib/calculos';
  * Textos de un objetivo, comunes a la tarjeta completa (`TarjetaObjetivos`, en Inicio y en /objetivos). Las cifras vienen de SQL (`progreso_objetivos`); aquí solo se
  * formatean (y el margen de un límite es una resta exacta en céntimos).
  */
-export function useTextosObjetivo() {
+export function useTextosObjetivo(compacto = false) {
   const t = useT('inicio');
   const tc = useT('common');
   const { locale } = useIdioma();
   const categorias = useListarCategoriasQuery();
-  const euros = (v: string) => formatearEuros(v, locale);
+  // Compacto (Inicio): sin «,00» en los importes redondos.
+  const euros = (v: string) => formatearEuros(v, locale, { sinCentimosSiRedondo: compacto });
 
   const categoriaDe = (o: Pick<ProgresoObjetivo, 'categoria_id'>): Categoria | undefined =>
     (categorias.data ?? []).find((c) => c.id === o.categoria_id);
@@ -52,5 +53,5 @@ export function useTextosObjetivo() {
     return null;
   };
 
-  return { nombre, progreso, detalle, categoriaDe };
+  return { nombre, progreso, detalle, categoriaDe, euros };
 }

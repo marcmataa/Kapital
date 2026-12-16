@@ -100,6 +100,9 @@ describe('estadoObjetivo (reglas de progreso de siempre)', () => {
   it('ahorro: conseguido sin restante, negativo con balance < 0 y en camino si no', () => {
     expect(estadoObjetivo(ahorro('s', '500.00', '400.00', null))).toBe('conseguido');
     expect(estadoObjetivo(ahorro('s', '-0.01', '400.00', '400.01'))).toBe('negativo');
-    expect(estadoObjetivo(ahorro('s', '0.00', '400.00', '400.00'))).toBe('enCamino');
+    expect(estadoObjetivo(ahorro('s', '0.00', '400.00', '400.00'))).toBe('sinEmpezar');
+    // Día 15 de 30: la mitad del mes. 199,99 de 400 va por detrás; 200 ya va en camino.
+    expect(estadoObjetivo(ahorro('s', '199.99', '400.00', '200.01'), '2026-11-15')).toBe('detras');
+    expect(estadoObjetivo(ahorro('s', '200.00', '400.00', '200.00'), '2026-11-15')).toBe('enCamino');
   });
 });

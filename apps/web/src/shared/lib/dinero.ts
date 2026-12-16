@@ -111,6 +111,8 @@ export interface OpcionesEuros {
    * negativo: fuerza '-' (gastos guardados en positivo).
    */
   signo?: Signo;
+  /** Solo al mostrar: si los céntimos son ,00 se omiten ('500.00' → '500 €'; '413.94' sigue igual). */
+  sinCentimosSiRedondo?: boolean;
 }
 
 /** '1508.00' → '1.508,00 €' (es). Exacto: Intl formatea el string, sin pasar por float. */
@@ -119,10 +121,12 @@ export function formatearEuros(importe: string, locale: string, opciones: Opcion
   let valor = importe.trim();
   if (!DECIMAL_CON_SIGNO.test(valor)) throw new Error('importe_invalido');
   if (signo === 'negativo') valor = `-${valor.replace(/^-/, '')}`;
+  const redondo = opciones.sinCentimosSiRedondo === true && aCentimos(valor) % 100n === 0n;
   const formato = new Intl.NumberFormat(locale, {
     style: 'currency',
     currency: 'EUR',
     useGrouping: 'always',
+    ...(redondo && { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
     signDisplay: signo === 'siempre' ? 'exceptZero' : 'negative',
   });
   return formato.format(valor as Intl.StringNumericLiteral);

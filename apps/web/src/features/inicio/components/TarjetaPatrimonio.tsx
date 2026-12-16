@@ -2,10 +2,18 @@ import { useId, type ReactNode } from 'react';
 import { useIdioma, useT } from '@/shared/i18n';
 import { aCentimos, compararImportes, formatearEuros, formatearPorcentaje, variacionPorcentual } from '@/shared/lib/dinero';
 import { cx } from '@/shared/lib/cx';
-import { formatearFecha } from '@/shared/lib/fechas';
+import { formatearFecha, partesDe } from '@/shared/lib/fechas';
 import { Card, type VariacionStat } from '@/shared/ui';
 import { AyudaPatrimonio } from './AyudaPatrimonio';
 import { restarImportes } from '../lib/calculos';
+
+/** '2026-11-16' → «16 de noviembre» (es) / «November 16» (en) / «16 de novembre» (ca). */
+function diaMesLargo(fecha: string, locale: string): string {
+  const { anio, mes, dia } = partesDe(fecha);
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(
+    new Date(Date.UTC(anio, mes - 1, dia)),
+  );
+}
 import { fechasPatrimonio } from '../lib/patrimonio';
 import { TENDENCIA, Variacion } from './Variacion';
 
@@ -45,13 +53,15 @@ export function TarjetaPatrimonio({ hoy, mes, patrimonioHoy, patrimonioAnterior,
 
   let variacion: VariacionStat | undefined;
   if (patrimonioHoy !== null && patrimonioAnterior !== null) {
+    // «+366,71 € (+28,7 %) frente al 16 de noviembre»: la fecha es la base real (fechasPatrimonio).
+    // Con base ≤ 0 no hay %: solo la diferencia en euros.
     const euros = formatearEuros(restarImportes(patrimonioHoy, patrimonioAnterior), locale, { signo: 'siempre' });
     const pct =
       aCentimos(patrimonioAnterior) > 0n
         ? formatearPorcentaje(variacionPorcentual(patrimonioHoy, patrimonioAnterior), locale, { signo: 'siempre' })
         : null;
     variacion = {
-      texto: pct === null ? euros : `${euros} (${pct})`,
+      texto: t('kpi.variacionFrente', { cifra: pct === null ? euros : `${euros} (${pct})`, fecha: diaMesLargo(base, locale) }),
       tendencia: TENDENCIA[compararImportes(patrimonioHoy, patrimonioAnterior)],
     };
   }

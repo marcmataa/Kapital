@@ -277,3 +277,17 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/*
+ * La «K» del logo (Logo.tsx) en tema claro, también en Automático con el sistema en claro: la parte
+ * alta del degradado es casi blanca. Oscurecida, su zona más clara queda a 3,4:1 sobre blanco y
+ * conserva el degradado. El PNG y el tema oscuro no cambian.
+ */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) .k-logo-marca {
+    filter: brightness(0.58) saturate(1.4);
+  }
+}
+:root[data-theme='light'] .k-logo-marca {
+  filter: brightness(0.58) saturate(1.4);
+}

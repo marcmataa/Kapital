@@ -49,6 +49,7 @@ export default {
   'lista.quitarFiltros': 'Quitar filtros',
   'lista.error': 'No se han podido cargar los movimientos.',
   'meta.traspaso': '{origen} → {destino}',
+  'meta.traspasoSr': 'Traspaso de {origen} a {destino}',
   'meta.ajuste': 'Ajuste · {cuenta}',
   'meta.sinCategoria': 'Sin categoría',
 

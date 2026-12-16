@@ -62,7 +62,9 @@ export function SelectorMes({ mes, hoy, anterior, siguiente, onElegir, fino = fa
         aria-atomic="true"
         className={cx(
           'text-center text-sm font-semibold text-texto',
-          fino ? 'min-w-32 max-[400px]:min-w-20' : 'min-w-34 max-[400px]:min-w-20',
+          // Móvil (400–639 px): algo más ancho, para que las flechas no se muevan con «Septiembre de 2026».
+          // Por debajo de 400 px, el nombre corto («Octubre», «Oct. 2025») cabe en menos.
+          fino ? 'min-w-36 sm:min-w-32 max-[400px]:min-w-20' : 'min-w-38 sm:min-w-34 max-[400px]:min-w-20',
         )}
       >
         <span aria-hidden="true" className="hidden max-[400px]:inline">

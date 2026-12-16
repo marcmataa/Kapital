@@ -17,7 +17,8 @@ export function Logo({ className, conTexto = true }: { className?: string; conTe
         aria-hidden="true"
         width={32}
         height={32}
-        className="size-8"
+        // k-logo-marca: en tema claro se oscurece con un filtro (index.css).
+        className="k-logo-marca size-8"
         draggable={false}
       />
       {conTexto && (

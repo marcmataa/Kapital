@@ -1,19 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import toast from 'react-hot-toast';
-import { Pencil, Tag, Trash2 } from 'lucide-react';
+import { Plus, Tag } from 'lucide-react';
 import { useEliminarObjetivoMutation } from '@/shared/api/catalogos';
-import { useIdioma, useT } from '@/shared/i18n';
+import { useT } from '@/shared/i18n';
 import { cx } from '@/shared/lib/cx';
 import { Button, Card, Sheet } from '@/shared/ui';
 import { useInicioProgresoObjetivosQuery, type ProgresoObjetivo } from '../api/inicioApi';
 import { useTextosObjetivo } from '../hooks/useTextosObjetivo';
-import { mesLargo } from '../lib/calculos';
 import { restauracionScroll } from '../hooks/useVueltaAObjetivos';
 import { iconoObjetivo } from '../lib/iconosObjetivo';
 import { precargarPaginaObjetivos } from '../precarga';
 import { estadoObjetivo, objetivosDeInicio } from '../lib/objetivos';
-import { BarraObjetivo, enRojo, PastillaEstado } from './BarraObjetivo';
+import { BarraObjetivo, enRojo, PastillaEstado, TextoEstado } from './BarraObjetivo';
 import { ErrorCarga, Esqueleto } from './Estados';
 import { FormObjetivo } from './FormObjetivo';
 
@@ -36,10 +35,6 @@ export const ID_OBJETIVOS = 'objetivos';
 export interface EstadoVueltaObjetivos {
   volverA: string;
 }
-
-/** Botón de icono de cada objetivo: área táctil de 44 px en móvil (area-tactil) y foco visible. */
-const CLASE_ICONO =
-  'area-tactil inline-flex size-8 items-center justify-center rounded-lg text-apagado transition-colors hover:bg-superficie-2 hover:text-texto focus-visible:outline-2 focus-visible:outline-acento';
 
 /** Primer control del formulario (el tipo de objetivo). */
 const SELECTOR_CONTROL = 'button:not([disabled]), input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])';
@@ -100,7 +95,6 @@ function esErrorRed(e: unknown): boolean {
 export function TarjetaObjetivos({ hoy, limite }: Props) {
   const t = useT('inicio');
   const tc = useT('common');
-  const { locale } = useIdioma();
   const progreso = useInicioProgresoObjetivosQuery(hoy);
   // Alta en un diálogo propio (no dentro de la tarjeta). Al cerrarlo, la Sheet devuelve el foco
   // al elemento que lo abrió: «+ Añadir objetivo».
@@ -108,6 +102,7 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
   const cerrarAlta = () => setFormAbierto(false);
   // «Ver todos los objetivos» a la vista: se precarga /objetivos.
   const enlaceVerTodos = useRef<HTMLAnchorElement>(null);
+  // En Inicio, siempre que haya al menos un objetivo (el listado completo tiene su gestión).
   const hayEnlace = limite !== undefined && (progreso.currentData?.length ?? 0) > 0;
   useEffect(() => {
     const el = enlaceVerTodos.current;
@@ -127,7 +122,9 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
   const [errorEliminar, setErrorEliminar] = useState<string | null>(null);
   const [eliminarObjetivo, estadoEliminar] = useEliminarObjetivoMutation();
 
-  const { nombre, progreso: textoProgreso, detalle, categoriaDe } = useTextosObjetivo();
+  // En Inicio (con límite), filas compactas e importes redondos sin «,00». /objetivos, sin cambios.
+  const compacto = limite !== undefined;
+  const { nombre, progreso: textoProgreso, detalle, categoriaDe, euros } = useTextosObjetivo(compacto);
 
   const datos = progreso.currentData;
   const { pathname, search } = useLocation();
@@ -159,17 +156,17 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
       */}
       <header className="mb-3 flex items-center justify-between gap-2">
         <h2 className="min-w-0 text-base font-semibold text-texto">
-          {t('objetivos.titulo', { mes: mesLargo(hoy, locale) })}
+          {t('objetivos.titulo')}
         </h2>
         <Button
           variante="secundario"
           tamano="sm"
           aria-haspopup="dialog"
-          className="shrink-0 px-2.5! whitespace-nowrap"
+          aria-label={t('objetivos.anadir')}
+          icono={<Plus aria-hidden="true" className="size-4" />}
+          className="area-tactil w-8 shrink-0 px-0!"
           onClick={() => setFormAbierto(true)}
-        >
-          {t('objetivos.anadir')}
-        </Button>
+        />
       </header>
       <div className="flex flex-col gap-4">
         {progreso.isError ? (
@@ -184,17 +181,63 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
         ) : (
           <ul className="flex flex-col">
             {(visibles ?? []).map((o) => {
-              const estado = estadoObjetivo(o);
+              const estado = estadoObjetivo(o, hoy);
               const titulo = nombre(o);
               const linea = detalle(o);
               const texto = textoProgreso(o);
               const textoEstado = t(`objetivos.estado.${estado}`);
               const { icono: Icono, origen } = iconoObjetivo(o, categoriaDe(o));
+              const lectura = [texto, textoEstado, ...(linea === null ? [] : [linea])].join(' · ');
+              const colorCifras = enRojo(estado) ? 'text-negativo' : 'text-apagado';
+              // Inicio: fila compacta (~64 px) de icono en círculo y tres líneas: título, barra fina y
+              // «actual / objetivo» con el estado. El detalle se ve al abrir el objetivo.
+              if (compacto) {
+                return (
+                  <li
+                    key={o.objetivo_id}
+                    data-testid="objetivo"
+                    className="relative flex min-w-0 items-center gap-3 border-t border-borde py-2.5"
+                  >
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-acento-suave">
+                      <Icono
+                        aria-hidden="true"
+                        data-testid="icono-objetivo"
+                        data-icono={origen}
+                        strokeWidth={1.75}
+                        className="size-5 text-acento"
+                      />
+                    </span>
+                    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                      <button
+                        type="button"
+                        aria-haspopup="dialog"
+                        aria-label={t('objetivos.editar', { objetivo: titulo })}
+                        onClick={() => setEditando(o)}
+                        className="block min-w-0 truncate rounded-lg text-left text-sm leading-5 font-semibold text-texto after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-acento"
+                      >
+                        {titulo}
+                      </button>
+                      <BarraObjetivo fina objetivo={o} estado={estado} etiqueta={titulo} texto={lectura} />
+                      <div className="flex min-w-0 items-center justify-between gap-2">
+                        {/*
+                          Si no cabe todo, el estado se queda entero y «/ objetivo» baja a una segunda
+                          línea oculta (flex-wrap + alto de una línea): solo queda el importe actual.
+                        */}
+                        <span data-testid="cifras-objetivo" className={cx('cifras flex h-4 min-w-0 flex-wrap overflow-hidden text-xs leading-4', colorCifras)}>
+                          <span className="shrink-0 whitespace-nowrap">{euros(o.actual)}</span>
+                          <span className="shrink-0 whitespace-nowrap">&nbsp;/ {euros(o.importe)}</span>
+                        </span>
+                        <TextoEstado estado={estado} />
+                      </div>
+                    </div>
+                  </li>
+                );
+              }
               return (
                 <li
                   key={o.objetivo_id}
                   data-testid="objetivo"
-                  className="flex items-center gap-3 border-t border-borde py-3"
+                  className="relative flex items-center gap-3 border-t border-borde py-3"
                 >
                   <Icono
                     aria-hidden="true"
@@ -204,28 +247,16 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
                     className="size-9 shrink-0 text-acento"
                   />
                   <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="min-w-0 pt-1 text-sm font-semibold text-texto">{titulo}</span>
-                      {/* Al extremo derecho: su borde derecho coincide con el final de la barra. */}
-                      <span data-testid="acciones-objetivo" className="flex shrink-0 items-center gap-1">
-                        <button
-                          type="button"
-                          className={CLASE_ICONO}
-                          aria-label={t('objetivos.editar', { objetivo: titulo })}
-                          onClick={() => setEditando(o)}
-                        >
-                          <Pencil aria-hidden="true" className="size-4" />
-                        </button>
-                        <button
-                          type="button"
-                          className={CLASE_ICONO}
-                          aria-label={t('objetivos.eliminar', { objetivo: titulo })}
-                          onClick={() => pedirEliminar(o)}
-                        >
-                          <Trash2 aria-hidden="true" className="size-4" />
-                        </button>
-                      </span>
-                    </div>
+                    {/* Toda la fila abre la edición: el botón del nombre se estira (after:inset-0) sobre el <li>. */}
+                    <button
+                      type="button"
+                      aria-haspopup="dialog"
+                      aria-label={t('objetivos.editar', { objetivo: titulo })}
+                      onClick={() => setEditando(o)}
+                      className="min-w-0 rounded-lg text-left text-sm font-semibold text-texto after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-acento"
+                    >
+                      {titulo}
+                    </button>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
                       <PastillaEstado estado={estado} />
                       <span className={cx('cifras', enRojo(estado) ? 'text-negativo' : 'text-apagado')}>{texto}</span>
@@ -234,13 +265,10 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
                       objetivo={o}
                       estado={estado}
                       etiqueta={titulo}
-                      texto={[texto, textoEstado, ...(linea === null ? [] : [linea])].join(' · ')}
+                      texto={lectura}
                     />
                     {linea !== null && (
-                      <p
-                        data-testid="detalle-objetivo"
-                        className={cx('cifras text-xs', enRojo(estado) ? 'text-negativo' : 'text-apagado')}
-                      >
+                      <p data-testid="detalle-objetivo" className={cx('cifras text-xs', colorCifras)}>
                         {linea}
                       </p>
                     )}
@@ -252,7 +280,7 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
         )}
 
         {/* En Inicio, al pie y centrado: el listado completo con su gestión. */}
-        {limite !== undefined && datos !== undefined && datos.length > 0 && (
+        {hayEnlace && (
           <div className="-mt-1 border-t border-borde pt-1">
             <Link
               ref={enlaceVerTodos}
@@ -296,6 +324,18 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
         titulo={<TituloDialogo texto={t('form.tituloEditar')} />}
         className={CLASE_DIALOGO_FORMULARIO}
       >
+        {/* Al abrir el objetivo: su progreso, estado y la frase de detalle (en Inicio no se ven en la fila). */}
+        {editando !== null && (
+          <div data-testid="resumen-edicion" className="mb-4 flex flex-col gap-1.5 rounded-xl bg-superficie-2 px-3 py-2.5">
+            <div className="flex items-center justify-between gap-2 text-[13px]">
+              <span className={cx('cifras', enRojo(estadoObjetivo(editando, hoy)) ? 'text-negativo' : 'text-apagado')}>
+                {textoProgreso(editando)}
+              </span>
+              <PastillaEstado estado={estadoObjetivo(editando, hoy)} />
+            </div>
+            {detalle(editando) !== null && <p className="cifras text-xs text-apagado">{detalle(editando)}</p>}
+          </div>
+        )}
         {editando !== null && (
           <FormularioDialogo
             objetivo={{
@@ -310,6 +350,23 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
             }}
             onCancelar={() => setEditando(null)}
           />
+        )}
+        {/* Eliminar, desde la edición: cierra esta hoja y pide confirmación nombrando el objetivo. */}
+        {editando !== null && (
+          <div className="mt-4 border-t border-borde pt-3">
+            <Button
+              variante="fantasma"
+              anchoCompleto
+              className="text-negativo"
+              onClick={() => {
+                const o = editando;
+                setEditando(null);
+                pedirEliminar(o);
+              }}
+            >
+              {t('objetivos.eliminarTitulo')}
+            </Button>
+          </div>
         )}
       </Sheet>
 

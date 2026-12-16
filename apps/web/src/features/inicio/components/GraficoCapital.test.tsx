@@ -144,7 +144,7 @@ describe('GraficoCapital', () => {
     expect(screen.getByTestId('punto-cierre')).toBeInTheDocument();
     expect(screen.queryByTestId('punto-hoy')).not.toBeInTheDocument();
     expect(screen.queryByText(/provisional|\(hoy\)/)).not.toBeInTheDocument();
-    expect(screen.getByText(/El último punto es el cierre del mes/)).toBeInTheDocument();
+    expect(screen.queryByText(/El último punto es el cierre del mes/)).not.toBeInTheDocument();
     const control = screen.getByRole('slider');
     expect(control).toHaveAttribute('aria-valuenow', '30');
     expect(control).toHaveAttribute('aria-valuemax', '30');
