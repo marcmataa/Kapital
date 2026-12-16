@@ -1,11 +1,18 @@
-import { useId, useState, type FormEvent } from 'react';
-import { Check } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { ArrowLeft, Check } from 'lucide-react';
 import type { Categoria } from '@/shared/api/catalogos';
 import { useNombreCategoria } from '@/shared/hooks/useNombreCategoria';
 import { useIdioma, useT } from '@/shared/i18n';
 import { cx } from '@/shared/lib/cx';
-import { CATALOGO_ICONOS, CLAVES_ICONO, claveIconoDe, estiloCategoria, type ClaveIcono } from '@/shared/lib/iconosCategoria';
-import { Button, Input } from '@/shared/ui';
+import {
+  CATALOGO_ICONOS,
+  GRUPOS_ICONO,
+  ICONOS_POR_GRUPO,
+  claveIconoDe,
+  estiloCategoria,
+  type ClaveIcono,
+} from '@/shared/lib/iconosCategoria';
+import { Button, IconoCategoria, Input } from '@/shared/ui';
 import {
   useConfigActualizarCategoriaMutation,
   useConfigCrearCategoriaMutation,
@@ -24,12 +31,138 @@ interface Props {
   ordenNueva: number;
   onHecho: () => void;
   onCancelar: () => void;
+  /** Avisa al diálogo cuando se abre o cierra la lista de iconos (para ocultar su «Volver a la lista»). */
+  onEligiendoIcono?: (eligiendo: boolean) => void;
 }
 
 type Errores = Partial<Record<'nombre', string>>;
 
+/**
+ * Lista de iconos agrupada, dentro del mismo diálogo. Botones de 44 px con nombre accesible y el
+ * elegido marcado (aria-pressed) y visible al abrir. Teclado: flechas y Inicio/Fin mueven el foco
+ * (sin elegir ni cerrar); Enter o Espacio eligen y vuelven al formulario.
+ */
+function SelectorIcono({
+  valor,
+  color,
+  onElegir,
+  onVolver,
+}: {
+  valor: ClaveIcono;
+  color: string;
+  onElegir: (clave: ClaveIcono) => void;
+  onVolver: () => void;
+}) {
+  const t = useT('configuracion');
+  const { idioma } = useIdioma();
+  const idTitulo = useId();
+  const lista = useRef<HTMLDivElement>(null);
+  const [enfocada, setEnfocada] = useState<ClaveIcono>(valor);
+  const estiloTono = estiloCategoria(color);
+
+  const botones = () => Array.from(lista.current?.querySelectorAll<HTMLButtonElement>('[data-icono-opcion]') ?? []);
+
+  // Al abrir: foco en el elegido y a la vista.
+  const inicial = useRef(valor);
+  useEffect(() => {
+    const elegido = lista.current?.querySelector<HTMLButtonElement>(`[data-icono-opcion="${inicial.current}"]`);
+    elegido?.focus();
+    elegido?.scrollIntoView?.({ block: 'center' });
+  }, []);
+
+  const mover = (e: KeyboardEvent<HTMLButtonElement>) => {
+    const todos = botones();
+    const actual = todos.indexOf(document.activeElement as HTMLButtonElement);
+    if (actual < 0) return;
+    let destino: HTMLButtonElement | undefined;
+    if (e.key === 'ArrowRight') destino = todos[actual + 1];
+    else if (e.key === 'ArrowLeft') destino = todos[actual - 1];
+    else if (e.key === 'Home') destino = todos[0];
+    else if (e.key === 'End') destino = todos[todos.length - 1];
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      // El de la fila de abajo (o arriba) más cercano en horizontal.
+      const origen = todos[actual]!.getBoundingClientRect();
+      const abajo = e.key === 'ArrowDown';
+      const candidatos = todos.filter((b) => {
+        const r = b.getBoundingClientRect();
+        return abajo ? r.top > origen.top + 1 : r.top < origen.top - 1;
+      });
+      if (candidatos.length === 0) {
+        destino = abajo ? todos[actual + 1] : todos[actual - 1];
+      } else {
+        const fila = abajo
+          ? Math.min(...candidatos.map((b) => b.getBoundingClientRect().top))
+          : Math.max(...candidatos.map((b) => b.getBoundingClientRect().top));
+        destino = candidatos
+          .filter((b) => b.getBoundingClientRect().top === fila)
+          .sort((a, b) => Math.abs(a.getBoundingClientRect().left - origen.left) - Math.abs(b.getBoundingClientRect().left - origen.left))[0];
+      }
+    } else return;
+    e.preventDefault();
+    destino?.focus();
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      <Button
+        variante="fantasma"
+        tamano="sm"
+        className="self-start"
+        icono={<ArrowLeft aria-hidden="true" className="size-4" />}
+        onClick={onVolver}
+      >
+        {t('categorias.iconoVolver')}
+      </Button>
+      <h3 id={idTitulo} className="text-sm font-medium text-texto">
+        {t('categorias.iconoElegir')}
+      </h3>
+      <div
+        ref={lista}
+        role="group"
+        aria-labelledby={idTitulo}
+        className="flex max-h-[60vh] flex-col gap-4 overflow-y-auto overscroll-contain p-1"
+      >
+        {ICONOS_POR_GRUPO.map(({ grupo, claves }) => (
+          <section key={grupo} aria-labelledby={`${idTitulo}-${grupo}`} className="flex flex-col gap-1.5">
+            <h4 id={`${idTitulo}-${grupo}`} className="text-xs font-medium text-apagado">
+              {GRUPOS_ICONO[grupo][idioma]}
+            </h4>
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(2.75rem,1fr))] gap-1.5">
+              {claves.map((clave) => {
+                const { icono: Icono, nombre } = CATALOGO_ICONOS[clave];
+                const activo = clave === valor;
+                return (
+                  <button
+                    key={clave}
+                    type="button"
+                    data-icono-opcion={clave}
+                    aria-label={nombre[idioma]}
+                    aria-pressed={activo}
+                    tabIndex={clave === enfocada ? 0 : -1}
+                    onFocus={() => setEnfocada(clave)}
+                    onKeyDown={mover}
+                    onClick={() => onElegir(clave)}
+                    className={cx(
+                      'flex size-11 items-center justify-center rounded-xl border-2 transition-colors',
+                      'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento',
+                      activo ? 'k-icono-categoria border-current' : 'border-transparent text-apagado hover:bg-superficie-2 hover:text-texto',
+                    )}
+                    style={activo ? estiloTono : undefined}
+                  >
+                    <Icono aria-hidden="true" className="size-5" />
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Alta o edición de una categoría: nombre, color (muestras accesibles) e icono del catálogo. */
-export function FormCategoria({ tipo, categoria, ordenNueva, onHecho, onCancelar }: Props) {
+export function FormCategoria({ tipo, categoria, ordenNueva, onHecho, onCancelar, onEligiendoIcono }: Props) {
   const t = useT('configuracion');
   const nombreCategoria = useNombreCategoria();
   const idColor = useId();
@@ -42,7 +175,23 @@ export function FormCategoria({ tipo, categoria, ordenNueva, onHecho, onCancelar
   // (así una categoría antigua conserva su emoji original en la base si solo se edita el color).
   const [iconoInicial] = useState<ClaveIcono>(() => claveIconoDe(categoria));
   const [icono, setIcono] = useState<ClaveIcono>(iconoInicial);
-  const estiloTono = estiloCategoria(color);
+  // La lista de iconos se ve en lugar del formulario (mismo diálogo); el estado del formulario
+  // (nombre, color) vive aquí y no se pierde. Al volver, el foco queda en «Cambiar».
+  const idIcono = useId();
+  const [eligiendo, setEligiendo] = useState(false);
+  const botonCambiar = useRef<HTMLButtonElement>(null);
+  const enfocarCambiar = useRef(false);
+  const cambiarEligiendo = (valor: boolean) => {
+    enfocarCambiar.current = !valor;
+    setEligiendo(valor);
+    onEligiendoIcono?.(valor);
+  };
+  useEffect(() => {
+    if (!eligiendo && enfocarCambiar.current) {
+      enfocarCambiar.current = false;
+      botonCambiar.current?.focus();
+    }
+  }, [eligiendo]);
   const [errores, setErrores] = useState<Errores>({});
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
   const [crear, estadoCrear] = useConfigCrearCategoriaMutation();
@@ -91,6 +240,20 @@ export function FormCategoria({ tipo, categoria, ordenNueva, onHecho, onCancelar
       setErrorEnvio(t(claveError(error, { '23505': 'categorias.errorDuplicado' })));
     }
   };
+
+  if (eligiendo) {
+    return (
+      <SelectorIcono
+        valor={icono}
+        color={color}
+        onElegir={(clave) => {
+          setIcono(clave);
+          cambiarEligiendo(false);
+        }}
+        onVolver={() => cambiarEligiendo(false)}
+      />
+    );
+  }
 
   return (
     <form onSubmit={(e) => void enviar(e)} noValidate className="flex flex-col gap-5">
@@ -146,39 +309,26 @@ export function FormCategoria({ tipo, categoria, ordenNueva, onHecho, onCancelar
         </div>
       </fieldset>
 
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 text-sm font-medium text-texto">{t('categorias.icono')}</legend>
-        <div className="grid max-h-56 grid-cols-[repeat(auto-fill,minmax(2.75rem,1fr))] gap-1.5 overflow-y-auto overscroll-contain p-0.5 sm:max-h-none sm:overflow-visible">
-          {CLAVES_ICONO.map((clave) => {
-            const { icono: Icono, nombre: nombreIcono } = CATALOGO_ICONOS[clave];
-            const activo = clave === icono;
-            return (
-              <label key={clave} className="relative cursor-pointer">
-                <input
-                  type="radio"
-                  name={`${idColor}-icono`}
-                  value={clave}
-                  checked={activo}
-                  onChange={() => setIcono(clave)}
-                  className="peer sr-only"
-                  aria-label={nombreIcono[idioma]}
-                />
-                <span
-                  aria-hidden="true"
-                  className={cx(
-                    'flex size-11 items-center justify-center rounded-xl border-2 transition-colors',
-                    'peer-focus-visible:ring-2 peer-focus-visible:ring-acento peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-superficie',
-                    activo ? 'k-icono-categoria border-current' : 'border-transparent text-apagado hover:bg-superficie-2 hover:text-texto',
-                  )}
-                  style={activo ? estiloTono : undefined}
-                >
-                  <Icono className="size-5" />
-                </span>
-              </label>
-            );
-          })}
+      <div className="flex flex-col gap-2">
+        <span id={idIcono} className="text-sm font-medium text-texto">
+          {t('categorias.icono')}
+        </span>
+        <div className="flex items-center gap-3">
+          <IconoCategoria categoria={{ icono, color }} />
+          <span data-testid="icono-elegido" className="min-w-0 flex-1 truncate text-sm text-texto">
+            {CATALOGO_ICONOS[icono].nombre[idioma]}
+          </span>
+          <Button
+            ref={botonCambiar}
+            variante="secundario"
+            tamano="sm"
+            aria-describedby={idIcono}
+            onClick={() => cambiarEligiendo(true)}
+          >
+            {t('categorias.iconoCambiar')}
+          </Button>
         </div>
-      </fieldset>
+      </div>
 
       <AlertaError mensaje={errorEnvio} />
 

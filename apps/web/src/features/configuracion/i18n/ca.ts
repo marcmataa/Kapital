@@ -94,6 +94,9 @@ export default {
   'categorias.color': 'Color',
   'categorias.colorNombre': 'Color {n}',
   'categorias.icono': 'Icona',
+  'categorias.iconoCambiar': 'Canviar',
+  'categorias.iconoVolver': 'Tornar',
+  'categorias.iconoElegir': 'Tria una icona',
   'categorias.volver': 'Tornar a la llista',
   'categorias.guardado': 'Categoria desada.',
 

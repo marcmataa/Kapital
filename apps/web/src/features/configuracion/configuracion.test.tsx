@@ -511,6 +511,30 @@ describe('Categorías', () => {
     expect(screen.queryByText(/duplicate/)).not.toBeInTheDocument();
   });
 
+  it('elegir un icono conserva el nombre y el color (y solo se guarda con «Guardar»)', async () => {
+    const hoja = await abrir();
+    await userEvent.click(within(hoja).getByRole('button', { name: '+ Nueva categoría' }));
+    await userEvent.type(within(hoja).getByLabelText('Nombre'), 'Bar');
+    await userEvent.click(within(hoja).getByRole('radio', { name: 'Color 2' }));
+    await userEvent.click(within(hoja).getByRole('button', { name: 'Cambiar' }));
+    // Misma hoja: la lista sustituye al formulario, con el elegido marcado y enfocado.
+    expect(within(hoja).queryByLabelText('Nombre')).not.toBeInTheDocument();
+    expect(within(hoja).getByRole('button', { name: 'Etiqueta' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(hoja).getByRole('button', { name: 'Etiqueta' })).toHaveFocus();
+    await userEvent.click(within(hoja).getByRole('button', { name: 'Cerveza' }));
+    expect(within(hoja).getByLabelText('Nombre')).toHaveValue('Bar');
+    expect(within(hoja).getByRole('radio', { name: 'Color 2' })).toBeChecked();
+    expect(within(hoja).getByTestId('icono-elegido')).toHaveTextContent('Cerveza');
+    expect(within(hoja).getByRole('button', { name: 'Cambiar' })).toHaveFocus();
+    expect(escrituras('categorias')).toHaveLength(0);
+    await userEvent.click(within(hoja).getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(escrituras('categorias')).toHaveLength(1));
+    expect(escrituras('categorias')[0]).toMatchObject({
+      op: 'insert',
+      valores: { nombre: 'Bar', color: '#9b6bff', icono: 'beer' },
+    });
+  });
+
   it('subir una categoría actualiza su orden', async () => {
     const hoja = await abrir();
     await userEvent.click(within(hoja).getByRole('button', { name: 'Subir Transporte' }));

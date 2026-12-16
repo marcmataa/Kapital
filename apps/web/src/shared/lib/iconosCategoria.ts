@@ -1,28 +1,49 @@
 import {
+  Baby,
+  Bed,
+  Beer,
+  Bike,
+  BookOpen,
   Briefcase,
+  Bus,
   Car,
   ChartLine,
   Coffee,
   Coins,
+  CreditCard,
+  Droplet,
   Dumbbell,
   Fuel,
+  Gamepad2,
   Gift,
   GraduationCap,
+  Heart,
   HeartPulse,
   House,
+  Landmark,
   Lightbulb,
+  Music,
   Package,
   PawPrint,
+  PiggyBank,
+  Pill,
+  Pizza,
   Plane,
+  Receipt,
   Repeat,
   Scissors,
+  Shield,
   Shirt,
   ShoppingBag,
   ShoppingCart,
   Smartphone,
+  Sofa,
   Tag,
+  Ticket,
   UtensilsCrossed,
+  Wifi,
   Wine,
+  Wrench,
   type LucideIcon,
 } from 'lucide-react';
 import type { CSSProperties } from 'react';
@@ -36,41 +57,82 @@ import type { ClaveCategoria } from './categorias';
  * sigue en la base y el atajo (`registrar_movimiento`) no cambia.
  */
 
+export const GRUPOS_ICONO = {
+  comida: { es: 'Comida', en: 'Food', ca: 'Menjar' },
+  ocio: { es: 'Ocio y deporte', en: 'Leisure and sport', ca: 'Oci i esport' },
+  casa: { es: 'Casa', en: 'Home', ca: 'Casa' },
+  transporte: { es: 'Transporte y viajes', en: 'Transport and travel', ca: 'Transport i viatges' },
+  compras: { es: 'Compras y cuidado', en: 'Shopping and care', ca: 'Compres i cura' },
+  salud: { es: 'Salud y familia', en: 'Health and family', ca: 'Salut i família' },
+  dinero: { es: 'Dinero', en: 'Money', ca: 'Diners' },
+  otros: { es: 'Otros', en: 'Other', ca: 'Altres' },
+} as const satisfies Record<string, Readonly<Record<Idioma, string>>>;
+
+export type GrupoIcono = keyof typeof GRUPOS_ICONO;
+
 export interface IconoCatalogo {
   icono: LucideIcon;
+  grupo: GrupoIcono;
   nombre: Readonly<Record<Idioma, string>>;
 }
 
+/** En el orden en que se muestran (por grupo). Las claves ya guardadas en la base no cambian. */
 export const CATALOGO_ICONOS = {
-  'utensils-crossed': { icono: UtensilsCrossed, nombre: { es: 'Restaurante', en: 'Restaurant', ca: 'Restaurant' } },
-  wine: { icono: Wine, nombre: { es: 'Ocio', en: 'Leisure', ca: 'Oci' } },
-  dumbbell: { icono: Dumbbell, nombre: { es: 'Deporte', en: 'Sport', ca: 'Esport' } },
-  shirt: { icono: Shirt, nombre: { es: 'Ropa', en: 'Clothes', ca: 'Roba' } },
-  'shopping-cart': { icono: ShoppingCart, nombre: { es: 'Supermercado', en: 'Groceries', ca: 'Supermercat' } },
-  'shopping-bag': { icono: ShoppingBag, nombre: { es: 'Compras', en: 'Shopping', ca: 'Compres' } },
-  scissors: { icono: Scissors, nombre: { es: 'Cuidado personal', en: 'Personal care', ca: 'Cura personal' } },
-  car: { icono: Car, nombre: { es: 'Transporte', en: 'Transport', ca: 'Transport' } },
-  plane: { icono: Plane, nombre: { es: 'Viajes', en: 'Travel', ca: 'Viatges' } },
-  repeat: { icono: Repeat, nombre: { es: 'Suscripciones', en: 'Subscriptions', ca: 'Subscripcions' } },
-  package: { icono: Package, nombre: { es: 'Otros', en: 'Other', ca: 'Altres' } },
-  briefcase: { icono: Briefcase, nombre: { es: 'Nómina', en: 'Salary', ca: 'Nòmina' } },
-  coins: { icono: Coins, nombre: { es: 'Monedas', en: 'Coins', ca: 'Monedes' } },
-  'chart-line': { icono: ChartLine, nombre: { es: 'Rendimientos', en: 'Returns', ca: 'Rendiments' } },
-  tag: { icono: Tag, nombre: { es: 'Etiqueta', en: 'Tag', ca: 'Etiqueta' } },
-  house: { icono: House, nombre: { es: 'Casa', en: 'Home', ca: 'Casa' } },
-  lightbulb: { icono: Lightbulb, nombre: { es: 'Luz', en: 'Electricity', ca: 'Llum' } },
-  'heart-pulse': { icono: HeartPulse, nombre: { es: 'Salud', en: 'Health', ca: 'Salut' } },
-  'paw-print': { icono: PawPrint, nombre: { es: 'Mascotas', en: 'Pets', ca: 'Mascotes' } },
-  'graduation-cap': { icono: GraduationCap, nombre: { es: 'Educación', en: 'Education', ca: 'Educació' } },
-  gift: { icono: Gift, nombre: { es: 'Regalos', en: 'Gifts', ca: 'Regals' } },
-  coffee: { icono: Coffee, nombre: { es: 'Café', en: 'Coffee', ca: 'Cafè' } },
-  fuel: { icono: Fuel, nombre: { es: 'Gasolina', en: 'Fuel', ca: 'Benzina' } },
-  smartphone: { icono: Smartphone, nombre: { es: 'Móvil', en: 'Mobile phone', ca: 'Mòbil' } },
+  'utensils-crossed': { icono: UtensilsCrossed, grupo: 'comida', nombre: { es: 'Restaurante', en: 'Restaurant', ca: 'Restaurant' } },
+  'shopping-cart': { icono: ShoppingCart, grupo: 'comida', nombre: { es: 'Supermercado', en: 'Groceries', ca: 'Supermercat' } },
+  coffee: { icono: Coffee, grupo: 'comida', nombre: { es: 'Café', en: 'Coffee', ca: 'Cafè' } },
+  beer: { icono: Beer, grupo: 'comida', nombre: { es: 'Cerveza', en: 'Beer', ca: 'Cervesa' } },
+  pizza: { icono: Pizza, grupo: 'comida', nombre: { es: 'Pizza', en: 'Pizza', ca: 'Pizza' } },
+  wine: { icono: Wine, grupo: 'ocio', nombre: { es: 'Ocio', en: 'Leisure', ca: 'Oci' } },
+  dumbbell: { icono: Dumbbell, grupo: 'ocio', nombre: { es: 'Deporte', en: 'Sport', ca: 'Esport' } },
+  ticket: { icono: Ticket, grupo: 'ocio', nombre: { es: 'Entradas', en: 'Tickets', ca: 'Entrades' } },
+  music: { icono: Music, grupo: 'ocio', nombre: { es: 'Música', en: 'Music', ca: 'Música' } },
+  'gamepad-2': { icono: Gamepad2, grupo: 'ocio', nombre: { es: 'Videojuegos', en: 'Video games', ca: 'Videojocs' } },
+  'book-open': { icono: BookOpen, grupo: 'ocio', nombre: { es: 'Libros', en: 'Books', ca: 'Llibres' } },
+  house: { icono: House, grupo: 'casa', nombre: { es: 'Casa', en: 'Home', ca: 'Casa' } },
+  lightbulb: { icono: Lightbulb, grupo: 'casa', nombre: { es: 'Luz', en: 'Electricity', ca: 'Llum' } },
+  smartphone: { icono: Smartphone, grupo: 'casa', nombre: { es: 'Móvil', en: 'Mobile phone', ca: 'Mòbil' } },
+  droplet: { icono: Droplet, grupo: 'casa', nombre: { es: 'Agua', en: 'Water', ca: 'Aigua' } },
+  wifi: { icono: Wifi, grupo: 'casa', nombre: { es: 'Internet', en: 'Internet', ca: 'Internet' } },
+  wrench: { icono: Wrench, grupo: 'casa', nombre: { es: 'Reparaciones', en: 'Repairs', ca: 'Reparacions' } },
+  sofa: { icono: Sofa, grupo: 'casa', nombre: { es: 'Muebles', en: 'Furniture', ca: 'Mobles' } },
+  car: { icono: Car, grupo: 'transporte', nombre: { es: 'Transporte', en: 'Transport', ca: 'Transport' } },
+  fuel: { icono: Fuel, grupo: 'transporte', nombre: { es: 'Gasolina', en: 'Fuel', ca: 'Benzina' } },
+  plane: { icono: Plane, grupo: 'transporte', nombre: { es: 'Viajes', en: 'Travel', ca: 'Viatges' } },
+  bus: { icono: Bus, grupo: 'transporte', nombre: { es: 'Autobús', en: 'Bus', ca: 'Autobús' } },
+  bike: { icono: Bike, grupo: 'transporte', nombre: { es: 'Bicicleta', en: 'Bike', ca: 'Bicicleta' } },
+  bed: { icono: Bed, grupo: 'transporte', nombre: { es: 'Alojamiento', en: 'Accommodation', ca: 'Allotjament' } },
+  shirt: { icono: Shirt, grupo: 'compras', nombre: { es: 'Ropa', en: 'Clothes', ca: 'Roba' } },
+  'shopping-bag': { icono: ShoppingBag, grupo: 'compras', nombre: { es: 'Compras', en: 'Shopping', ca: 'Compres' } },
+  scissors: { icono: Scissors, grupo: 'compras', nombre: { es: 'Cuidado personal', en: 'Personal care', ca: 'Cura personal' } },
+  gift: { icono: Gift, grupo: 'compras', nombre: { es: 'Regalos', en: 'Gifts', ca: 'Regals' } },
+  'heart-pulse': { icono: HeartPulse, grupo: 'salud', nombre: { es: 'Salud', en: 'Health', ca: 'Salut' } },
+  'paw-print': { icono: PawPrint, grupo: 'salud', nombre: { es: 'Mascotas', en: 'Pets', ca: 'Mascotes' } },
+  'graduation-cap': { icono: GraduationCap, grupo: 'salud', nombre: { es: 'Educación', en: 'Education', ca: 'Educació' } },
+  pill: { icono: Pill, grupo: 'salud', nombre: { es: 'Farmacia', en: 'Pharmacy', ca: 'Farmàcia' } },
+  baby: { icono: Baby, grupo: 'salud', nombre: { es: 'Bebé', en: 'Baby', ca: 'Nadó' } },
+  briefcase: { icono: Briefcase, grupo: 'dinero', nombre: { es: 'Nómina', en: 'Salary', ca: 'Nòmina' } },
+  coins: { icono: Coins, grupo: 'dinero', nombre: { es: 'Monedas', en: 'Coins', ca: 'Monedes' } },
+  'chart-line': { icono: ChartLine, grupo: 'dinero', nombre: { es: 'Rendimientos', en: 'Returns', ca: 'Rendiments' } },
+  repeat: { icono: Repeat, grupo: 'dinero', nombre: { es: 'Suscripciones', en: 'Subscriptions', ca: 'Subscripcions' } },
+  'piggy-bank': { icono: PiggyBank, grupo: 'dinero', nombre: { es: 'Ahorro', en: 'Savings', ca: 'Estalvi' } },
+  'credit-card': { icono: CreditCard, grupo: 'dinero', nombre: { es: 'Tarjeta', en: 'Card', ca: 'Targeta' } },
+  landmark: { icono: Landmark, grupo: 'dinero', nombre: { es: 'Banco', en: 'Bank', ca: 'Banc' } },
+  receipt: { icono: Receipt, grupo: 'dinero', nombre: { es: 'Recibos', en: 'Bills', ca: 'Rebuts' } },
+  shield: { icono: Shield, grupo: 'dinero', nombre: { es: 'Seguros', en: 'Insurance', ca: 'Assegurances' } },
+  package: { icono: Package, grupo: 'otros', nombre: { es: 'Otros', en: 'Other', ca: 'Altres' } },
+  tag: { icono: Tag, grupo: 'otros', nombre: { es: 'Etiqueta', en: 'Tag', ca: 'Etiqueta' } },
+  heart: { icono: Heart, grupo: 'otros', nombre: { es: 'Corazón', en: 'Heart', ca: 'Cor' } },
 } as const satisfies Record<string, IconoCatalogo>;
 
 export type ClaveIcono = keyof typeof CATALOGO_ICONOS;
 
 export const CLAVES_ICONO = Object.keys(CATALOGO_ICONOS) as ClaveIcono[];
+
+/** Grupos con sus iconos, en el orden en que se muestran en el selector. */
+export const ICONOS_POR_GRUPO: readonly { grupo: GrupoIcono; claves: readonly ClaveIcono[] }[] = (
+  Object.keys(GRUPOS_ICONO) as GrupoIcono[]
+).map((grupo) => ({ grupo, claves: CLAVES_ICONO.filter((c) => CATALOGO_ICONOS[c].grupo === grupo) }));
 
 export const ICONO_GENERICO: ClaveIcono = 'tag';
 
@@ -94,7 +156,7 @@ const ICONO_POR_CLAVE: Record<ClaveCategoria, ClaveIcono> = {
 };
 
 /** Emojis conocidos (los de los onboardings antiguos y los habituales) → icono equivalente. */
-const EMOJIS: Readonly<Record<ClaveIcono, string>> = {
+const EMOJIS: Readonly<Partial<Record<ClaveIcono, string>>> = {
   'utensils-crossed': '🍽🍴🍕🍔🥗🍜🍝🍱',
   wine: '🎉🍷🍸🍺🥂🍹🎭🎬🎮🎟🎫🎊',
   dumbbell: '🏃🏋💪⚽🚴🧘🎾🏊🏀',
@@ -122,7 +184,7 @@ const EMOJIS: Readonly<Record<ClaveIcono, string>> = {
 };
 
 const ICONO_POR_EMOJI: ReadonlyMap<string, ClaveIcono> = new Map(
-  CLAVES_ICONO.flatMap((clave) => Array.from(EMOJIS[clave], (emoji) => [emoji, clave] as const)),
+  CLAVES_ICONO.flatMap((clave) => Array.from(EMOJIS[clave] ?? '', (emoji) => [emoji, clave] as const)),
 );
 
 /** Primer carácter del emoji, sin selector de variante (U+FE0F) ni tono de piel. */

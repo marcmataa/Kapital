@@ -28,6 +28,7 @@ export function SheetCategorias({ categorias, onCerrar }: Props) {
   const nombreCategoria = useNombreCategoria();
   const [tipo, setTipo] = useState<Tipo>('gasto');
   const [vista, setVista] = useState<Vista>({ modo: 'lista' });
+  const [eligiendoIcono, setEligiendoIcono] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [actualizar] = useConfigActualizarCategoriaMutation();
   const [reordenarCategorias, estadoOrden] = useConfigReordenarCategoriasMutation();
@@ -74,21 +75,25 @@ export function SheetCategorias({ categorias, onCerrar }: Props) {
     <Sheet abierto onCerrar={onCerrar} titulo={titulo}>
       {vista.modo !== 'lista' ? (
         <div className="flex flex-col gap-4">
-          <Button
-            variante="fantasma"
-            tamano="sm"
-            className="self-start"
-            icono={<ArrowLeft aria-hidden="true" className="size-4" />}
-            onClick={() => setVista({ modo: 'lista' })}
-          >
-            {t('categorias.volver')}
-          </Button>
+          {/* Con la lista de iconos abierta, su propio «← Volver» sustituye a este. */}
+          {!eligiendoIcono && (
+            <Button
+              variante="fantasma"
+              tamano="sm"
+              className="self-start"
+              icono={<ArrowLeft aria-hidden="true" className="size-4" />}
+              onClick={() => setVista({ modo: 'lista' })}
+            >
+              {t('categorias.volver')}
+            </Button>
+          )}
           <FormCategoria
             tipo={tipo}
             ordenNueva={ordenNueva}
             {...(vista.modo === 'editar' ? { categoria: vista.categoria } : {})}
             onHecho={terminar}
             onCancelar={() => setVista({ modo: 'lista' })}
+            onEligiendoIcono={setEligiendoIcono}
           />
         </div>
       ) : (
