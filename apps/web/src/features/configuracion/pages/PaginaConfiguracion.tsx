@@ -22,8 +22,9 @@ import { useAuth } from '@/app/auth';
 import { useCerrarSesion } from '@/shared/hooks/useCerrarSesion';
 import { useNombreUsuario } from '@/shared/hooks/useNombreUsuario';
 import { cx } from '@/shared/lib/cx';
-import { useT, type ClaveDe } from '@/shared/i18n';
-import { CabeceraPagina } from '@/shared/layout';
+import { useIdioma, useT, type ClaveDe } from '@/shared/i18n';
+import { formatearEuros } from '@/shared/lib/dinero';
+import { CabeceraPagina, useTema } from '@/shared/layout';
 import { Button, Card, Spinner } from '@/shared/ui';
 import { SeccionApariencia, SeccionCuenta } from '../components/SeccionAparienciaCuenta';
 import { SeccionAtajo } from '../components/SeccionAtajo';
@@ -101,13 +102,29 @@ const GRUPOS: readonly { titulo: ClaveDe<'configuracion'>; secciones: readonly S
 
 const CLASE_TARJETA = 'overflow-hidden rounded-2xl border border-borde bg-superficie';
 
-function MenuMovil() {
+function MenuMovil({ catalogos }: { catalogos: ReturnType<typeof useCatalogos> }) {
   const t = useT('configuracion');
   const { salir, saliendo } = useCerrarSesion();
   const { usuario } = useAuth();
   const { completo } = useNombreUsuario();
   const email = usuario?.email ?? '';
   const inicial = (completo ?? email).trim().charAt(0).toLocaleUpperCase();
+  const tc = useT('common');
+  const { idioma, locale } = useIdioma();
+  const { tema } = useTema();
+  const { cuentas, categorias, objetivos, cargando } = catalogos;
+  const efectivo = cuentas.find((c) => c.tipo === 'efectivo' && c.fecha_cierre === null) ?? null;
+  const NOMBRE_TEMA = { claro: 'tema.claro', oscuro: 'tema.oscuro', sistema: 'tema.sistema' } as const;
+  const NOMBRE_IDIOMA = { es: 'idioma.es', en: 'idioma.en', ca: 'idioma.ca' } as const;
+  /** Valor a la derecha de cada fila (vacío mientras cargan los catálogos). */
+  const valores: Partial<Record<SeccionConfig, string>> = {
+    bancos: cargando ? '' : String(cuentas.filter((c) => c.tipo === 'banco' && c.fecha_cierre === null).length),
+    efectivo: efectivo?.valor == null ? '' : formatearEuros(efectivo.valor, locale),
+    categorias: cargando ? '' : String(categorias.filter((c) => !c.archivada).length),
+    objetivos: cargando ? '' : String(objetivos.length),
+    apariencia: tc(NOMBRE_TEMA[tema]),
+    idioma: tc(NOMBRE_IDIOMA[idioma]),
+  };
   return (
     <div className="flex flex-col gap-4">
       <CabeceraPagina titulo={t('titulo')} compacta />
@@ -143,6 +160,9 @@ function MenuMovil() {
                     >
                       <Icono aria-hidden="true" className="size-5" />
                       <span className="flex-1 font-medium">{t(titulo)}</span>
+                      {valores[s] !== undefined && valores[s] !== '' && (
+                        <span className="text-sm text-apagado tabular-nums">{valores[s]}</span>
+                      )}
                       <ChevronRight aria-hidden="true" className="size-4 text-apagado" />
                     </Link>
                   </li>
@@ -215,7 +235,7 @@ export default function PaginaConfiguracion() {
   const catalogos = useCatalogos();
 
   if (!escritorio) {
-    if (seccion === undefined) return <MenuMovil />;
+    if (seccion === undefined) return <MenuMovil catalogos={catalogos} />;
     if (!esSeccion(seccion)) return <Navigate to="/configuracion" replace />;
     return (
       <div className="flex flex-col gap-4">

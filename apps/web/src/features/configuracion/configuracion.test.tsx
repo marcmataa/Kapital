@@ -998,7 +998,7 @@ describe('Configuración en el móvil', () => {
     const enlaces = within(nav).getAllByRole('link');
     expect(enlaces[0]).toHaveAttribute('href', '/configuracion/cuenta');
     const filas = (grupo: string) =>
-      within(within(nav).getByRole('region', { name: grupo })).getAllByRole('link').map((a) => a.textContent);
+      within(within(nav).getByRole('region', { name: grupo })).getAllByRole('link').map((a) => a.querySelector('span')?.textContent);
     expect(filas('Tu dinero')).toEqual(['Mis bancos', 'Efectivo', 'Categorías', 'Objetivos']);
     expect(filas('Aplicación')).toEqual(['Apariencia', 'Idioma', 'Atajo del iPhone']);
     expect(enlaces[1]).toHaveAttribute('href', '/configuracion/bancos');
