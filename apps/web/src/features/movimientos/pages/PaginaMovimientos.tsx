@@ -455,7 +455,7 @@ export default function PaginaMovimientos() {
         cerrarFuera={false}
         focoInicial='input[name="importe"]'
         // Hueco de la barra siempre reservado: el contenido no se mueve de lado al cambiar de tipo.
-        className="sm:h-[min(52rem,92dvh)] sm:max-w-2xl! [&>div:nth-child(2)]:[scrollbar-gutter:stable]"
+        className="sm:h-[min(52rem,92dvh)] sm:max-w-2xl! [&>div:nth-child(2)]:[scrollbar-gutter:stable] [&>div:nth-child(2)]:[scrollbar-color:var(--color-borde-fuerte)_transparent] [&>div:nth-child(2)]:[scrollbar-width:thin] [&>div:nth-child(2)::-webkit-scrollbar]:w-1.5 [&>div:nth-child(2)::-webkit-scrollbar-thumb]:rounded-full [&>div:nth-child(2)::-webkit-scrollbar-thumb]:bg-borde-fuerte [&>div:nth-child(2)::-webkit-scrollbar-track]:bg-transparent"
       >
         {nuevoAbierto && <NuevoMovimiento params={SIN_PARAMS} onTerminar={() => setNuevoAbierto(false)} />}
       </Sheet>

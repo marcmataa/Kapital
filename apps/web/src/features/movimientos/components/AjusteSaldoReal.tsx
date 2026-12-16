@@ -165,7 +165,7 @@ export function AjusteSaldoReal({ cuentas, cuentaInicial, onGuardado, onCancelar
   }
 
   return (
-    <form onSubmit={(e) => void enviar(e)} noValidate className="flex min-h-full flex-1 flex-col gap-5">
+    <form onSubmit={(e) => void enviar(e)} noValidate className="flex min-h-full flex-1 flex-col gap-5 sm:gap-4">
       {esPasivo && (
         <SegmentedControl<TipoSaldoPasivo>
           etiqueta={t('ajuste.tipoSaldo')}
@@ -243,7 +243,7 @@ export function AjusteSaldoReal({ cuentas, cuentaInicial, onGuardado, onCancelar
               e.currentTarget.style.height = 'auto';
               e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`;
             }}
-            className="block w-full resize-none overflow-hidden bg-transparent py-4 text-base text-texto placeholder:text-tenue focus:outline-none sm:text-[15px]"
+            className="block w-full resize-none overflow-hidden bg-transparent py-4 text-base sm:py-3 text-texto placeholder:text-tenue focus:outline-none sm:text-[15px]"
           />
         </FilaFormulario>
       </TarjetaFilas>

@@ -16,7 +16,7 @@ import {
 import type { Categoria, Cuenta } from '@/shared/api/catalogos';
 import { useNombreCategoria } from '@/shared/hooks/useNombreCategoria';
 import { useNombreCuenta } from '@/shared/hooks/useNombreCuenta';
-import { useT } from '@/shared/i18n';
+import { useIdioma, useT } from '@/shared/i18n';
 import { cx } from '@/shared/lib/cx';
 import { BankLogo } from '@/shared/ui';
 import { IconoCategoria } from '@/shared/ui/IconoCategoria';
@@ -75,7 +75,7 @@ export function SelectorTipo({ valor, onChange, deshabilitado = false }: PropsTi
       role="radiogroup"
       aria-label={t('tipo.etiqueta')}
       aria-disabled={deshabilitado || undefined}
-      className="grid grid-cols-5 gap-1 rounded-2xl border border-borde bg-superficie-2 p-1"
+      className="grid grid-cols-5 gap-0.5 rounded-2xl border border-borde bg-superficie-2 p-1 sm:gap-1"
     >
       {TIPOS.map((tipo, i) => {
         const Icono = ICONO_TIPO[tipo];
@@ -93,7 +93,7 @@ export function SelectorTipo({ valor, onChange, deshabilitado = false }: PropsTi
             }}
             onKeyDown={(e) => mover(e, i)}
             className={cx(
-              'flex min-w-0 flex-col items-center gap-1 rounded-xl border px-0.5 py-2 text-[11px] font-medium transition-colors min-[400px]:text-xs sm:text-sm',
+              'flex min-w-0 flex-col items-center gap-1 rounded-xl border px-0 py-2 text-[11px] font-medium tracking-tight transition-colors sm:text-sm sm:tracking-normal',
               'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento',
               activo
                 ? 'border-acento-borde bg-acento-suave text-acento'
@@ -102,7 +102,7 @@ export function SelectorTipo({ valor, onChange, deshabilitado = false }: PropsTi
             )}
           >
             <Icono aria-hidden="true" className="size-5 shrink-0" />
-            <span className="max-w-full truncate">{t(`tipo.${tipo}`)}</span>
+            <span className="whitespace-nowrap">{t(`tipo.${tipo}`)}</span>
           </button>
         );
       })}
@@ -127,6 +127,7 @@ interface PropsCategoria {
  */
 export function SelectorCategoria({ etiqueta, categorias, valor, onChange, sugerida = null, error, ayuda }: PropsCategoria) {
   const t = useT('movimientos');
+  const { locale } = useIdioma();
   const nombre = useNombreCategoria();
   const id = useId();
   const idError = `${id}-error`;
@@ -149,7 +150,7 @@ export function SelectorCategoria({ etiqueta, categorias, valor, onChange, suger
         aria-labelledby={`${id}-etiqueta`}
         aria-describedby={describe || undefined}
         aria-invalid={error ? true : undefined}
-        className={cx('grid gap-1.5', categorias.length <= 3 ? 'grid-cols-3' : 'grid-cols-4 sm:grid-cols-6')}
+        className={cx('grid gap-1 sm:gap-1.5', categorias.length <= 3 ? 'grid-cols-3' : 'grid-cols-4 sm:grid-cols-6')}
       >
         {categorias.map((c, i) => {
           const activa = c.id === valor;
@@ -164,7 +165,7 @@ export function SelectorCategoria({ etiqueta, categorias, valor, onChange, suger
               onClick={() => onChange(c.id)}
               onKeyDown={(e) => mover(e, i)}
               className={cx(
-                'relative flex min-w-0 flex-col items-center gap-1.5 rounded-xl border px-1 pt-2 pb-1.5 text-center text-xs leading-tight transition-colors',
+                'relative flex min-w-0 flex-col items-center gap-1.5 rounded-xl border px-0 pt-2 pb-1.5 text-center text-[11px] leading-tight sm:px-1 sm:text-xs transition-colors',
                 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento',
                 activa
                   ? 'border-acento bg-acento-suave font-semibold text-texto'
@@ -172,7 +173,7 @@ export function SelectorCategoria({ etiqueta, categorias, valor, onChange, suger
               )}
             >
               <IconoCategoria categoria={c} className="size-10 rounded-xl" />
-              <span className="line-clamp-2 max-w-full break-words">{nombre(c)}</span>
+              <span lang={locale} className="max-w-full hyphens-auto">{nombre(c)}</span>
               {c.id === sugerida && (
                 <span className="absolute -top-1.5 right-0.5 rounded-full bg-acento px-1.5 text-[10px] font-semibold text-sobre-acento">
                   {t('form.sugerida')}
@@ -226,16 +227,16 @@ export function FilaFormulario({ icono: Icono, etiqueta, htmlFor, error, idError
   const clases = 'flex shrink-0 items-center gap-2.5 text-[15px] text-apagado sm:w-32';
   return (
     <div className="flex flex-col px-3.5">
-      <div className="flex min-h-14 items-center gap-3">
+      <div className="flex min-h-14 items-center sm:min-h-12 gap-3">
         {htmlFor !== undefined ? (
           <label htmlFor={htmlFor} className={clases}>
             <Icono aria-hidden="true" className="size-5 shrink-0" />
-            <span className="w-20 sm:w-auto">{etiqueta}</span>
+            <span className="w-16 sm:w-auto">{etiqueta}</span>
           </label>
         ) : (
           <span className={clases}>
             <Icono aria-hidden="true" className="size-5 shrink-0" />
-            <span className="w-20 sm:w-auto">{etiqueta}</span>
+            <span className="w-16 sm:w-auto">{etiqueta}</span>
           </span>
         )}
         <div className="flex min-w-0 flex-1 items-center gap-2">{children}</div>
@@ -270,7 +271,7 @@ export function SelectFila({ icono, etiqueta, adorno, error, children, id, ...re
           id={idControl}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? idError : undefined}
-          className="h-14 w-full min-w-0 appearance-none truncate bg-transparent pr-7 text-base font-medium text-texto focus:outline-none focus-visible:underline sm:text-[15px] [&>option]:bg-superficie"
+          className="h-14 w-full sm:h-12 min-w-0 appearance-none truncate bg-transparent pr-7 text-base font-medium text-texto focus:outline-none focus-visible:underline sm:text-[15px] [&>option]:bg-superficie"
           {...resto}
         >
           {children}

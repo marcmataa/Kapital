@@ -398,7 +398,7 @@ export function FormularioMovimiento({
   // Ajuste nuevo: por saldo real (la diferencia la calcula la base).
   if (tipo === 'ajuste' && original === undefined) {
     return (
-      <div className="flex min-h-full flex-1 flex-col gap-5">
+      <div className="flex min-h-full flex-1 flex-col gap-5 sm:gap-4">
         {selectorTipo}
         <AjusteSaldoReal cuentas={cuentas} cuentaInicial={cuentaId} onGuardado={onGuardado} onCancelar={onCancelar} />
       </div>
@@ -483,7 +483,7 @@ export function FormularioMovimiento({
   );
 
   return (
-    <form onSubmit={(e) => void enviar(e)} noValidate className="flex min-h-full flex-1 flex-col gap-5">
+    <form onSubmit={(e) => void enviar(e)} noValidate className="flex min-h-full flex-1 flex-col gap-5 sm:gap-4">
       {selectorTipo}
 
       {sinVincular && (
@@ -652,7 +652,16 @@ export function FormularioMovimiento({
             max={hoy}
             onCambiar={(f) => setValue('fecha', f, { shouldValidate: true })}
           />
-          <div role="group" aria-label={t('form.atajosFecha')} className="ml-auto flex shrink-0 gap-1.5">
+          <div
+            role="group"
+            aria-label={t('form.atajosFecha')}
+            // Móvil: si no caben junto a la fecha (medido por idioma) o la fecha lleva el año, se ocultan los dos;
+            // la fecha se cambia en el calendario. En ordenador se ven siempre.
+            className={cx(
+              'ml-auto flex shrink-0 gap-1.5 max-[410px]:hidden [:lang(ca)_&]:max-[420px]:hidden [:lang(en)_&]:max-[450px]:hidden',
+              fecha.slice(0, 4) !== hoy.slice(0, 4) && 'max-sm:hidden',
+            )}
+          >
             {[
               { valor: hoy, etiqueta: t('form.hoy') },
               { valor: ayer, etiqueta: t('form.ayer') },
@@ -663,7 +672,7 @@ export function FormularioMovimiento({
                 aria-pressed={fecha === o.valor}
                 onClick={() => setValue('fecha', o.valor, { shouldValidate: true })}
                 className={cx(
-                  'area-tactil rounded-full border px-3 py-1 text-sm transition-colors',
+                  'area-tactil rounded-full border px-2.5 py-1 text-sm transition-colors',
                   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento',
                   fecha === o.valor
                     ? 'border-acento bg-acento-suave font-semibold text-texto'
@@ -696,7 +705,7 @@ export function FormularioMovimiento({
               el.style.height = 'auto';
               el.style.height = `${el.scrollHeight}px`;
             }}
-            className="block w-full resize-none overflow-hidden bg-transparent py-4 text-base text-texto placeholder:text-tenue focus:outline-none sm:text-[15px]"
+            className="block w-full resize-none overflow-hidden bg-transparent py-4 text-base sm:py-3 text-texto placeholder:text-tenue focus:outline-none sm:text-[15px]"
             {...register('notas')}
           />
         </FilaFormulario>

@@ -211,7 +211,7 @@ export function Calendario({ valor, hoy, min, max, onElegir, onCerrar }: PropsCa
                           : f === hoy
                             ? 'border border-acento font-semibold text-acento'
                             : 'text-texto hover:bg-superficie-3',
-                        'disabled:cursor-not-allowed disabled:border-transparent disabled:bg-transparent disabled:font-normal disabled:text-tenue',
+                        'disabled:cursor-not-allowed disabled:border-transparent disabled:bg-transparent disabled:font-normal disabled:text-tenue/50',
                       )}
                     >
                       {Number(f.slice(8))}
@@ -293,13 +293,16 @@ export function SelectorFecha({ id, valor, hoy, min, max, onCambiar, etiqueta }:
         aria-label={`${etiqueta}: ${textoFechaCorta(valor, hoy, locale)}`}
         onClick={() => setAbierto((a) => !a)}
         className={cx(
-          'flex min-w-0 items-center gap-1 rounded-lg py-1 text-[15px] font-medium whitespace-nowrap transition-colors',
+          'flex shrink-0 items-center gap-1 rounded-lg py-1 text-[15px] font-medium whitespace-nowrap transition-colors',
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento',
           abierto ? 'text-acento' : 'text-texto hover:text-acento',
         )}
       >
         {textoFechaCorta(valor, hoy, locale)}
-        <ChevronDown aria-hidden="true" className={cx('size-4 shrink-0 text-apagado transition-transform', abierto && 'rotate-180')} />
+        <ChevronDown
+          aria-hidden="true"
+          className={cx('size-4 shrink-0 text-apagado transition-transform', abierto && 'rotate-180')}
+        />
       </button>
       {abierto &&
         createPortal(
