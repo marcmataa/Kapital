@@ -5,6 +5,7 @@ import { useIdioma, useT } from '@/shared/i18n';
 import { cx } from '@/shared/lib/cx';
 import { formatearEuros } from '@/shared/lib/dinero';
 import { Badge, Card, EmptyState, clasesBoton } from '@/shared/ui';
+import { CuentasTraspaso } from '@/shared/ui/CuentasTraspaso';
 import { useInicioUltimosMovimientosQuery, type MovimientoReciente } from '../api/inicioApi';
 import { formatearDiaMes } from '../lib/calculos';
 import { ErrorCarga, Esqueleto } from './Estados';
@@ -13,7 +14,8 @@ import { ErrorCarga, Esqueleto } from './Estados';
 function importeDe(m: MovimientoReciente, locale: string): { texto: string; clase: string } {
   switch (m.tipo) {
     case 'gasto':
-      return { texto: formatearEuros(m.importe, locale, { signo: 'negativo' }), clase: 'text-negativo' };
+      // Color normal del texto: el rojo queda para balance negativo, límites superados y errores.
+      return { texto: formatearEuros(m.importe, locale, { signo: 'negativo' }), clase: 'text-texto' };
     case 'ingreso':
     case 'devolucion':
       return { texto: formatearEuros(m.importe, locale, { signo: 'siempre' }), clase: 'text-positivo' };
@@ -62,17 +64,13 @@ export function UltimosMovimientos() {
         />
       ) : (
         <ul className="-mx-2 flex flex-col">
-          {data.map((m) => {
+          {data.map((m, i) => {
             const importe = importeDe(m, locale);
-            const neutro = m.tipo === 'traspaso' || m.tipo === 'ajuste';
-            const cuenta =
-              m.tipo === 'traspaso' && m.cuenta && m.destino
-                ? t('movimientos.traspaso', { origen: nombreCuenta(m.cuenta), destino: nombreCuenta(m.destino) })
-                : m.cuenta
-                  ? nombreCuenta(m.cuenta)
-                  : '';
+            const traspaso = m.tipo === 'traspaso' && m.cuenta && m.destino ? { origen: nombreCuenta(m.cuenta), destino: nombreCuenta(m.destino) } : null;
+            const cuenta = traspaso === null && m.cuenta ? nombreCuenta(m.cuenta) : '';
             return (
-              <li key={m.id} className="border-t border-borde first:border-t-0">
+              // Móvil: los 4 primeros; desde xl, los 8.
+              <li key={m.id} className={cx('border-t border-borde first:border-t-0', i >= 4 && 'hidden xl:block')}>
                 <Link
                   to={`/movimientos/${m.id}`}
                   className="flex items-center justify-between gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-superficie-2"
@@ -81,7 +79,9 @@ export function UltimosMovimientos() {
                     <span className="truncate text-sm font-medium text-texto">{m.concepto}</span>
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-apagado">
                       <span className="cifras">{formatearDiaMes(m.fecha, locale)}</span>
-                      {neutro ? (
+                      {traspaso !== null ? (
+                        <CuentasTraspaso {...traspaso} etiqueta={t('movimientos.traspasoSr', traspaso)} />
+                      ) : m.tipo === 'traspaso' || m.tipo === 'ajuste' ? (
                         <Badge>{t(m.tipo === 'traspaso' ? 'movimientos.tipo.traspaso' : 'movimientos.tipo.ajuste')}</Badge>
                       ) : m.categoria ? (
                         <span className="flex items-center gap-1.5">

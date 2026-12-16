@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowRight, Check, X, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Check, Circle, X, type LucideIcon } from 'lucide-react';
 import { useT } from '@/shared/i18n';
 import { cx } from '@/shared/lib/cx';
 import type { ProgresoObjetivo } from '../api/inicioApi';
@@ -12,6 +12,8 @@ export const ESTILO_OBJETIVO: Record<EstadoObjetivo, { icono: LucideIcon; pastil
   conseguido: { icono: Check, pastilla: 'bg-positivo-suave text-positivo', barra: 'bg-positivo' },
   enCamino: { icono: ArrowRight, pastilla: 'bg-superficie-2 text-apagado', barra: 'bg-acento' },
   negativo: { icono: X, pastilla: 'bg-negativo-suave text-negativo', barra: 'bg-negativo' },
+  sinEmpezar: { icono: Circle, pastilla: 'bg-superficie-2 text-apagado', barra: 'bg-acento' },
+  detras: { icono: AlertTriangle, pastilla: 'bg-aviso-suave text-aviso', barra: 'bg-aviso' },
 };
 
 /** ¿Las cifras del objetivo van en rojo? (límite excedido o ahorro con el balance en negativo). */
@@ -65,11 +67,14 @@ export function BarraObjetivo({ objetivo: o, estado, etiqueta, texto }: Props) {
         <div data-estado={estado} className={cx('h-full rounded-full', barra)} style={{ width: `${pct}%` }} />
       ) : (
         <>
-          <div
-            data-estado={estado}
-            className={cx('absolute inset-y-0 rounded-full', barra)}
-            style={{ left: `${ahorro.desde}%`, width: `${ahorro.ancho}%` }}
-          />
+          {/* Balance negativo: barra vacía (el estado ya lo dice en rojo). */}
+          {estado !== 'negativo' && (
+            <div
+              data-estado={estado}
+              className={cx('absolute inset-y-0 rounded-full', barra)}
+              style={{ left: `${ahorro.desde}%`, width: `${ahorro.ancho}%` }}
+            />
+          )}
           {ahorro.cero > 0 && (
             <span
               data-testid="cero-ahorro"

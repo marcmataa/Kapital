@@ -127,6 +127,8 @@ export function GraficoCapital({ hoy, mes, actual, anterior, className, leyendaF
   const valoresAnterior = porDia(anterior, inicioAnterior);
 
   const [diaSel, setDiaSel] = useState(refP.dia);
+  // El recuadro de lectura solo se ve con ratón, toque o teclado (reserva su alto: sin saltos).
+  const [activo, setActivo] = useState(false);
   const nombreActual = capitalizar(mesLargo(inicioActual, locale), locale);
   const nombreAnterior = capitalizar(mesLargo(inicioAnterior, locale), locale);
 
@@ -259,7 +261,8 @@ export function GraficoCapital({ hoy, mes, actual, anterior, className, leyendaF
         <>
           <div
             data-testid="lectura-grafico"
-            className="flex min-h-12 flex-col gap-0.5 rounded-xl bg-superficie-2 px-3 py-2"
+            data-activo={activo}
+            className={cx('flex min-h-12 flex-col gap-0.5 rounded-xl bg-superficie-2 px-3 py-2', !activo && 'invisible')}
           >
             <span className="text-sm font-semibold text-texto">
               {sel.titulo} · <span className="cifras">{sel.valor}</span>
@@ -285,7 +288,14 @@ export function GraficoCapital({ hoy, mes, actual, anterior, className, leyendaF
             aria-valuemax={diasActual}
             aria-valuenow={diaSel}
             aria-valuetext={textoSel}
-            onKeyDown={alTeclado}
+            onKeyDown={(e) => {
+              setActivo(true);
+              alTeclado(e);
+            }}
+            onFocus={(e) => {
+              if (e.currentTarget.matches(':focus-visible')) setActivo(true);
+            }}
+            onBlur={() => setActivo(false)}
             className="relative h-60 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento sm:h-70"
           >
             <svg
@@ -294,8 +304,18 @@ export function GraficoCapital({ hoy, mes, actual, anterior, className, leyendaF
               viewBox={`0 0 ${ancho} ${alto}`}
               aria-hidden="true"
               className="absolute inset-0 block size-full cursor-crosshair touch-pan-y select-none"
-              onPointerMove={elegirDesdePuntero}
-              onPointerDown={elegirDesdePuntero}
+              onPointerMove={(e) => {
+                setActivo(true);
+                elegirDesdePuntero(e);
+              }}
+              onPointerDown={(e) => {
+                setActivo(true);
+                elegirDesdePuntero(e);
+              }}
+              // Con ratón se oculta al salir; con el dedo se queda hasta tocar fuera (blur).
+              onPointerLeave={(e) => {
+                if (e.pointerType === 'mouse') setActivo(false);
+              }}
             >
               <defs>
                 {/* Relleno: se desvanece hacia abajo. */}
@@ -407,7 +427,7 @@ export function GraficoCapital({ hoy, mes, actual, anterior, className, leyendaF
               )}
             </svg>
           </div>
-          <p className="text-xs text-apagado sm:text-sm">{t(enCurso ? 'grafico.ayuda' : 'grafico.ayudaCerrado')}</p>
+          {enCurso && <p className="text-xs text-apagado sm:text-sm">{t('grafico.ayuda')}</p>}
         </>
       )}
     </div>

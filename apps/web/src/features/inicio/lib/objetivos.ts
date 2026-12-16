@@ -1,4 +1,5 @@
 import { aCentimos } from '@/shared/lib/dinero';
+import { diasDelMes, partesDe } from '@/shared/lib/fechas';
 import type { ProgresoObjetivo } from '../api/inicioApi';
 
 /**
@@ -6,16 +7,36 @@ import type { ProgresoObjetivo } from '../api/inicioApi';
  * («Límite excedido»); con el ahorro, llegar es bueno («Conseguido»). Nunca «Superado», que
  * significaba una cosa u otra según el objetivo.
  */
-export type EstadoObjetivo = 'dentro' | 'cerca' | 'excedido' | 'conseguido' | 'enCamino' | 'negativo';
+export type EstadoObjetivo =
+  | 'dentro'
+  | 'cerca'
+  | 'excedido'
+  | 'conseguido'
+  | 'enCamino'
+  | 'negativo'
+  | 'sinEmpezar'
+  | 'detras';
 
 type ProgresoMinimo = Pick<ProgresoObjetivo, 'tipo' | 'importe' | 'actual' | 'exceso' | 'restante'>;
 
-/** Estado visual de un objetivo. Las cifras (exceso, restante) vienen de SQL; aquí solo se compara. */
-export function estadoObjetivo(o: ProgresoMinimo): EstadoObjetivo {
+/**
+ * Estado visual de un objetivo. Las cifras (exceso, restante) vienen de SQL; aquí solo se compara.
+ * Ahorro, por prioridad: conseguido; balance < 0 «negativo»; 0 «sinEmpezar»; progreso menor que
+ * la parte del mes transcurrida (con `hoy`, día/días del mes) «detras»; si no, «enCamino».
+ */
+export function estadoObjetivo(o: ProgresoMinimo, hoy?: string): EstadoObjetivo {
   if (o.tipo === 'ahorro_mensual') {
     if (o.restante === null) return 'conseguido';
+    const actual = aCentimos(o.actual);
     // Balance del mes en negativo: no es que vaya lento, es que va en sentido contrario.
-    return aCentimos(o.actual) < 0n ? 'negativo' : 'enCamino';
+    if (actual < 0n) return 'negativo';
+    if (actual === 0n) return 'sinEmpezar';
+    if (hoy !== undefined) {
+      const { anio, mes, dia } = partesDe(hoy);
+      // actual/importe < dia/días  ⇔  actual·días < importe·dia (bigint, sin pasar por number).
+      if (actual * BigInt(diasDelMes(anio, mes)) < aCentimos(o.importe) * BigInt(dia)) return 'detras';
+    }
+    return 'enCamino';
   }
   if (o.exceso !== null) return 'excedido';
   return aCentimos(o.actual) * 10n >= aCentimos(o.importe) * 8n ? 'cerca' : 'dentro';

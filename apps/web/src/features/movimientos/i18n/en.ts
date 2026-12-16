@@ -47,6 +47,7 @@ export default {
   'lista.quitarFiltros': 'Clear filters',
   'lista.error': 'Transactions could not be loaded.',
   'meta.traspaso': '{origen} → {destino}',
+  'meta.traspasoSr': 'Transfer from {origen} to {destino}',
   'meta.ajuste': 'Adjustment · {cuenta}',
   'meta.sinCategoria': 'No category',
 

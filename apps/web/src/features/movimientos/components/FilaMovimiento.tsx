@@ -10,6 +10,7 @@ import { CLASE_TONO, importeConSigno, tonoImporte } from '../lib/presentacion';
 import type { Movimiento } from '../lib/tipos';
 import { DialogoBorrar } from './DialogoBorrar';
 import { IconoMovimiento } from './IconoMovimiento';
+import { CuentasTraspaso } from '@/shared/ui/CuentasTraspaso';
 
 interface Props {
   movimiento: Movimiento;
@@ -81,6 +82,11 @@ export function FilaMovimiento({ movimiento: m, catalogos, seleccionado, href, o
   const t = useT('movimientos');
   const meta = useMetaMovimiento()(m, catalogos);
   const tono = tonoImporte(m);
+  const nombreCuenta = useNombreCuenta();
+  const nombreDe = (id: string | null) => {
+    const c = id === null ? undefined : catalogos.cuentaPorId.get(id);
+    return c ? nombreCuenta(c) : '—';
+  };
 
   // Las cuentas cerradas no admiten cambios (proteger_cuenta_cerrada): sin acciones al deslizar.
   const deslizable = [m.cuenta_id, m.cuenta_destino_id].every(
@@ -192,7 +198,15 @@ export function FilaMovimiento({ movimiento: m, catalogos, seleccionado, href, o
             {m.concepto}
           </span>
           <span className="flex min-w-0 items-center gap-1.5 text-xs text-apagado">
-            <span className="truncate">{meta.texto}</span>
+            {m.tipo === 'traspaso' ? (
+              <CuentasTraspaso
+                origen={nombreDe(m.cuenta_id)}
+                destino={nombreDe(m.cuenta_destino_id)}
+                etiqueta={t('meta.traspasoSr', { origen: nombreDe(m.cuenta_id), destino: nombreDe(m.cuenta_destino_id) })}
+              />
+            ) : (
+              <span className="truncate">{meta.texto}</span>
+            )}
             {meta.fueraDelBalance !== null && (
               <span className="inline-flex shrink-0 items-center" title={meta.fueraDelBalance}>
                 <EyeOff aria-hidden="true" className="size-3.5" />

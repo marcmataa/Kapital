@@ -154,12 +154,13 @@ describe('Lista de movimientos', () => {
 
     const lista = screen.getByRole('region', { name: 'Lista de movimientos' });
     expect(within(lista).getByText(conTexto('+24,00 €'), { selector: 'a span' })).toHaveClass('text-positivo');
-    expect(within(lista).getByText(conTexto('-38,50 €'), { selector: 'a span' })).toHaveClass('text-negativo');
+    expect(within(lista).getByText(conTexto('-38,50 €'), { selector: 'a span' })).toHaveClass('text-texto');
     expect(within(lista).getByText(conTexto('100,00 €'))).toHaveClass('text-apagado');
     expect(within(lista).getByText(conTexto('+3,12 €'))).toHaveClass('text-apagado');
     expect(within(lista).getByText(conTexto('+1.258,00 €'))).toHaveClass('text-positivo');
     // Meta sin fecha; traspasos y ajustes: icono + texto para lectores de pantalla
-    expect(within(lista).getByText('Banco Uno → Banco Dos')).toBeInTheDocument();
+    expect(within(lista).getByText('Traspaso de Banco Uno a Banco Dos')).toHaveClass('sr-only');
+    expect(within(lista).getByText('Banco Uno')).toHaveClass('truncate');
     expect(within(lista).getByText('No cuenta en el balance')).toHaveClass('sr-only');
     expect(within(lista).getByText('Ajuste · Banco Dos')).toBeInTheDocument();
     expect(within(lista).getByText('No cuenta en el balance: se muestra aparte')).toHaveClass('sr-only');

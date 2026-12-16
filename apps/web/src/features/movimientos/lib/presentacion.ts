@@ -40,7 +40,9 @@ export function importeConSigno(m: Pick<Movimiento, 'tipo' | 'importe' | 'sentid
 
 export const CLASE_TONO: Record<Tono, string> = {
   positivo: 'text-positivo',
-  negativo: 'text-negativo',
+  // Un gasto va en el color normal del texto (con «-»): el rojo queda para balance negativo,
+  // límites superados y errores.
+  negativo: 'text-texto',
   neutro: 'text-apagado',
 };
 

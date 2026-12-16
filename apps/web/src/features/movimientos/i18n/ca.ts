@@ -47,6 +47,7 @@ export default {
   'lista.quitarFiltros': 'Treu els filtres',
   'lista.error': "No s'han pogut carregar els moviments.",
   'meta.traspaso': '{origen} → {destino}',
+  'meta.traspasoSr': 'Traspàs de {origen} a {destino}',
   'meta.ajuste': 'Ajust · {cuenta}',
   'meta.sinCategoria': 'Sense categoria',
 

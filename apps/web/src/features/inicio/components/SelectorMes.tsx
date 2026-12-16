@@ -53,7 +53,9 @@ export function SelectorMes({ mes, anterior, siguiente, onElegir, fino = false }
         aria-live="polite"
         aria-atomic="true"
         data-testid="mes-seleccionado"
-        className={cx('text-center text-sm font-semibold text-texto', fino ? 'min-w-32' : 'min-w-34')}
+        className={cx('text-center text-sm font-semibold text-texto', // Móvil: algo más ancho, para que las flechas no se muevan con «Septiembre de 2026».
+          fino ? 'min-w-36 sm:min-w-32' : 'min-w-38 sm:min-w-34',
+        )}
       >
         {capitalizar(formatearMes(mes, locale), locale)}
       </span>

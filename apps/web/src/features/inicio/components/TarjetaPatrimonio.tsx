@@ -5,7 +5,7 @@ import { cx } from '@/shared/lib/cx';
 import { formatearFecha } from '@/shared/lib/fechas';
 import { Card, type VariacionStat } from '@/shared/ui';
 import { AyudaPatrimonio } from './AyudaPatrimonio';
-import { restarImportes } from '../lib/calculos';
+import { mesLargo, restarImportes } from '../lib/calculos';
 import { fechasPatrimonio } from '../lib/patrimonio';
 import { TENDENCIA, Variacion } from './Variacion';
 
@@ -45,13 +45,14 @@ export function TarjetaPatrimonio({ hoy, mes, patrimonioHoy, patrimonioAnterior,
 
   let variacion: VariacionStat | undefined;
   if (patrimonioHoy !== null && patrimonioAnterior !== null) {
-    const euros = formatearEuros(restarImportes(patrimonioHoy, patrimonioAnterior), locale, { signo: 'siempre' });
-    const pct =
-      aCentimos(patrimonioAnterior) > 0n
-        ? formatearPorcentaje(variacionPorcentual(patrimonioHoy, patrimonioAnterior), locale, { signo: 'siempre' })
-        : null;
+    // Solo el % (la flecha ya da el sentido, sin signo). Con base ≤ 0 no hay %: la diferencia en euros.
+    const pct = variacionPorcentual(patrimonioHoy, patrimonioAnterior);
+    const cifra =
+      aCentimos(patrimonioAnterior) > 0n && pct !== null
+        ? formatearPorcentaje(pct.replace(/^-/, ''), locale)
+        : formatearEuros(restarImportes(patrimonioHoy, patrimonioAnterior), locale, { signo: 'siempre' });
     variacion = {
-      texto: pct === null ? euros : `${euros} (${pct})`,
+      texto: t('kpi.variacionFrente', { cifra, mes: mesLargo(base, locale) }),
       tendencia: TENDENCIA[compararImportes(patrimonioHoy, patrimonioAnterior)],
     };
   }
