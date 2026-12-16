@@ -996,16 +996,11 @@ describe('Configuración en el móvil', () => {
     montar('/configuracion', cerrarSesion);
     const nav = await screen.findByRole('navigation', { name: 'Configuración' });
     const enlaces = within(nav).getAllByRole('link');
-    expect(enlaces.map((a) => a.textContent)).toEqual([
-      'Idioma',
-      'Mis bancos',
-      'Efectivo',
-      'Categorías',
-      'Objetivos',
-      'Atajo del iPhone',
-      'Apariencia',
-      'Cuenta',
-    ]);
+    expect(enlaces[0]).toHaveAttribute('href', '/configuracion/cuenta');
+    const filas = (grupo: string) =>
+      within(within(nav).getByRole('region', { name: grupo })).getAllByRole('link').map((a) => a.textContent);
+    expect(filas('Tu dinero')).toEqual(['Mis bancos', 'Efectivo', 'Categorías', 'Objetivos']);
+    expect(filas('Aplicación')).toEqual(['Apariencia', 'Idioma', 'Atajo del iPhone']);
     expect(enlaces[1]).toHaveAttribute('href', '/configuracion/bancos');
     // Ninguna sección se pinta en la lista.
     expect(screen.queryByRole('heading', { name: 'Mis bancos' })).not.toBeInTheDocument();

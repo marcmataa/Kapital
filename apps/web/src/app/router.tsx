@@ -1,4 +1,4 @@
-import { createBrowserRouter, type RouteObject } from 'react-router';
+import { createBrowserRouter, Navigate, type RouteObject } from 'react-router';
 import analisis from '@/features/analisis/routes';
 import auth from '@/features/auth/routes';
 import configuracion from '@/features/configuracion/routes';
@@ -7,7 +7,6 @@ import inicio from '@/features/inicio/routes';
 import movimientos from '@/features/movimientos/routes';
 import onboarding from '@/features/onboarding/routes';
 import { AppLayout } from '@/shared/layout/AppLayout';
-import { PaginaMas } from '@/shared/layout/PaginaMas';
 import { PaginaNoEncontrada } from '@/shared/layout/PaginaNoEncontrada';
 import { FallbackRuta } from '@/shared/layout/FallbackRuta';
 import { OutletConCarga, PublicOnly, RequireAuth, RequireOnboarding } from './auth';
@@ -33,7 +32,7 @@ export const rutas: RouteObject[] = [
             children: [
               {
                 element: <AppLayout />,
-                children: [...zona('app'), { path: 'mas', element: <PaginaMas /> }],
+                children: [...zona('app'), { path: 'mas', element: <Navigate to="/configuracion" replace /> }],
               },
             ],
           },

@@ -32,7 +32,7 @@ export function ChipsMeses({ entradas, seleccionado }: Props) {
 
   return (
     <nav aria-label={t('lista.meses')} className="flex flex-col gap-2">
-      <ul className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+      <ul className="-mx-4 flex snap-x scroll-px-4 gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
         {cerrados.map((e) => {
           const esActivo = e.mes === seleccionado;
           return (

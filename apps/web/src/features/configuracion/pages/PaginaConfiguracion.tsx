@@ -18,7 +18,10 @@ import {
   useListarCuentasQuery,
   useListarObjetivosQuery,
 } from '@/shared/api/catalogos';
+import { useAuth } from '@/app/auth';
 import { useCerrarSesion } from '@/shared/hooks/useCerrarSesion';
+import { useNombreUsuario } from '@/shared/hooks/useNombreUsuario';
+import { cx } from '@/shared/lib/cx';
 import { useT, type ClaveDe } from '@/shared/i18n';
 import { CabeceraPagina } from '@/shared/layout';
 import { Button, Card, Spinner } from '@/shared/ui';
@@ -91,30 +94,63 @@ function ConCatalogos({ catalogos, children }: { catalogos: ReturnType<typeof us
 }
 
 /** Móvil: lista tipo Ajustes de iOS; cada fila abre su sección en su propia pantalla. */
+const GRUPOS: readonly { titulo: ClaveDe<'configuracion'>; secciones: readonly SeccionConfig[] }[] = [
+  { titulo: 'grupo.dinero', secciones: ['bancos', 'efectivo', 'categorias', 'objetivos'] },
+  { titulo: 'grupo.aplicacion', secciones: ['apariencia', 'idioma', 'atajo'] },
+];
+
+const CLASE_TARJETA = 'overflow-hidden rounded-2xl border border-borde bg-superficie';
+
 function MenuMovil() {
   const t = useT('configuracion');
   const { salir, saliendo } = useCerrarSesion();
+  const { usuario } = useAuth();
+  const { completo } = useNombreUsuario();
+  const email = usuario?.email ?? '';
+  const inicial = (completo ?? email).trim().charAt(0).toLocaleUpperCase();
   return (
     <div className="flex flex-col gap-4">
-      <CabeceraPagina titulo={t('titulo')} />
-      <nav aria-label={t('titulo')}>
-        <ul className="divide-y divide-borde overflow-hidden rounded-2xl border border-borde bg-superficie">
-          {SECCIONES.map((s) => {
-            const { titulo, icono: Icono } = ITEMS[s];
-            return (
-              <li key={s}>
-                <Link
-                  to={`/configuracion/${s}`}
-                  className="flex min-h-12 items-center gap-3 px-4 py-3 text-texto active:bg-superficie-2"
-                >
-                  <Icono aria-hidden="true" className="size-5 text-apagado" />
-                  <span className="flex-1 font-medium">{t(titulo)}</span>
-                  <ChevronRight aria-hidden="true" className="size-4 text-apagado" />
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+      <CabeceraPagina titulo={t('titulo')} compacta />
+      <nav aria-label={t('titulo')} className="flex flex-col gap-4">
+        <Link
+          to="/configuracion/cuenta"
+          aria-label={t('cuenta.titulo')}
+          className={cx(CLASE_TARJETA, 'flex items-center gap-3 px-4 py-4 text-texto active:bg-superficie-2')}
+        >
+          <span
+            aria-hidden="true"
+            className="flex size-11 shrink-0 items-center justify-center rounded-full bg-acento-suave text-lg font-semibold text-acento"
+          >
+            {inicial}
+          </span>
+          <span className="min-w-0 flex-1">
+            {completo !== null && <span className="block truncate font-semibold">{completo}</span>}
+            {email !== '' && <span className="block truncate text-sm text-apagado">{email}</span>}
+          </span>
+          <ChevronRight aria-hidden="true" className="size-4 text-apagado" />
+        </Link>
+        {GRUPOS.map((g) => (
+          <section key={g.titulo} aria-label={t(g.titulo)} className="flex flex-col gap-2">
+            <h2 className="px-1 text-sm text-apagado">{t(g.titulo)}</h2>
+            <ul className={cx(CLASE_TARJETA, 'divide-y divide-borde')}>
+              {g.secciones.map((s) => {
+                const { titulo, icono: Icono } = ITEMS[s];
+                return (
+                  <li key={s}>
+                    <Link
+                      to={`/configuracion/${s}`}
+                      className="flex min-h-12 items-center gap-3 px-4 py-3 text-texto active:bg-superficie-2"
+                    >
+                      <Icono aria-hidden="true" className="size-5" />
+                      <span className="flex-1 font-medium">{t(titulo)}</span>
+                      <ChevronRight aria-hidden="true" className="size-4 text-apagado" />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
       </nav>
       <Button
         variante="secundario"

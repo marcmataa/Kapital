@@ -3,6 +3,8 @@ import type es from './es';
 
 export default {
   'titulo': 'Configuració',
+  'grupo.dinero': 'Els teus diners',
+  'grupo.aplicacion': 'Aplicació',
   'descripcion': 'Idioma, bancs, categories, objectius i més.',
 
   'error.generico': 'Alguna cosa ha anat malament. Torna-ho a provar.',

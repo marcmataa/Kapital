@@ -1,4 +1,4 @@
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { useAuth } from '@/app/auth';
 import { useNombreUsuario } from '@/shared/hooks/useNombreUsuario';
 import { useT } from '@/shared/i18n';
@@ -15,6 +15,8 @@ export function MobileHeader({ className }: { className?: string }) {
   const { usuario } = useAuth();
   const { completo } = useNombreUsuario();
   const inicial = (completo ?? usuario?.email ?? '').trim().charAt(0).toLocaleUpperCase();
+  const { pathname } = useLocation();
+  const enConfiguracion = pathname === '/configuracion' || pathname.startsWith('/configuracion/');
   return (
     <header
       className={cx(
@@ -27,15 +29,19 @@ export function MobileHeader({ className }: { className?: string }) {
         <Link to="/" aria-label={t('nav.inicio')} className="-m-1 rounded-lg p-1">
           <Logo className="gap-2 [&_img]:size-7" />
         </Link>
-        {/* Ajustes (/mas): círculo de 32 px con zona táctil de 44x44. */}
+        {/* Configuración: círculo de 32 px con zona táctil de 44x44. */}
         <Link
-          to="/mas"
-          aria-label={t('nav.ajustes')}
+          to="/configuracion"
+          aria-label={t('nav.configuracion')}
+          aria-current={enConfiguracion ? 'page' : undefined}
           className="absolute top-1/2 -right-1.5 flex size-11 -translate-y-1/2 items-center justify-center rounded-full"
         >
           <span
             aria-hidden="true"
-            className="flex size-8 items-center justify-center rounded-full bg-acento-suave text-sm font-semibold text-acento"
+            className={cx(
+              'flex size-8 items-center justify-center rounded-full bg-acento-suave text-sm font-semibold text-acento',
+              enConfiguracion && 'ring-2 ring-acento',
+            )}
           >
             {inicial}
           </span>

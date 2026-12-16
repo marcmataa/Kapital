@@ -2,6 +2,8 @@ import type { Mensajes } from '@/shared/i18n/tipos';
 
 export default {
   'titulo': 'Configuración',
+  'grupo.dinero': 'Tu dinero',
+  'grupo.aplicacion': 'Aplicación',
   'descripcion': 'Idioma, bancos, categorías, objetivos y más.',
 
   'error.generico': 'Algo ha ido mal. Inténtalo de nuevo.',
