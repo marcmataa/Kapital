@@ -37,7 +37,7 @@ export function AppLayout() {
         id="contenido"
         tabIndex={-1}
         data-testid="contenido"
-        className="mx-auto w-full max-w-contenido min-w-0 flex-1 px-4 pt-[calc(var(--alto-header-movil)+env(safe-area-inset-top)+1rem)] pb-[calc(var(--alto-bottom-nav)+env(safe-area-inset-bottom)+2rem)] focus:outline-none sm:px-6 lg:px-10 lg:pt-8 lg:pb-10"
+        className="mx-auto w-full max-w-contenido min-w-0 flex-1 px-4 pt-[calc(var(--alto-header-movil)+env(safe-area-inset-top)+1rem)] pb-[calc(var(--alto-bottom-nav)+max(0px,calc(env(safe-area-inset-bottom)-14px))+2rem)] focus:outline-none sm:px-6 lg:px-10 lg:pt-8 lg:pb-10"
       >
         <BannerInstalar className="lg:hidden" />
         {/* key: al cambiar de página se recupera de un error anterior. */}

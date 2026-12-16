@@ -39,7 +39,7 @@ export function BottomNav({ className }: { className?: string }) {
       aria-label={t('nav.principal')}
       className={cx(
         'fixed inset-x-0 bottom-0 z-(--z-nav) border-t border-borde bg-nav/95 backdrop-blur',
-        'pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]',
+        'pb-[max(0px,calc(env(safe-area-inset-bottom)-14px))] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]',
         className,
       )}
     >
