@@ -89,10 +89,14 @@ export function UltimosMovimientos({ ajustarAlto = false }: Props) {
     const medir = () => {
       const fila = muestra.current;
       const ul = lista.current;
-      if (!fila || !ul) return;
-      // Cabecera y márgenes de la tarjeta = alto de la tarjeta − alto de la lista (no dependen de n).
-      const chrome = el.getBoundingClientRect().height - ul.getBoundingClientRect().height;
-      const disponible = celda.getBoundingClientRect().height - chrome;
+      const tarjeta = el.firstElementChild;
+      if (!fila || !ul || !(tarjeta instanceof HTMLElement)) return;
+      // disponible = H − inicio de la lista (cabecera y margen superior) − margen inferior de la tarjeta.
+      // Se mide la posición de la lista, no su alto: así no depende de las filas ya pintadas.
+      const inicioLista = ul.getBoundingClientRect().top - tarjeta.getBoundingClientRect().top;
+      const estilo = getComputedStyle(tarjeta);
+      const margenInferior = (parseFloat(estilo.paddingBottom) || 0) + (parseFloat(estilo.borderBottomWidth) || 0);
+      const disponible = celda.getBoundingClientRect().height - inicioLista - margenInferior;
       const natural = fila.getBoundingClientRect().height;
       if (natural <= 0 || disponible <= 0) return;
       const n = Math.max(1, Math.floor(disponible / natural));
