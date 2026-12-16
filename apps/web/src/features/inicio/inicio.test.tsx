@@ -1169,24 +1169,22 @@ describe('PaginaInicio · movimientos', () => {
     expect(screen.getByRole('link', { name: 'Ver todos →' })).toHaveAttribute('href', '/movimientos');
   });
 
-  it('últimos movimientos: se piden como mucho 5 (limit en la consulta); en móvil se ven 4 y desde md los 5', async () => {
+  it('últimos movimientos: se piden 20 (limit en la consulta) y en móvil se ven 4', async () => {
     const mov = (n: number) => ({
       id: `m${n}`, fecha: `2026-10-0${n}`, concepto: `Movimiento ${n}`, tipo: 'gasto', importe: '1.00', sentido: null,
       categoria: { nombre: 'Ocio', color: '#9b6bff' }, cuenta: { nombre: 'BBVA' }, destino: null,
     });
-    // El simulado devuelve lo que le den: aquí 5, como haría la base con limit(5).
-    escenario({ movimientos: [1, 2, 3, 4, 5].map(mov) });
+    // El simulado devuelve lo que le den: aquí 6 (la base devolvería hasta 20).
+    escenario({ movimientos: [1, 2, 3, 4, 5, 6].map(mov) });
     pintar();
     await screen.findByText('Movimiento 1');
     const tarjeta = screen.getByRole('heading', { name: 'Últimos movimientos' }).closest('section');
     if (!tarjeta) throw new Error('sin tarjeta');
-    const filas = within(tarjeta).getAllByRole('listitem');
-    expect(filas).toHaveLength(5);
-    expect(filas.filter((f) => f.classList.contains('hidden'))).toHaveLength(1);
-    expect(filas[4]).toHaveClass('hidden', 'md:block');
+    // jsdom no tiene anchura: es móvil (desde md, el número sale de medir alturas en el navegador).
+    expect(within(tarjeta).getAllByRole('listitem')).toHaveLength(4);
     expect(within(tarjeta).getByRole('link', { name: 'Ver todos →' })).toHaveAttribute('href', '/movimientos');
     const consulta = sb.llamadas.find((l) => l.origen === 'movimientos');
-    expect(consulta?.limite).toBe(5);
+    expect(consulta?.limite).toBe(20);
   });
 
   it('usuario nuevo: estados vacíos sin errores', async () => {

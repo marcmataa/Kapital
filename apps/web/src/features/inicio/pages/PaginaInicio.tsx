@@ -46,8 +46,8 @@ const pendiente = (q: EstadoConsulta) => !q.isUninitialized && !q.isError && q.c
  * Prioridad móvil; el orden del código es el de móvil, en una columna:
  * cabecera («Inicio» a la izquierda y el selector de mes a la derecha), Patrimonio (sección 7), Resumen (Ingresos | Gasto neto | Balance, sección 3),
  * Evolución, Cuentas, Últimos movimientos (4), Objetivos (hasta 3) y el aviso de «Otros gastos».
- * Desde md: Últimos movimientos (5) y Cuentas lado a lado, con la misma altura (½ y ½; ⅔ y ⅓ desde
- * xl), y los Objetivos debajo, a todo el ancho y en fila.
+ * Desde md: Últimos movimientos a la izquierda y, a la derecha, Cuentas y Objetivos (½ y ½; ⅔ y ⅓
+ * desde xl). La derecha marca el alto; los movimientos que caben se calculan midiendo.
  * Escritorio (lg), solo con CSS (rejilla; el DOM es el mismo): cabecera con el saludo, el resumen
  * (centro desde xl; entre lg y xl, en su fila bajo la cabecera) y el selector; Patrimonio (con la
  * leyenda del gráfico) y Evolución en una sola tarjeta.
@@ -190,11 +190,13 @@ export default function PaginaInicio() {
       </Card>
 
       {/*
-        Cuentas y Últimos movimientos, lado a lado y con la misma altura: mitad y mitad desde md,
-        2/3 (movimientos, a la izquierda) y 1/3 desde xl. Móvil: Cuentas primero, una debajo de otra.
+        Desde md, dos columnas (½–½; ⅔–⅓ desde xl). Derecha: Cuentas y, debajo, Objetivos, con su alto
+        natural: marcan el alto H. Izquierda: Últimos movimientos ocupa las dos filas, pero va en
+        absoluto dentro de su celda (nunca influye en H) y ajusta cuántas filas caben.
+        Móvil: una columna, Cuentas, Últimos movimientos y Objetivos.
       */}
-      <div className="flex flex-col gap-4 sm:gap-5 md:grid md:grid-cols-2 lg:col-span-full xl:grid-cols-3 [&>*]:min-w-0 md:[&>*>*]:h-full">
-        <div>
+      <div className="flex flex-col gap-4 sm:gap-5 md:grid md:grid-cols-2 md:items-start lg:col-span-full xl:grid-cols-3 [&>*]:min-w-0">
+        <div className="md:col-start-2 md:row-start-1 xl:col-start-3">
           <TarjetaCuentas
             cuentas={cuentasDesglose}
             fecha={referencia}
@@ -202,17 +204,16 @@ export default function PaginaInicio() {
             onReintentar={reintentar(cuentas, valoresCierre)}
           />
         </div>
-        <div className="md:order-first xl:col-span-2">
-          <UltimosMovimientos />
+        <div className="md:relative md:col-start-1 md:row-span-2 md:row-start-1 md:self-stretch xl:col-span-2">
+          <UltimosMovimientos ajustarAlto />
         </div>
-      </div>
-
-      {/* id: la vuelta desde /objetivos (#objetivos) se desplaza hasta aquí, por debajo de la cabecera fija. */}
-      <div
-        id={ID_OBJETIVOS}
-        className="scroll-mt-[calc(var(--alto-header-movil)+env(safe-area-inset-top)+0.75rem)] lg:col-span-full lg:scroll-mt-3"
-      >
-        <TarjetaObjetivos hoy={hoy} limite={3} />
+        {/* id: la vuelta desde /objetivos (#objetivos) se desplaza hasta aquí, por debajo de la cabecera fija. */}
+        <div
+          id={ID_OBJETIVOS}
+          className="scroll-mt-[calc(var(--alto-header-movil)+env(safe-area-inset-top)+0.75rem)] md:col-start-2 md:row-start-2 lg:scroll-mt-3 xl:col-start-3"
+        >
+          <TarjetaObjetivos hoy={hoy} limite={3} />
+        </div>
       </div>
 
       <AvisoOtrosGastos periodo={resuelto ? periodos.actual : undefined} className="lg:col-span-full" />

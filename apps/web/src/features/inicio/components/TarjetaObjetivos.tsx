@@ -36,12 +36,6 @@ export interface EstadoVueltaObjetivos {
   volverA: string;
 }
 
-/** Rejilla de los objetivos de Inicio según cuántos hay (máximo 3): nunca deja columnas vacías. */
-function columnasInicio(n: number): string {
-  if (n <= 1) return '';
-  return n === 2 ? 'md:grid md:grid-cols-2 md:gap-x-6' : 'md:grid md:grid-cols-2 md:gap-x-6 xl:grid-cols-3';
-}
-
 /** Primer control del formulario (el tipo de objetivo). */
 const SELECTOR_CONTROL = 'button:not([disabled]), input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])';
 
@@ -185,8 +179,7 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
         ) : datos.length === 0 ? (
           <p className="text-sm text-apagado">{t('objetivos.vacio')}</p>
         ) : (
-          // En Inicio, en fila: 2 columnas desde md y 3 desde xl; si hay menos, se reparten el ancho.
-          <ul className={cx('flex flex-col', limite !== undefined && columnasInicio(visibles?.length ?? 0))}>
+          <ul className="flex flex-col">
             {(visibles ?? []).map((o) => {
               const estado = estadoObjetivo(o, hoy);
               const titulo = nombre(o);
