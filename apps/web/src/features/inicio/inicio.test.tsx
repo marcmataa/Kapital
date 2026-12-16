@@ -284,14 +284,15 @@ describe('PaginaInicio · datos', () => {
 });
 
 describe('PaginaInicio · cabecera', () => {
-  it('móvil: sin saludo visible (solo desde lg); el h1 es «Inicio» (lectores) y la pestaña sigue en «Hola · Kapital»', async () => {
+  it('móvil: sin saludo; el h1 «Inicio» se ve (solo lectores desde lg) y la pestaña sigue en «Hola · Kapital»', async () => {
     renderConApp(<PaginaInicio />, {
       sesion: sesionFalsa('u1', { user_metadata: { given_name: 'Lucía', full_name: 'Lucía Prueba Gómez' } }),
     });
     await screen.findByText('Patrimonio a 19/10/2026');
     const h1 = screen.getByRole('heading', { level: 1 });
     expect(h1).toHaveTextContent(/^Inicio$/);
-    expect(h1).toHaveClass('sr-only');
+    expect(h1).toHaveClass('lg:sr-only');
+    expect(h1).not.toHaveClass('sr-only');
     // El saludo existe solo para escritorio: oculto por debajo de lg.
     expect(screen.getByTestId('saludo-inicio')).toHaveClass('hidden', 'lg:block');
     expect(document.title).toBe('Hola · Kapital');
@@ -322,12 +323,14 @@ describe('PaginaInicio · cabecera', () => {
     expect(colocacion).not.toHaveClass('xl:row-start-1');
   });
 
-  it('no hay botón «Recargar» (los datos se actualizan solos) y el mes sigue centrado', async () => {
+  it('no hay botón «Recargar» (los datos se actualizan solos); en móvil, título a la izquierda y mes a la derecha', async () => {
     pintar();
     await screen.findByText('Patrimonio a 19/10/2026');
     expect(screen.queryByRole('button', { name: /recargar/i })).not.toBeInTheDocument();
     const grupo = screen.getByRole('group', { name: 'Mes' });
-    expect(grupo.parentElement).toHaveClass('justify-center');
+    const cabecera = grupo.parentElement;
+    expect(cabecera).toHaveClass('justify-between');
+    expect(cabecera?.firstElementChild).toBe(screen.getByRole('heading', { level: 1 }));
   });
 });
 
@@ -623,8 +626,13 @@ describe('PaginaInicio · selector de mes', () => {
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
     expect(screen.queryByRole('option')).not.toBeInTheDocument();
     const mes = within(grupo).getByTestId('mes-seleccionado');
-    expect(mes).toHaveAttribute('aria-live', 'polite');
+    expect(mes.parentElement).toHaveAttribute('aria-live', 'polite');
     expect(mes.tagName).toBe('SPAN');
+    // Menos de 400 px, año en curso: solo «Octubre» a la vista; el mes entero queda para lectores.
+    expect(mes).toHaveClass('max-[400px]:sr-only');
+    const corto = within(grupo).getByText('Octubre');
+    expect(corto).toHaveAttribute('aria-hidden', 'true');
+    expect(corto).toHaveClass('hidden', 'max-[400px]:inline');
     // Dentro del grupo solo hay dos controles: las flechas.
     expect(within(grupo).getAllByRole('button')).toHaveLength(2);
   });

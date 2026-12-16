@@ -44,7 +44,7 @@ const pendiente = (q: EstadoConsulta) => !q.isUninitialized && !q.isError && q.c
  * Los periodos salen de `periodosComparacion` (la misma función que Estadísticas); las cifras, de
  * las RPC (nada de dinero calculado aquí). Con qué se compara el patrimonio lo explica su (i).
  * Prioridad móvil; el orden del código es el de móvil, en una columna:
- * selector de mes, Patrimonio (sección 7), Resumen (Ingresos | Gasto neto | Balance, sección 3),
+ * cabecera («Inicio» a la izquierda y el selector de mes a la derecha), Patrimonio (sección 7), Resumen (Ingresos | Gasto neto | Balance, sección 3),
  * Evolución, Cuentas, Últimos movimientos (4), Objetivos (hasta 3) y el aviso de «Otros gastos».
  * Escritorio, solo con CSS (rejilla; el DOM es el mismo): desde lg, la cabecera con el saludo a la
  * izquierda y el selector a la derecha. Desde xl (1280 px): Patrimonio, Resumen y Evolución a todo
@@ -117,12 +117,19 @@ export default function PaginaInicio() {
         className="hidden lg:col-start-1 lg:row-start-1 lg:block lg:self-center xl:col-span-2"
       />
 
-      {/* Móvil: el mes, centrado respecto a la pantalla. Escritorio: a la derecha de la cabecera. */}
-      <header className="flex min-h-11 items-center justify-center lg:col-start-2 lg:row-start-1 lg:self-center lg:justify-end xl:col-start-3">
-        <h1 className="sr-only">{tc('nav.inicio')}</h1>
+      {/*
+        Móvil: «Inicio» a la izquierda (como el título de Movimientos y Estadísticas) y el mes a la
+        derecha. Escritorio: el saludo hace de título (el h1 queda solo para lectores de pantalla) y
+        el mes va a la derecha de la cabecera.
+      */}
+      <header className="flex min-h-11 items-center justify-between gap-3 lg:col-start-2 lg:row-start-1 lg:self-center lg:justify-end xl:col-start-3">
+        <h1 className="min-w-0 truncate text-2xl font-semibold tracking-tight text-texto sm:text-3xl lg:sr-only">
+          {tc('nav.inicio')}
+        </h1>
         <SelectorMes
           fino
           mes={mes}
+          hoy={hoy}
           anterior={seleccion.anterior}
           siguiente={seleccion.siguiente}
           onElegir={seleccion.elegir}

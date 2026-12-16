@@ -1,12 +1,14 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useIdioma, useT } from '@/shared/i18n';
 import { cx } from '@/shared/lib/cx';
-import { formatearMes } from '@/shared/lib/fechas';
+import { formatearMes, formatearMesCorto } from '@/shared/lib/fechas';
 import { Button } from '@/shared/ui';
 import { capitalizar } from '../lib/calculos';
 
 interface Props {
   mes: string;
+  /** Hoy del usuario ('YYYY-MM-DD'): en pantallas estrechas, el año solo se muestra si no es el suyo. */
+  hoy: string;
   anterior: string | null;
   siguiente: string | null;
   onElegir: (mes: string) => void;
@@ -23,7 +25,7 @@ interface Props {
  * (aria-live). Las flechas se desactivan en los límites (primera cuenta y mes en curso: no hay
  * futuro), pero siguen ocupando su sitio: el mes queda siempre en el centro.
  */
-export function SelectorMes({ mes, anterior, siguiente, onElegir, fino = false }: Props) {
+export function SelectorMes({ mes, hoy, anterior, siguiente, onElegir, fino = false }: Props) {
   const t = useT('inicio');
   const { locale } = useIdioma();
   const flecha = fino
@@ -49,15 +51,28 @@ export function SelectorMes({ mes, anterior, siguiente, onElegir, fino = false }
         onClick={() => anterior !== null && onElegir(anterior)}
         className={flecha.className}
       />
+      {/*
+        Pantallas de menos de 400 px (iPhone 16e, SE, mini): del año en curso, solo el mes
+        («Diciembre»); de otro año, «Dic. 2025». Así título y selector caben en una sola línea. Desde 400 px (iPhone 17 en adelante), el mes entero. El corte va
+        por el ancho de la pantalla, no del contenedor: en un mismo teléfono, todas las páginas
+        muestran el mismo formato. El mes entero sigue en el DOM (sr-only): es lo que anuncia aria-live.
+      */}
       <span
         aria-live="polite"
         aria-atomic="true"
-        data-testid="mes-seleccionado"
-        className={cx('text-center text-sm font-semibold text-texto', // Móvil: algo más ancho, para que las flechas no se muevan con «Septiembre de 2026».
-          fino ? 'min-w-36 sm:min-w-32' : 'min-w-38 sm:min-w-34',
+        className={cx(
+          'text-center text-sm font-semibold text-texto',
+          // Móvil (400–639 px): algo más ancho, para que las flechas no se muevan con «Septiembre de 2026».
+          // Por debajo de 400 px, el nombre corto («Octubre», «Oct. 2025») cabe en menos.
+          fino ? 'min-w-36 sm:min-w-32 max-[400px]:min-w-20' : 'min-w-38 sm:min-w-34 max-[400px]:min-w-20',
         )}
       >
-        {capitalizar(formatearMes(mes, locale), locale)}
+        <span aria-hidden="true" className="hidden max-[400px]:inline">
+          {capitalizar(formatearMesCorto(mes, hoy, locale), locale)}
+        </span>
+        <span data-testid="mes-seleccionado" className="max-[400px]:sr-only">
+          {capitalizar(formatearMes(mes, locale), locale)}
+        </span>
       </span>
       <Button
         variante="fantasma"

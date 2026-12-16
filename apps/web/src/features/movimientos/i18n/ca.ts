@@ -333,7 +333,6 @@ export default {
   'detalle.grupoEnlaceIngreso': 'Ingrés sobrant de {importe}',
 
   // Redisseny de la llista (12/12/2026): període, resum del període
-  'descripcion': 'Consulta i filtra tots els teus moviments',
   'periodo.etiqueta': 'Període',
   'periodo.7d': 'Últims 7 dies',
   'periodo.30d': 'Últims 30 dies',

@@ -138,6 +138,22 @@ export function formatearMes(fecha: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(comoUtc(fecha));
 }
 
+/**
+ * Mes para el selector en pantallas estrechas. Del año de `hoy`, solo el nombre: «diciembre».
+ * De otro año, abreviado y con el año: «dic. 2025» (es), «Dec 2025» (en), «des. 2025» (ca); en
+ * inglés la abreviatura no lleva punto.
+ */
+export function formatearMesCorto(fecha: string, hoy: string, locale: string): string {
+  const { anio, mes } = partesDe(fecha);
+  if (anio === partesDe(hoy).anio) {
+    return new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' }).format(comoUtc(fecha));
+  }
+  const idioma = idiomaDeLocale(locale);
+  const nombre = MESES_CORTOS[idioma][mes - 1];
+  if (nombre === undefined) throw new Error('fecha_invalida');
+  return `${nombre}${idioma === 'en' ? '' : '.'} ${anio}`;
+}
+
 /** Timestamp técnico (timestamptz ISO) → fecha y hora en la zona del usuario. */
 export function formatearFechaHora(instante: string, locale: string, zona: string = ZONA_POR_DEFECTO): string {
   const d = new Date(instante);
