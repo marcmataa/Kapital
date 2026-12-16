@@ -153,7 +153,7 @@ function SelectorIcono({
                     onKeyDown={mover}
                     onClick={() => onElegir(clave)}
                     className={cx(
-                      'flex aspect-square min-h-11 w-full min-w-11 items-center justify-center rounded-xl border-2 transition-colors',
+                      'flex h-12 w-full min-w-11 items-center justify-center rounded-xl border-2 transition-colors',
                       'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento',
                       activo ? 'k-icono-categoria border-current' : 'border-transparent text-apagado hover:bg-superficie-2 hover:text-texto',
                     )}
