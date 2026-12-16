@@ -19,6 +19,11 @@ export function aplicarTema(tema: Tema): void {
   const raiz = document.documentElement;
   if (tema === 'sistema') raiz.removeAttribute('data-theme');
   else raiz.setAttribute('data-theme', tema === 'oscuro' ? 'dark' : 'light');
+  // theme-color = color `nav` del tema activo: con tema forzado, solo vale la meta de ese tema.
+  document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"][data-tema]').forEach((meta) => {
+    const media = tema === 'sistema' ? meta.dataset.media : meta.dataset.tema === tema ? 'all' : 'not all';
+    if (media !== undefined) meta.setAttribute('media', media);
+  });
 }
 
 export function cambiarTema(tema: Tema): void {

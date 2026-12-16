@@ -3,6 +3,8 @@ import type es from './es';
 
 export default {
   'titulo': 'Settings',
+  'grupo.dinero': 'Your money',
+  'grupo.aplicacion': 'App',
   'descripcion': 'Language, banks, categories, goals and more.',
 
   'error.generico': 'Something went wrong. Please try again.',

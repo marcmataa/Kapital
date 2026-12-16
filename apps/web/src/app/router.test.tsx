@@ -98,12 +98,11 @@ describe('router y guards', () => {
     expect(await screen.findByRole('heading', { name: 'Moviments' })).toBeInTheDocument();
   });
 
-  it('/mas lista Análisis y Configuración', async () => {
+  it('/mas redirige a /configuracion', async () => {
     perfil.actual = perfilCon(true);
     montar('/mas', sesionFalsa());
     const main = await screen.findByRole('main');
-    expect(within(main).getByRole('link', { name: /Análisis/ })).toHaveAttribute('href', '/analisis');
-    expect(within(main).getByRole('link', { name: /Configuración/ })).toHaveAttribute('href', '/configuracion');
+    expect(await within(main).findByRole('heading', { level: 1, name: 'Configuración' })).toBeInTheDocument();
   });
 
   it('rutas de las features: detalle de análisis y de movimiento', async () => {
