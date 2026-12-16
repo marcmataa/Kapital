@@ -21,7 +21,7 @@ export default {
     'Compara el teu patrimoni al tancament del {fecha} amb el del tancament del mes anterior, el {anterior}. En un mes tancat sempre es compara el tancament del mes amb el tancament del mes anterior; en el mes en curs, el patrimoni d’avui amb el del mateix dia del mes anterior (o el seu últim dia, si aquell mes és més curt). No és el balanç del mes: el balanç només compta ingressos i despeses des del dia 1, i el patrimoni també canvia amb els ajustos i amb la revaloració de les inversions.',
   'kpi.patrimonioAyudaSinBase': 'El teu patrimoni al tancament del {fecha}. No hi ha patrimoni a la data amb què es compararia, així que no hi ha comparació. No és el balanç del mes: el patrimoni també canvia amb els ajustos i amb la revaloració de les inversions.',
   'kpi.sinAnterior': 'Sense dades del mes anterior',
-  'kpi.variacionFrente': '{cifra} respecte a {mes}',
+  'kpi.variacionFrente': '{cifra} respecte al {fecha}',
   'kpi.sinValor': '—',
   'kpi.cuentas': 'Patrimoni per compte',
   'kpi.verMovimientosCuenta': 'Veure els moviments de {cuenta}',

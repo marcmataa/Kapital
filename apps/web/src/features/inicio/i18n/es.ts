@@ -20,7 +20,7 @@ export default {
     'Compara tu patrimonio al cierre del {fecha} con el del cierre del mes anterior, el {anterior}. En un mes cerrado se compara siempre el cierre del mes con el cierre del mes anterior; en el mes en curso, el patrimonio de hoy con el del mismo día del mes anterior (o su último día, si ese mes es más corto). No es el balance del mes: el balance solo cuenta ingresos y gastos desde el día 1, y el patrimonio también cambia con los ajustes y con la revalorización de las inversiones.',
   'kpi.patrimonioAyudaSinBase': 'Tu patrimonio al cierre del {fecha}. No hay patrimonio en la fecha con la que se compararía, así que no hay comparación. No es el balance del mes: el patrimonio también cambia con los ajustes y con la revalorización de las inversiones.',
   'kpi.sinAnterior': 'Sin datos del mes anterior',
-  'kpi.variacionFrente': '{cifra} frente a {mes}',
+  'kpi.variacionFrente': '{cifra} frente al {fecha}',
   'kpi.sinValor': '—',
   'kpi.cuentas': 'Patrimonio por cuenta',
   'kpi.verMovimientosCuenta': 'Ver los movimientos de {cuenta}',

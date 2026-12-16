@@ -14,7 +14,7 @@ import {
 } from '../api/inicioApi';
 import { AvisoOtrosGastos } from '../components/AvisoOtrosGastos';
 import { ErrorCarga, Esqueleto } from '../components/Estados';
-import { GraficoCapital } from '../components/GraficoCapital';
+import { GraficoCapital, LeyendaCapital } from '../components/GraficoCapital';
 import { SelectorMes } from '../components/SelectorMes';
 import { ResumenMes } from '../components/ResumenMes';
 import { SaludoInicio } from '../components/SaludoInicio';
@@ -46,9 +46,11 @@ const pendiente = (q: EstadoConsulta) => !q.isUninitialized && !q.isError && q.c
  * Prioridad móvil; el orden del código es el de móvil, en una columna:
  * cabecera («Inicio» a la izquierda y el selector de mes a la derecha), Patrimonio (sección 7), Resumen (Ingresos | Gasto neto | Balance, sección 3),
  * Evolución, Cuentas, Últimos movimientos (4), Objetivos (hasta 3) y el aviso de «Otros gastos».
- * Escritorio, solo con CSS (rejilla; el DOM es el mismo): desde lg, la cabecera con el saludo a la
- * izquierda y el selector a la derecha. Desde xl (1280 px): Patrimonio, Resumen y Evolución a todo
- * el ancho; debajo, Últimos movimientos (2/3, 8 filas) y Cuentas + Objetivos (1/3); el aviso al final.
+ * Desde md: Últimos movimientos (5) y Cuentas lado a lado, con la misma altura (½ y ½; ⅔ y ⅓ desde
+ * xl), y los Objetivos debajo, a todo el ancho y en fila.
+ * Escritorio (lg), solo con CSS (rejilla; el DOM es el mismo): cabecera con el saludo, el resumen
+ * (centro desde xl; entre lg y xl, en su fila bajo la cabecera) y el selector; Patrimonio (con la
+ * leyenda del gráfico) y Evolución en una sola tarjeta.
  * Volver de /objetivos: con `#objetivos` en la URL, cuando todo lo de encima ya ha cargado, se
  * desplaza a la sección de Objetivos (sirve para la flecha de volver y para el botón atrás).
  */
@@ -110,19 +112,16 @@ export default function PaginaInicio() {
   };
 
   return (
-    <div className="flex flex-col gap-4 sm:gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start xl:grid-cols-3">
+    <div className="flex flex-col gap-4 sm:gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
       {/* Solo escritorio: saludo y hasta qué día son los datos (la fecha de «Patrimonio a …»). */}
-      <SaludoInicio
-        fecha={referencia}
-        className="hidden lg:col-start-1 lg:row-start-1 lg:block lg:self-center xl:col-span-2"
-      />
+      <SaludoInicio fecha={referencia} className="hidden lg:col-start-1 lg:row-start-1 lg:block" />
 
       {/*
         Móvil: «Inicio» a la izquierda (como el título de Movimientos y Estadísticas) y el mes a la
         derecha. Escritorio: el saludo hace de título (el h1 queda solo para lectores de pantalla) y
         el mes va a la derecha de la cabecera.
       */}
-      <header className="flex min-h-11 items-center justify-between gap-3 lg:col-start-2 lg:row-start-1 lg:self-center lg:justify-end xl:col-start-3">
+      <header className="flex min-h-11 items-center justify-between gap-3 lg:col-start-2 lg:row-start-1 lg:justify-end xl:col-start-3">
         <h1 className="min-w-0 truncate text-2xl font-semibold tracking-tight text-texto sm:text-3xl lg:sr-only">
           {tc('nav.inicio')}
         </h1>
@@ -136,6 +135,10 @@ export default function PaginaInicio() {
         />
       </header>
 
+      {/*
+        Escritorio (lg): Patrimonio y Evolución forman UNA tarjeta (la de Patrimonio sin borde inferior y
+        la del gráfico pegada debajo, -mt-5 = el hueco de la rejilla), con el resumen ya en la cabecera.
+      */}
       <div className="lg:col-span-full">
         {patrimonioCargando ? (
           <Esqueleto className="h-32" />
@@ -147,14 +150,19 @@ export default function PaginaInicio() {
             mes={mes}
             patrimonioHoy={patrimonio.actual}
             patrimonioAnterior={patrimonio.anterior}
+            leyenda={<LeyendaCapital mes={mes} hoy={hoy} />}
+            className="lg:rounded-b-none lg:border-b-0 lg:shadow-none"
           />
         )}
       </div>
 
-      {/* Resumen del mes: Ingresos | Gasto neto | Balance, justo bajo el patrimonio (a todo el ancho). */}
-      <div className="lg:col-span-full">
+      {/*
+        Resumen del mes. Móvil: justo bajo el patrimonio. Escritorio: en la cabecera (centro desde xl;
+        entre lg y xl, en su propia fila bajo la cabecera, centrado).
+      */}
+      <div className="lg:col-span-full lg:row-start-2 lg:w-full lg:max-w-md lg:justify-self-center xl:col-span-1 xl:col-start-2 xl:row-start-1 xl:w-[24rem]">
         {resumenCargando ? (
-          <Esqueleto className="h-28" />
+          <Esqueleto className="h-28 lg:h-16" />
         ) : resumenError || !datosResumen ? (
           <ErrorCarga onReintentar={reintentar(resumen)} />
         ) : (
@@ -162,8 +170,8 @@ export default function PaginaInicio() {
         )}
       </div>
 
-      {/* Cómo ha evolucionado el patrimonio (a todo el ancho). */}
-      <Card className="flex min-w-0 flex-col lg:col-span-full">
+      {/* Cómo ha evolucionado el patrimonio. Escritorio: segunda mitad de la tarjeta de Patrimonio. */}
+      <Card className="flex min-w-0 flex-col lg:col-span-full lg:-mt-5 lg:rounded-t-none lg:shadow-none">
         {!resuelto || pendiente(serie) || pendiente(serieAnterior) ? (
           <Esqueleto className="h-80" />
         ) : serie.isError || serieAnterior.isError || !datosSerie || !datosSerieAnterior ? (
@@ -176,36 +184,38 @@ export default function PaginaInicio() {
             actual={datosSerie}
             anterior={datosSerieAnterior}
             className="flex-1"
+            leyendaFueraEnEscritorio
           />
         )}
       </Card>
 
-      {/* Desde xl: Últimos movimientos (2/3, dos filas) a la izquierda; Cuentas y Objetivos (1/3) a la derecha. */}
-      <div className="lg:col-span-full xl:col-span-1 xl:col-start-3 xl:row-start-5">
-        <TarjetaCuentas
-          cuentas={cuentasDesglose}
-          fecha={referencia}
-          error={cuentas.isError || (!enCurso && valoresCierre.isError)}
-          onReintentar={reintentar(cuentas, valoresCierre)}
-        />
-      </div>
-
-      <div className="lg:col-span-full xl:col-span-2 xl:col-start-1 xl:row-span-2 xl:row-start-5">
-        <UltimosMovimientos />
+      {/*
+        Cuentas y Últimos movimientos, lado a lado y con la misma altura: mitad y mitad desde md,
+        2/3 (movimientos, a la izquierda) y 1/3 desde xl. Móvil: Cuentas primero, una debajo de otra.
+      */}
+      <div className="flex flex-col gap-4 sm:gap-5 md:grid md:grid-cols-2 lg:col-span-full xl:grid-cols-3 [&>*]:min-w-0 md:[&>*>*]:h-full">
+        <div>
+          <TarjetaCuentas
+            cuentas={cuentasDesglose}
+            fecha={referencia}
+            error={cuentas.isError || (!enCurso && valoresCierre.isError)}
+            onReintentar={reintentar(cuentas, valoresCierre)}
+          />
+        </div>
+        <div className="md:order-first xl:col-span-2">
+          <UltimosMovimientos />
+        </div>
       </div>
 
       {/* id: la vuelta desde /objetivos (#objetivos) se desplaza hasta aquí, por debajo de la cabecera fija. */}
       <div
         id={ID_OBJETIVOS}
-        className="scroll-mt-[calc(var(--alto-header-movil)+env(safe-area-inset-top)+0.75rem)] lg:col-span-full lg:scroll-mt-3 xl:col-span-1 xl:col-start-3 xl:row-start-6"
+        className="scroll-mt-[calc(var(--alto-header-movil)+env(safe-area-inset-top)+0.75rem)] lg:col-span-full lg:scroll-mt-3"
       >
         <TarjetaObjetivos hoy={hoy} limite={3} />
       </div>
 
-      <AvisoOtrosGastos
-        periodo={resuelto ? periodos.actual : undefined}
-        className="lg:col-span-full xl:row-start-7"
-      />
+      <AvisoOtrosGastos periodo={resuelto ? periodos.actual : undefined} className="lg:col-span-full" />
     </div>
   );
 }

@@ -69,8 +69,8 @@ export function UltimosMovimientos() {
             const traspaso = m.tipo === 'traspaso' && m.cuenta && m.destino ? { origen: nombreCuenta(m.cuenta), destino: nombreCuenta(m.destino) } : null;
             const cuenta = traspaso === null && m.cuenta ? nombreCuenta(m.cuenta) : '';
             return (
-              // Móvil: los 4 primeros; desde xl, los 8.
-              <li key={m.id} className={cx('border-t border-borde first:border-t-0', i >= 4 && 'hidden xl:block')}>
+              // Móvil: los 4 primeros; desde md, los 5.
+              <li key={m.id} className={cx('border-t border-borde first:border-t-0', i >= 4 && 'hidden md:block')}>
                 <Link
                   to={`/movimientos/${m.id}`}
                   className="flex items-center justify-between gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-superficie-2"

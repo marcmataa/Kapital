@@ -259,17 +259,6 @@ export function GraficoCapital({ hoy, mes, actual, anterior, className, leyendaF
         <p className="rounded-xl bg-superficie-2 px-3 py-6 text-center text-sm text-apagado">{t(enCurso ? 'grafico.vacio' : 'grafico.vacioCerrado')}</p>
       ) : (
         <>
-          <div
-            data-testid="lectura-grafico"
-            data-activo={activo}
-            className={cx('flex min-h-12 flex-col gap-0.5 rounded-xl bg-superficie-2 px-3 py-2', !activo && 'invisible')}
-          >
-            <span className="text-sm font-semibold text-texto">
-              {sel.titulo} · <span className="cifras">{sel.valor}</span>
-            </span>
-            {sel.comparacion !== '' && <span className="cifras text-xs text-apagado sm:text-sm">{sel.comparacion}</span>}
-          </div>
-
           <p className="sr-only">
             {t(enCurso ? 'grafico.alternativa' : 'grafico.alternativaCerrado', {
               mesActual: nombreActual,
@@ -298,6 +287,24 @@ export function GraficoCapital({ hoy, mes, actual, anterior, className, leyendaF
             onBlur={() => setActivo(false)}
             className="relative h-60 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento sm:h-70"
           >
+            {/*
+              Lectura del día: flota sobre la gráfica, arriba y siguiendo al día elegido (sin salirse por
+              los lados), solo con ratón, toque o teclado. No reserva sitio ni recibe el puntero.
+            */}
+            <div
+              data-testid="lectura-grafico"
+              data-activo={activo}
+              style={{ left: `${Math.min(Math.max((x(diaSel) / ancho) * 100, 20), 80)}%` }}
+              className={cx(
+                'pointer-events-none absolute top-0 z-10 flex max-w-[calc(100%-0.5rem)] -translate-x-1/2 flex-col gap-0.5 rounded-xl border border-borde bg-superficie px-3 py-2 whitespace-nowrap shadow-tarjeta',
+                !activo && 'hidden',
+              )}
+            >
+              <span className="text-sm font-semibold text-texto">
+                {sel.titulo} · <span className="cifras">{sel.valor}</span>
+              </span>
+              {sel.comparacion !== '' && <span className="cifras text-xs text-apagado">{sel.comparacion}</span>}
+            </div>
             <svg
               width={ancho}
               height={alto}

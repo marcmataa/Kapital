@@ -164,7 +164,7 @@ export const inicioApi = api.injectEndpoints({
       providesTags: ['Resumen', 'Movimientos', 'Categorias'],
     }),
 
-    /** Últimos 8 movimientos (móvil enseña 4) por fecha real (y hora de registro para desempatar): el límite va en la consulta. */
+    /** Últimos 5 movimientos (móvil enseña 4) por fecha real (y hora de registro para desempatar): el límite va en la consulta. */
     inicioUltimosMovimientos: b.query<MovimientoReciente[], void>({
       queryFn: () =>
         ejecutar(
@@ -173,7 +173,7 @@ export const inicioApi = api.injectEndpoints({
             .select(SELECT_MOVIMIENTOS)
             .order('fecha', { ascending: false })
             .order('created_at', { ascending: false })
-            .limit(8),
+            .limit(5),
         ),
       providesTags: ['Movimientos', 'Cuentas', 'Categorias'],
     }),

@@ -314,13 +314,12 @@ describe('PaginaInicio · cabecera', () => {
     await waitFor(() => expect(saludo).toHaveTextContent('Datos hasta el 30 de septiembre'));
   });
 
-  it('el resumen del mes no se repite: UNA sola tarjeta, fuera de la cabecera y a todo el ancho', async () => {
+  it('el resumen del mes no se repite: UNA sola tarjeta, que en escritorio se coloca en la cabecera', async () => {
     pintar();
     await screen.findByTestId('kpi-ingresos-valor');
     expect(screen.getAllByRole('region', { name: 'Resumen del mes' })).toHaveLength(1);
     const colocacion = screen.getByRole('region', { name: 'Resumen del mes' }).parentElement;
-    expect(colocacion).toHaveClass('lg:col-span-full');
-    expect(colocacion).not.toHaveClass('xl:row-start-1');
+    expect(colocacion).toHaveClass('xl:row-start-1', 'xl:col-start-2');
   });
 
   it('no hay botón «Recargar» (los datos se actualizan solos); en móvil, título a la izquierda y mes a la derecha', async () => {
@@ -578,9 +577,9 @@ describe('PaginaInicio · tarjeta de patrimonio con la cuenta demo (sección 7)'
   };
 
   it.each([
-    ['2026-09', 'Patrimonio a 30/09/2026', /^11,0\s% frente a agosto$/, '30/09/2026 frente a 31/08/2026'],
-    ['2026-10', 'Patrimonio a 31/10/2026', /^8,1\s% frente a septiembre$/, '31/10/2026 frente a 30/09/2026'],
-    ['2026-07', 'Patrimonio a 31/07/2026', /^0,6\s% frente a junio$/, '31/07/2026 frente a 30/06/2026'],
+    ['2026-09', 'Patrimonio a 30/09/2026', /^\+1\.929,54\s€ \(\+11,0\s%\) frente al 31 de agosto$/, '30/09/2026 frente a 31/08/2026'],
+    ['2026-10', 'Patrimonio a 31/10/2026', /^-1\.586,12\s€ \(-8,1\s%\) frente al 30 de septiembre$/, '31/10/2026 frente a 30/09/2026'],
+    ['2026-07', 'Patrimonio a 31/07/2026', /^\+100,79\s€ \(\+0,6\s%\) frente al 30 de junio$/, '31/07/2026 frente a 30/06/2026'],
   ])('mes cerrado %s: cierre del mes frente al cierre del mes anterior', async (mes, titulo, diferencia, fechas) => {
     pintarEn(`/?mes=${mes}`);
     const patrimonio = await tarjetaPatrimonio(titulo);
@@ -594,7 +593,7 @@ describe('PaginaInicio · tarjeta de patrimonio con la cuenta demo (sección 7)'
   it('noviembre en curso (hoy 30/11): 30/11 frente a 30/10, +629,78 €', async () => {
     pintarEn('/');
     const patrimonio = await tarjetaPatrimonio('Patrimonio a 30/11/2026');
-    expect(await within(patrimonio).findByText(/^3,5\s% frente a octubre$/)).toBeInTheDocument();
+    expect(await within(patrimonio).findByText(/^\+629,78\s€ \(\+3,5\s%\) frente al 30 de octubre$/)).toBeInTheDocument();
     expect(within(patrimonio).getByRole('tooltip')).toHaveTextContent('Compara tu patrimonio de hoy, 30/11/2026, con el del 30/10/2026');
     expect(within(patrimonio).queryByText('30/11/2026 frente a 30/10/2026')).not.toBeInTheDocument();
   });
@@ -1166,24 +1165,24 @@ describe('PaginaInicio · movimientos', () => {
     expect(screen.getByRole('link', { name: 'Ver todos →' })).toHaveAttribute('href', '/movimientos');
   });
 
-  it('últimos movimientos: se piden como mucho 8 (limit en la consulta); en móvil se ven 4 y desde xl los 8', async () => {
+  it('últimos movimientos: se piden como mucho 5 (limit en la consulta); en móvil se ven 4 y desde md los 5', async () => {
     const mov = (n: number) => ({
       id: `m${n}`, fecha: `2026-10-0${n}`, concepto: `Movimiento ${n}`, tipo: 'gasto', importe: '1.00', sentido: null,
       categoria: { nombre: 'Ocio', color: '#9b6bff' }, cuenta: { nombre: 'BBVA' }, destino: null,
     });
-    // El simulado devuelve lo que le den: aquí 8, como haría la base con limit(8).
-    escenario({ movimientos: [1, 2, 3, 4, 5, 6, 7, 8].map(mov) });
+    // El simulado devuelve lo que le den: aquí 5, como haría la base con limit(5).
+    escenario({ movimientos: [1, 2, 3, 4, 5].map(mov) });
     pintar();
     await screen.findByText('Movimiento 1');
     const tarjeta = screen.getByRole('heading', { name: 'Últimos movimientos' }).closest('section');
     if (!tarjeta) throw new Error('sin tarjeta');
     const filas = within(tarjeta).getAllByRole('listitem');
-    expect(filas).toHaveLength(8);
-    expect(filas.filter((f) => f.classList.contains('hidden'))).toHaveLength(4);
-    for (const f of filas.slice(4)) expect(f).toHaveClass('hidden', 'xl:block');
+    expect(filas).toHaveLength(5);
+    expect(filas.filter((f) => f.classList.contains('hidden'))).toHaveLength(1);
+    expect(filas[4]).toHaveClass('hidden', 'md:block');
     expect(within(tarjeta).getByRole('link', { name: 'Ver todos →' })).toHaveAttribute('href', '/movimientos');
     const consulta = sb.llamadas.find((l) => l.origen === 'movimientos');
-    expect(consulta?.limite).toBe(8);
+    expect(consulta?.limite).toBe(5);
   });
 
   it('usuario nuevo: estados vacíos sin errores', async () => {

@@ -21,7 +21,7 @@ export default {
     'Compares your net worth at the close of {fecha} with the close of the previous month, {anterior}. For a closed month, the month’s close is always compared with the previous month’s close; for the current month, today’s net worth is compared with the same day last month (or its last day, if that month is shorter). It is not the month’s balance: the balance only counts income and spending since day 1, and net worth also changes with adjustments and investment revaluation.',
   'kpi.patrimonioAyudaSinBase': 'Your net worth at the close of {fecha}. There is no net worth on the date it would be compared with, so there is no comparison. It is not the month’s balance: net worth also changes with adjustments and investment revaluation.',
   'kpi.sinAnterior': 'No data for the previous month',
-  'kpi.variacionFrente': '{cifra} vs {mes}',
+  'kpi.variacionFrente': '{cifra} vs {fecha}',
   'kpi.sinValor': '—',
   'kpi.cuentas': 'Net worth by account',
   'kpi.verMovimientosCuenta': 'See {cuenta} transactions',
