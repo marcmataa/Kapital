@@ -102,8 +102,8 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
   const cerrarAlta = () => setFormAbierto(false);
   // «Ver todos los objetivos» a la vista: se precarga /objetivos.
   const enlaceVerTodos = useRef<HTMLAnchorElement>(null);
-  // Solo si hay más objetivos de los que caben en Inicio.
-  const hayEnlace = limite !== undefined && (progreso.currentData?.length ?? 0) > limite;
+  // En Inicio, siempre que haya al menos un objetivo (el listado completo tiene su gestión).
+  const hayEnlace = limite !== undefined && (progreso.currentData?.length ?? 0) > 0;
   useEffect(() => {
     const el = enlaceVerTodos.current;
     if (!hayEnlace || !el) return;

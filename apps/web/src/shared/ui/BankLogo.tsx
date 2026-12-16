@@ -42,7 +42,13 @@ export function BankLogo({ entidad, nombre, color, tamano = 'md', className }: P
   const t = useT('common');
   const [fallo, setFallo] = useState(false);
   const etiqueta = t('banco.logo', { nombre });
-  const clases = cx('inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl', TAMANOS[tamano], className);
+  // Borde fino gris suave: los logos con fondo blanco (ING, Revolut) no se pierden sobre tarjetas
+  // blancas. Con box-sizing border-box el círculo mide lo mismo.
+  const clases = cx(
+    'inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl border border-borde',
+    TAMANOS[tamano],
+    className,
+  );
 
   if (esEntidad(entidad) && !fallo) {
     return (

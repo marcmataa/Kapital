@@ -340,7 +340,7 @@ function UbicacionCompleta() {
 }
 
 describe('Vuelta desde /objetivos a la sección de Objetivos de Inicio', () => {
-  /** «Ver todos los objetivos» solo aparece con más de 3 objetivos. */
+  /** Varios objetivos (más de los 3 que caben en Inicio). */
   const masDeTres = () => [1, 2, 3, 4].map((n) => ({ ...PROGRESO_LIMITE, objetivo_id: `o${n}` }));
   const pintarApp = (ruta: string) =>
     renderConApp(
