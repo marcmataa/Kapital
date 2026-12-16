@@ -93,8 +93,7 @@ export default {
   'categorias.nombreLargo': '40 characters maximum.',
   'categorias.color': 'Colour',
   'categorias.colorNombre': 'Colour {n}',
-  'categorias.icono': 'Icon (one emoji)',
-  'categorias.iconoLargo': 'Use a single emoji.',
+  'categorias.icono': 'Icon',
   'categorias.volver': 'Back to the list',
   'categorias.guardado': 'Category saved.',
 

@@ -291,3 +291,22 @@
 :root[data-theme='light'] .k-logo-marca {
   filter: brightness(0.58) saturate(1.4);
 }
+
+/*
+ * Icono de categoría (shared/ui/IconoCategoria.tsx): tinte suave del color de la categoría y el
+ * icono en ese color, ajustado a ≥ 3:1 en cada tema (las variables las calcula `tonosCategoria`).
+ */
+.k-icono-categoria {
+  background-color: var(--cat-fondo-oscuro);
+  color: var(--cat-tinta-oscuro);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) .k-icono-categoria {
+    background-color: var(--cat-fondo-claro);
+    color: var(--cat-tinta-claro);
+  }
+}
+:root[data-theme='light'] .k-icono-categoria {
+  background-color: var(--cat-fondo-claro);
+  color: var(--cat-tinta-claro);
+}

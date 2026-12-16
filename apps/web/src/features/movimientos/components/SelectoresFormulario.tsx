@@ -4,6 +4,7 @@ import type { Categoria } from '@/shared/api/catalogos';
 import { useNombreCategoria } from '@/shared/hooks/useNombreCategoria';
 import { useT } from '@/shared/i18n';
 import { cx } from '@/shared/lib/cx';
+import { IconoCategoria } from '@/shared/ui/IconoCategoria';
 import { TIPOS, type MetodoPago, type TipoMovimiento } from '../lib/tipos';
 
 /** Flechas ←/→ (y ↑/↓) mueven la selección en un radiogroup; solo la opción activa es tabulable. */
@@ -99,8 +100,6 @@ interface PropsCategoria {
   ayuda?: ReactNode;
 }
 
-const COLOR_HEX = /^#[0-9a-f]{6}$/i;
-
 /**
  * Deslizador horizontal de chips de categoría con su icono (radiogroup), en el orden de
  * Configuración (lo decide quien la usa). La elegida (o la sugerida) se desplaza a la vista.
@@ -139,7 +138,6 @@ export function SelectorCategoria({ etiqueta, categorias, valor, onChange, suger
       >
         {categorias.map((c, i) => {
           const activa = c.id === valor;
-          const color = COLOR_HEX.test(c.color) ? c.color : null;
           return (
             <button
               key={c.id}
@@ -158,13 +156,7 @@ export function SelectorCategoria({ etiqueta, categorias, valor, onChange, suger
                   : 'border-borde-input text-texto hover:bg-superficie-2',
               )}
             >
-              <span
-                aria-hidden="true"
-                className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-superficie-3 text-base leading-none"
-                style={color ? { backgroundColor: `${color}2e`, color } : undefined}
-              >
-                {c.icono ?? Array.from(nombre(c))[0]?.toLocaleUpperCase()}
-              </span>
+              <IconoCategoria categoria={c} tamano="sm" className="size-7" />
               <span className="min-w-0 flex-1 truncate">{nombre(c)}</span>
               {c.id === sugerida && (
                 <span className="shrink-0 rounded-full bg-acento-suave px-1.5 text-[11px] font-medium text-acento">

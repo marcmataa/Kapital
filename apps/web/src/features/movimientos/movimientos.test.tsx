@@ -815,7 +815,9 @@ describe('Categorías por defecto traducidas', () => {
     responder();
     renderConIdioma('/movimientos/nuevo', 'ca');
     const selector = await screen.findByRole('radiogroup', { name: 'Categoria' });
-    expect(within(selector).getByRole('radio', { name: 'Oci' })).toHaveTextContent('🎉');
+    const oci = within(selector).getByRole('radio', { name: 'Oci' });
+    expect(oci).not.toHaveTextContent('🎉');
+    expect(oci.querySelector('[data-icono]')).toHaveAttribute('data-icono', 'wine');
     expect(within(selector).getByRole('radio', { name: 'Comidas fuera' })).toBeInTheDocument();
   });
 });

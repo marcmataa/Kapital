@@ -506,7 +506,7 @@ describe('Categorías', () => {
     expect(await within(hoja).findByRole('alert')).toHaveTextContent('Ya tienes una categoría con ese nombre.');
     expect(escrituras('categorias')[0]).toMatchObject({
       op: 'insert',
-      valores: { nombre: 'Ocio', tipo: 'gasto', color: '#ff8a3d', icono: null, orden: 6 },
+      valores: { nombre: 'Ocio', tipo: 'gasto', color: '#ff8a3d', icono: 'tag', orden: 6 },
     });
     expect(screen.queryByText(/duplicate/)).not.toBeInTheDocument();
   });
@@ -577,7 +577,7 @@ describe('Categorías por defecto traducidas', () => {
     expect(within(hoja).getByLabelText('Name')).toHaveValue('Leisure');
     await userEvent.click(within(hoja).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(escrituras('categorias')).toHaveLength(1));
-    expect(escrituras('categorias')[0]?.valores).toEqual({ color: '#ff8a3d', icono: null });
+    expect(escrituras('categorias')[0]?.valores).toEqual({ color: '#ff8a3d' });
   });
 
   it('cambiar el nombre lo guarda tal cual y la categoría pasa a ser propia (sin clave)', async () => {
@@ -590,7 +590,7 @@ describe('Categorías por defecto traducidas', () => {
     await waitFor(() => expect(escrituras('categorias')).toHaveLength(1));
     expect(escrituras('categorias')[0]).toMatchObject({
       op: 'update',
-      valores: { nombre: 'Going out', clave: null, color: '#ff8a3d', icono: null },
+      valores: { nombre: 'Going out', clave: null, color: '#ff8a3d' },
       filtros: [['id', 'c1']],
     });
   });

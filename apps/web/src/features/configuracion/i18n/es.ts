@@ -92,8 +92,7 @@ export default {
   'categorias.nombreLargo': 'Máximo 40 caracteres.',
   'categorias.color': 'Color',
   'categorias.colorNombre': 'Color {n}',
-  'categorias.icono': 'Icono (un emoji)',
-  'categorias.iconoLargo': 'Usa un solo emoji.',
+  'categorias.icono': 'Icono',
   'categorias.volver': 'Volver a la lista',
   'categorias.guardado': 'Categoría guardada.',
 

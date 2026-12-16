@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CLAVES_ICONO, type ClaveIcono } from '@/shared/lib/iconosCategoria';
 
 /**
  * Colores de categoría: tonos medios que se distinguen sobre el fondo oscuro y el claro, y que
@@ -27,25 +28,17 @@ export const CATEGORIA_RENDIMIENTOS = 'Rendimientos';
 
 export const NOMBRE_MAXIMO = 40;
 
-function graficos(texto: string): number {
-  return Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(texto)).length;
-}
-
 export interface MensajesCategoria {
   nombreObligatorio: string;
   nombreLargo: string;
-  iconoLargo: string;
 }
 
 export function esquemaCategoria(m: MensajesCategoria) {
   return z.object({
     nombre: z.string().trim().min(1, m.nombreObligatorio).max(NOMBRE_MAXIMO, m.nombreLargo),
     color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-    icono: z
-      .string()
-      .trim()
-      .max(16, m.iconoLargo)
-      .refine((s) => graficos(s) <= 1, m.iconoLargo),
+    /** Clave del catálogo de iconos (`shared/lib/iconosCategoria`). */
+    icono: z.enum(CLAVES_ICONO as [ClaveIcono, ...ClaveIcono[]]),
   });
 }
 
