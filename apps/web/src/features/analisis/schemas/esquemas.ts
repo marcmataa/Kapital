@@ -46,6 +46,24 @@ const pasoCascada = z.object({
 });
 export type PasoCascada = z.infer<typeof pasoCascada>;
 
+const objetivo = z.object({
+  tipo: z.string().min(1).max(40),
+  categoria: z.string().min(1).max(100).nullable(),
+  clave,
+  importe,
+  actual: importe.nullable(),
+});
+export type ObjetivoAnalisis = z.infer<typeof objetivo>;
+
+const comparativa = z.object({
+  nombre: z.string().min(1).max(100),
+  clave,
+  gasto: importe,
+  gasto_anterior: importe,
+  diferencia: importe,
+});
+export type ComparativaCategoria = z.infer<typeof comparativa>;
+
 export const esquemaDatos = z.object({
   mes: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-01$/),
   mes_incompleto: z.boolean(),
@@ -55,6 +73,10 @@ export const esquemaDatos = z.object({
   categorias: z.array(categoria).max(200),
   // Snapshots anteriores a 20261024000002 sin cascada: la migración la añade; si falta, [].
   cascada: z.array(pasoCascada).max(12).default([]),
+  /** Objetivos activos al generar, con lo que llevaban al cierre del mes (gasto neto o balance). */
+  objetivos: z.array(objetivo).max(50).default([]),
+  /** Categorías por variación absoluta frente al mes anterior (SQL; [] sin mes anterior o en snapshots antiguos). */
+  comparativa_categorias: z.array(comparativa).max(10).default([]),
   variacion: z.object({
     patrimonio_inicial: importe,
     patrimonio_final: importe,
@@ -76,60 +98,55 @@ export type DatosAnalisis = z.infer<typeof esquemaDatos>;
 
 const texto = (max: number) => z.string().trim().min(1).max(max);
 
-/** Acción propuesta por la IA y ya validada por la Edge Function contra los datos del mes. */
-const accion = z.object({
-  tipo: z.literal('crear_limite'),
-  /** Nombre de la categoría en la base (con él se busca su id). */
-  categoria: z.string().min(1).max(100),
+/** Objetivo propuesto por la IA para el mes siguiente, ya validado por la Edge Function. */
+const propuesta = z.object({
+  tipo: z.enum(['limite_categoria', 'ahorro_mensual']),
+  /** Nombre de la categoría en la base (con él se busca su id); null en el ahorro. */
+  categoria: z.string().min(1).max(100).nullable(),
   clave,
-  etiqueta: z.string().min(1).max(100),
   importe: z.string().regex(/^\d{1,10}\.\d{2}$/),
 });
-export type AccionAnalisis = z.infer<typeof accion>;
+export type PropuestaPlan = z.infer<typeof propuesta>;
 
-/** Versión 1 (antes de 20261024000002): «Lo más destacado» ya no se muestra. */
-const contenidoV1 = z
-  .object({
-    resumen: texto(1200),
-    destacados: z.array(texto(400)).min(1).max(4),
-    recomendaciones: z.array(texto(400)).min(1).max(3),
-  })
-  .transform((c) => ({
-    resumen: c.resumen,
-    observaciones: [] as string[],
-    recomendaciones: c.recomendaciones.map((texto) => ({ texto, accion: null as AccionAnalisis | null })),
-  }));
+const cambio = z.object({ categoria: z.string().min(1).max(100), texto: texto(400) });
+export type FraseCambio = z.infer<typeof cambio>;
 
-/** Versión 2: observaciones (insights) y recomendaciones con acción opcional. */
-const contenidoV2 = z.object({
-  version: z.literal(2),
-  resumen: texto(1200),
-  observaciones: z.array(texto(400)).max(4),
-  recomendaciones: z.array(z.object({ texto: texto(400), accion: accion.nullable() })).min(1).max(3),
-});
-
-/** Un análisis en un idioma (versiones 1 y 2). */
-const contenidoUnico = z.union([
-  contenidoV2.transform(({ resumen, observaciones, recomendaciones }) => ({ resumen, observaciones, recomendaciones })),
-  contenidoV1,
-]);
-export type ContenidoAnalisis = z.infer<typeof contenidoUnico>;
-
-/** Versión 3: el mismo análisis generado en es, en y ca (se enseña el del idioma de la interfaz). */
-const contenidoV3 = z.object({
-  version: z.literal(3),
-  idiomas: z.object({ es: contenidoUnico, en: contenidoUnico, ca: contenidoUnico }),
+/** Versión 4: frases de «Qué cambió» en cada idioma y un solo plan. */
+const contenidoV4 = z.object({
+  version: z.literal(4),
+  idiomas: z.object({
+    es: z.object({ cambios: z.array(cambio).max(4) }),
+    en: z.object({ cambios: z.array(cambio).max(4) }),
+    ca: z.object({ cambios: z.array(cambio).max(4) }),
+  }),
+  plan: z.array(propuesta).max(3),
 });
 
 /**
- * Contenido por idioma. Los análisis anteriores a la versión 3 están en un solo idioma: se usa el
- * mismo para los tres (no se traduce nada en el cliente).
+ * Versiones 1 a 3 (texto libre: resumen, observaciones, recomendaciones). Ya no se muestran: se
+ * siguen abriendo, sin frases ni plan y sin regenerarlas.
  */
-export const esquemaContenido = z.union([
-  contenidoV3.transform((c) => c.idiomas),
-  contenidoUnico.transform((c) => ({ es: c, en: c, ca: c })),
+const contenidoAntiguo = z.union([
+  z.object({ version: z.literal(3), idiomas: z.object({ es: z.unknown(), en: z.unknown(), ca: z.unknown() }) }),
+  z.object({ version: z.literal(2), resumen: z.string() }),
+  z.object({ resumen: z.string(), destacados: z.array(z.unknown()) }),
 ]);
-export type ContenidoPorIdioma = z.infer<typeof esquemaContenido>;
+
+export interface ContenidoAnalisis {
+  /** Frases de cada categoría que cambió, en el idioma de la interfaz. */
+  cambios: Record<'es' | 'en' | 'ca', FraseCambio[]>;
+  plan: PropuestaPlan[];
+}
+
+export const esquemaContenido = z.union([
+  contenidoV4.transform(
+    (c): ContenidoAnalisis => ({
+      cambios: { es: c.idiomas.es.cambios, en: c.idiomas.en.cambios, ca: c.idiomas.ca.cambios },
+      plan: c.plan,
+    }),
+  ),
+  contenidoAntiguo.transform((): ContenidoAnalisis => ({ cambios: { es: [], en: [], ca: [] }, plan: [] })),
+]);
 
 export const ESTADOS = ['pendiente', 'generando', 'listo', 'error'] as const;
 export type EstadoAnalisis = (typeof ESTADOS)[number];

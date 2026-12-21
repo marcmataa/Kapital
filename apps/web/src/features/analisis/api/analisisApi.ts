@@ -1,12 +1,14 @@
 import { z } from 'zod';
-import { api, aErrorApi } from '@/app/api';
+import { api, aErrorApi, ejecutar } from '@/app/api';
+import { aNumeric } from '@/shared/api/catalogos';
+import { finDeMes } from '@/shared/lib/fechas';
 import { supabase } from '@/shared/lib/supabase';
 import { codigoErrorFuncion } from '../lib/errores';
 import {
   esquemaContenido,
   esquemaDatos,
   esquemaFila,
-  type ContenidoPorIdioma,
+  type ContenidoAnalisis,
   type DatosAnalisis,
   type FilaAnalisis,
 } from '../schemas/esquemas';
@@ -17,9 +19,29 @@ export const COLUMNAS_LISTA = 'id, mes, estado, mes_incompleto, regeneraciones, 
 export interface AnalisisDetalle extends FilaAnalisis {
   /** Datos y contenido validados; null si faltan o no cumplen el contrato. */
   datos: DatosAnalisis | null;
-  contenido: ContenidoPorIdioma | null;
+  contenido: ContenidoAnalisis | null;
   /** true si la fila está «listo» pero sus datos o su contenido no son válidos. */
   invalido: boolean;
+}
+
+/** Uno de los mayores gastos del mes: importe antes de devoluciones. */
+export interface GastoDestacado {
+  id: string;
+  fecha: string;
+  concepto: string;
+  importe: string;
+  categoria: { nombre: string; clave: string | null; color: string; icono: string | null } | null;
+}
+
+/** Aceptar un objetivo del plan: actualiza el activo del mismo tipo (y categoría) o crea uno. */
+export interface AceptarObjetivo {
+  /** Objetivo activo que se actualiza; null para crearlo. */
+  existenteId: string | null;
+  tipo: 'limite_categoria' | 'ahorro_mensual';
+  categoria_id: string | null;
+  importe: string;
+  /** Mes (día 1) para el que se acepta. */
+  mes_plan: string;
 }
 
 export const analisisApi = api.injectEndpoints({
@@ -72,6 +94,39 @@ export const analisisApi = api.injectEndpoints({
       providesTags: (_r, _e, mes) => [{ type: 'Analisis', id: mes }, 'Analisis'],
     }),
 
+    /** Los 3 mayores gastos del mes (solo tipo gasto: sin traspasos ni devoluciones), por importe. */
+    analisisMayoresGastos: b.query<GastoDestacado[], string>({
+      queryFn: (mes) =>
+        ejecutar(
+          supabase
+            .from('movimientos')
+            .select(
+              'id, fecha, concepto, importe::text, categoria:categorias!movimientos_categoria_id_user_id_fkey(nombre, clave, color, icono)',
+            )
+            .eq('tipo', 'gasto')
+            .gte('fecha', mes)
+            .lte('fecha', finDeMes(mes))
+            .order('importe', { ascending: false })
+            .order('fecha', { ascending: false })
+            .limit(3),
+        ),
+      providesTags: ['Movimientos', 'Categorias'],
+    }),
+
+    /**
+     * Acepta un objetivo del plan sin duplicarlo: si ya hay uno activo del mismo tipo (y categoría)
+     * se actualiza su importe; si no, se crea. En los dos casos queda marcado con el mes del plan.
+     */
+    analisisAceptarObjetivo: b.mutation<null, AceptarObjetivo>({
+      queryFn: ({ existenteId, tipo, categoria_id, importe, mes_plan }) =>
+        ejecutar(
+          existenteId === null
+            ? supabase.from('objetivos').insert({ tipo, categoria_id, importe: aNumeric(importe), mes_plan })
+            : supabase.from('objetivos').update({ importe: aNumeric(importe), mes_plan }).eq('id', existenteId),
+        ),
+      invalidatesTags: ['Objetivos'],
+    }),
+
     /**
      * Genera (primera vez), reintenta (estado error o atascado; no consume) o regenera (estado
      * listo; máx. 1) el análisis de un mes cerrado con la Edge Function. La función decide qué
@@ -94,4 +149,10 @@ export const analisisApi = api.injectEndpoints({
   }),
 });
 
-export const { useAnalisisListarQuery, useAnalisisObtenerQuery, useAnalisisGenerarMutation } = analisisApi;
+export const {
+  useAnalisisListarQuery,
+  useAnalisisObtenerQuery,
+  useAnalisisGenerarMutation,
+  useAnalisisMayoresGastosQuery,
+  useAnalisisAceptarObjetivoMutation,
+} = analisisApi;
