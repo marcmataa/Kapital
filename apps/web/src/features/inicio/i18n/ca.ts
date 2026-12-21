@@ -116,4 +116,6 @@ export default {
   'objetivos.excedidoEn': 'T’has passat {importe}',
   'objetivos.faltan': 'Et falten {importe} · queden {dias} dies · has d’estalviar {diario}/dia',
   'objetivos.faltanUltimoDia': 'Et falten {importe} · queda 1 dia · has d’estalviar {diario} avui',
+  'plan.titulo': 'El teu pla d’aquest mes',
+  'plan.verAnalisis': 'Veure l’anàlisi',
 } satisfies Traduccion<typeof es>;

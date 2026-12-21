@@ -115,4 +115,6 @@ export default {
   'objetivos.excedidoEn': 'Te has pasado {importe}',
   'objetivos.faltan': 'Te faltan {importe} · quedan {dias} días · necesitas ahorrar {diario}/día',
   'objetivos.faltanUltimoDia': 'Te faltan {importe} · queda 1 día · necesitas ahorrar {diario} hoy',
+  'plan.titulo': 'Tu plan de este mes',
+  'plan.verAnalisis': 'Ver análisis',
 } as const satisfies Mensajes;

@@ -116,4 +116,6 @@ export default {
   'objetivos.excedidoEn': 'You went over by {importe}',
   'objetivos.faltan': '{importe} to go · {dias} days left · you need to save {diario}/day',
   'objetivos.faltanUltimoDia': '{importe} to go · 1 day left · you need to save {diario} today',
+  'plan.titulo': 'Your plan for this month',
+  'plan.verAnalisis': 'See analysis',
 } satisfies Traduccion<typeof es>;
