@@ -113,13 +113,13 @@ isOneToOne: false
                   ]
                 },"objetivos": {
                   Row: {
-                    "activo": boolean,"categoria_id": string | null,"created_at": string,"id": string,"importe": number,"tipo": Database["public"]['Enums']["tipo_objetivo"],"user_id": string
+                    "activo": boolean,"categoria_id": string | null,"created_at": string,"id": string,"importe": number,"mes_plan": string | null,"tipo": Database["public"]['Enums']["tipo_objetivo"],"user_id": string
                   }
                   Insert: {
-                    "activo"?: boolean,"categoria_id"?: string | null,"created_at"?: string,"id"?: string,"importe": number,"tipo": Database["public"]['Enums']["tipo_objetivo"],"user_id"?: string
+                    "activo"?: boolean,"categoria_id"?: string | null,"created_at"?: string,"id"?: string,"importe": number,"mes_plan"?: string | null,"tipo": Database["public"]['Enums']["tipo_objetivo"],"user_id"?: string
                   }
                   Update: {
-                    "activo"?: boolean,"categoria_id"?: string | null,"created_at"?: string,"id"?: string,"importe"?: number,"tipo"?: Database["public"]['Enums']["tipo_objetivo"],"user_id"?: string
+                    "activo"?: boolean,"categoria_id"?: string | null,"created_at"?: string,"id"?: string,"importe"?: number,"mes_plan"?: string | null,"tipo"?: Database["public"]['Enums']["tipo_objetivo"],"user_id"?: string
                   }
                   Relationships: [
                     {
