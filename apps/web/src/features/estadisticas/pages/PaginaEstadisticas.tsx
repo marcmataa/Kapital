@@ -18,7 +18,6 @@ import {
   useEstadisticasIngresosPorCategoriaQuery,
   useEstadisticasMovimientosPorDiaQuery,
   useEstadisticasMovimientosRangoQuery,
-  useEstadisticasCategoriaPorMovimientoQuery,
   useEstadisticasResumenMensualQuery,
   useEstadisticasResumenPeriodoQuery,
   useEstadisticasRitmoQuery,
@@ -90,9 +89,15 @@ export default function PaginaEstadisticas() {
       hasta: periodos.actual.hasta,
     }),
   );
-  const catalogo = useListarCategoriasQuery(verGastos || (verIngresos && periodos.enCurso) ? undefined : skipToken);
-  // Categoría de cada movimiento del mes (una consulta por mes): punto de color del detalle del día.
-  const categoriaMov = useEstadisticasCategoriaPorMovimientoQuery(si(verGastos, periodos.actual));
+  const catalogo = useListarCategoriasQuery(verIngresos && periodos.enCurso ? undefined : skipToken);
+  // Gasto neto de cada día del mes anterior completo (mismo criterio que las barras: SQL), para la
+  // franja de «Gasto por día». Sin mes anterior (antes de los datos), no se pide.
+  const mesAnterior = sumarMeses(mes, -1);
+  const porDiaAnterior = useEstadisticasMovimientosPorDiaQuery(
+    si(verGastos && anterior !== null, { desde: mesAnterior, hasta: finDeMes(mesAnterior) }),
+  );
+  const diasAnterior =
+    anterior === null ? null : porDiaAnterior.data === undefined ? undefined : new Map(porDiaAnterior.data.map((f) => [f.fecha, f.gasto_neto]));
 
   const mesesGrafico = ultimosMeses(mes, MESES_GRAFICO, inicioDatos);
   const primerMes = mesesGrafico[0];
@@ -151,14 +156,6 @@ export default function PaginaEstadisticas() {
           periodos.enCurso,
         )
       : null;
-
-  const colorCategoria = new Map((catalogo.data ?? []).flatMap((c) => (c.color === null ? [] : [[c.id, c.color] as const])));
-  const colores = new Map(
-    Object.entries(categoriaMov.data ?? {}).flatMap(([id, cat]) => {
-      const color = cat === null ? undefined : colorCategoria.get(cat);
-      return color === undefined ? [] : [[id, color] as const];
-    }),
-  );
 
   const repartoGastos = (lista: readonly GastoCategoria[]): CategoriaReparto[] =>
     lista.map((g) => ({
@@ -252,21 +249,25 @@ export default function PaginaEstadisticas() {
                 />
               )}
             </EstadoConsulta>
-            {/* Gasto por día y métodos de pago, cada uno a todo el ancho. */}
-            <EstadoConsulta datos={porDia.data} {...estado(porDia)}>
-              {(filas) => (
-                <GraficoDiario
-                  key={`${mes}-gastos`}
-                  modo="gastos"
-                  nombreMes={etiquetaMes(mes, locale)}
-                  dias={serieDiaria(filas, mes, hoy)}
-                  colores={colores}
-                />
-              )}
-            </EstadoConsulta>
-            <EstadoConsulta datos={metodos.data} {...estado(metodos)}>
-              {(ms) => <MetodosPago metodos={ms} />}
-            </EstadoConsulta>
+            {/* Escritorio: gasto por día y métodos de pago lado a lado (1,4 / 1), mismo alto. Móvil: apilados. */}
+            <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+              {/* El mes anterior es un complemento: mientras carga o si falla, la franja no compara. */}
+              <EstadoConsulta datos={porDia.data} {...estado(porDia)}>
+                {(filas) => (
+                  <GraficoDiario
+                    key={`${mes}-gastos`}
+                    modo="gastos"
+                    nombreMes={etiquetaMes(mes, locale)}
+                    dias={serieDiaria(filas, mes, hoy)}
+                    anterior={diasAnterior ?? null}
+                    className="h-full"
+                  />
+                )}
+              </EstadoConsulta>
+              <EstadoConsulta datos={metodos.data} {...estado(metodos)}>
+                {(ms) => <MetodosPago metodos={ms} className="h-full" />}
+              </EstadoConsulta>
+            </div>
           </>
         )}
 

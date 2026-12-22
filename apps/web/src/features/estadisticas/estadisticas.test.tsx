@@ -235,7 +235,7 @@ describe('Estadísticas: gastos', () => {
     expect(llamadas('movimientos').map((l) => columnas(l))).toContain('fecha, tipo, concepto, comercio, categoria_id, importe::text');
   });
 
-  it('gasto por día con el detalle del día (movimientos_por_dia) y tabla accesible', async () => {
+  it('gasto por día con la franja del día (movimientos_por_dia) y tabla accesible', async () => {
     servir({
       movimientos_por_dia: () => [
         {
@@ -258,10 +258,10 @@ describe('Estadísticas: gastos', () => {
     const control = screen.getByRole('slider', { name: 'Día del gráfico' });
     control.focus();
     await userEvent.keyboard('{Home}{ArrowRight}{ArrowRight}');
-    // Panel fijo: el total neto y sus movimientos, que suman ese total (la devolución en negativo).
-    const panel = normal(screen.getByTestId('panel-dia').textContent);
-    expect(panel).toContain('3 de octubre40,00 €');
-    expect(screen.getAllByTestId('panel-dia-movimiento').map((li) => normal(li.textContent))).toEqual(['Cena50,00 €', 'Ana-10,00 €']);
+    // Franja fija: gasto neto del día frente al mismo día de septiembre (sin movimientos: 0,00 €).
+    await waitFor(() => expect(normal(screen.getByTestId('franja-diario').textContent)).toBe('3 de octubre 40,00 € +40,00 € frente al 3 sept'));
+    // El mes anterior se pide entero (1–30 sept), una sola vez.
+    expect(llamadas('movimientos_por_dia')).toContainEqual(expect.objectContaining({ args: { p_desde: '2026-09-01', p_hasta: '2026-09-30' } }));
   });
 
   it('en qué se fue el gasto: reparto y comparación; la negativa aparte; método de pago; últimos 6 meses', async () => {

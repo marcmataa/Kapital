@@ -4,7 +4,7 @@ import { aCentimos, formatearEuros, formatearPorcentaje, variacionPorcentual } f
 import { componerFecha, diasDelMes, finDeMes, inicioDeMes, mismoDiaMesAnterior, partesDe, sumarMeses } from '@/shared/lib/fechas';
 import { cx } from '@/shared/lib/cx';
 import { escalaRedonda, formatearEurosEje, posicionEnEje } from '@/shared/lib/ejes';
-import { AyudaGrafico } from '@/shared/ui';
+import { AyudaGrafico, FranjaDia } from '@/shared/ui';
 import type { PuntoPatrimonio } from '../api/inicioApi';
 import { capitalizar, formatearDiaMes, mesLargo, restarImportes } from '../lib/calculos';
 
@@ -420,15 +420,12 @@ export function GraficoCapital({ hoy, mes, actual, anterior, className, leyendaF
             Franja FIJA bajo la gráfica (nunca flota): fecha, capital y diferencia con el mes anterior.
             Alto constante, también en días futuros o sin mes anterior: nada salta al cambiar de día.
           */}
-          <div
-            data-testid="lectura-grafico"
-            aria-hidden="true"
-            className="grid min-h-[4.75rem] grid-cols-[minmax(0,1fr)_auto] content-center gap-x-3 gap-y-1 rounded-xl bg-superficie-2 px-4 py-3 text-sm sm:text-base lg:min-h-14 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:px-6"
-          >
-            <span className="truncate font-semibold text-texto">{fechaFranja}</span>{' '}
-            <span className="cifras text-right font-semibold text-texto lg:text-center">{sel.valor}</span>{' '}
-            <span className="col-span-2 min-w-0 text-apagado lg:col-span-1 lg:text-right">
-              {sel.diferencia !== undefined ? (
+          <FranjaDia
+            testId="lectura-grafico"
+            titulo={fechaFranja}
+            valor={sel.valor}
+            detalle={
+              sel.diferencia !== undefined ? (
                 <>
                   <span
                     className={cx(
@@ -442,9 +439,9 @@ export function GraficoCapital({ hoy, mes, actual, anterior, className, leyendaF
                 </>
               ) : (
                 <span className="cifras">{sel.comparacion || '\u00a0'}</span>
-              )}
-            </span>
-          </div>
+              )
+            }
+          />
         </>
       )}
     </div>

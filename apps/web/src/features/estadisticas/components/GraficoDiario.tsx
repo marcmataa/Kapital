@@ -1,11 +1,11 @@
-import { AyudaGrafico, Card, EtiquetasEje, LineasEje } from '@/shared/ui';
+import { AyudaGrafico, Card, EtiquetasEje, FranjaDia, LineasEje } from '@/shared/ui';
 import { LOCALE_DE, useIdioma, useT } from '@/shared/i18n';
 import { useSeleccionGrafico } from '@/shared/hooks/useSeleccionGrafico';
 import { aCentimos, formatearEuros } from '@/shared/lib/dinero';
 import { tramoBarra, type EscalaEje } from '@/shared/lib/ejes';
-import { formatearFecha } from '@/shared/lib/fechas';
+import { formatearDiaMes, formatearFecha } from '@/shared/lib/fechas';
 import { cx } from '@/shared/lib/cx';
-import { escalaDiaria, lineasDia, recortarLineas, type DiaSerie } from '../lib/agregaciones';
+import { compararDia, escalaDiaria, type DiaSerie } from '../lib/agregaciones';
 import { TablaAccesible } from './TablaAccesible';
 
 export type ModoDiario = 'gastos' | 'ingresos';
@@ -19,15 +19,15 @@ interface Props {
   modo: ModoDiario;
   /** «Octubre de 2026»: nombre de la tabla accesible. */
   nombreMes: string;
-  /** Color de la categoría de cada movimiento (id → color), para el punto del detalle. */
-  colores?: ReadonlyMap<string, string>;
+  /**
+   * Total de cada día del mes anterior (fecha → importe, mismo criterio que las barras), para la
+   * franja «±x € frente al 12 nov». null o ausente: sin comparación.
+   */
+  anterior?: ReadonlyMap<string, string> | null;
   className?: string;
 }
 
 const MARCAS_EJE = [1, 5, 10, 15, 20, 25];
-/** Movimientos del detalle: 5 en escritorio y 3 en móvil. */
-const MAXIMO_ESCRITORIO = 5;
-const MAXIMO_MOVIL = 3;
 
 /** «1 de diciembre» (es), «December 1» (en), «1 de desembre» (ca). */
 const diaYMes = (fecha: string, locale: string) =>
@@ -53,13 +53,13 @@ function diaInicial(dias: readonly DiaSerie[], valorDe: (d: DiaSerie) => string 
 
 /**
  * Gráfico por día del mes con escala real desde 0 (ninguna barra se corta: todos los gastos cuentan
- * en su día) y un panel de detalle FIJO —a la derecha en escritorio, debajo en móvil— con la fecha,
- * el total y los movimientos del día. El panel siempre enseña un día: al cargar, hoy (o el de mayor
+ * en su día) y, debajo, una franja FIJA con la fecha, el total y la diferencia con el mismo día del
+ * mes anterior. La franja siempre enseña un día: al cargar, hoy (o el de mayor
  * gasto en un mes cerrado); cambia con el ratón, el dedo (`touch-action: pan-y`) o las flechas, y se
  * queda en el último elegido. Toda la columna del día es zona sensible. Alternativa accesible:
  * tabla oculta con todos los días.
  */
-export function GraficoDiario({ dias, modo, nombreMes, colores, className }: Props) {
+export function GraficoDiario({ dias, modo, nombreMes, anterior = null, className }: Props) {
   const t = useT('estadisticas');
   const { idioma } = useIdioma();
   const locale = LOCALE_DE[idioma];
@@ -86,7 +86,7 @@ export function GraficoDiario({ dias, modo, nombreMes, colores, className }: Pro
       className={className}
       accion={<AyudaGrafico unidad="dia" definicion={t(gastos ? 'ayuda.gastoNeto' : 'ayuda.ingresos')} />}
     >
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_290px] lg:gap-6">
+      <div className="flex flex-col gap-4">
         <div
           role="slider"
           tabIndex={0}
@@ -141,7 +141,7 @@ export function GraficoDiario({ dias, modo, nombreMes, colores, className }: Pro
             </div>
           </div>
         </div>
-        {elegido && <PanelDia dia={elegido} modo={modo} valor={valor(elegido)} colores={colores} locale={locale} />}
+        {elegido && <Franja dia={elegido} valor={valorDe(elegido)} anterior={anterior} subirEsBueno={!gastos} locale={locale} />}
       </div>
       <TablaAccesible caption={tituloCard}>
         <thead>
@@ -172,72 +172,62 @@ export function GraficoDiario({ dias, modo, nombreMes, colores, className }: Pro
 }
 
 /**
- * Detalle FIJO del día elegido: fecha y total; movimientos de mayor a menor (devoluciones en
- * negativo), hasta 5 en escritorio y 3 en móvil, y «y {n} más, {suma}». Alto constante: nada salta
- * al cambiar de día (en escritorio, el alto de la gráfica).
+ * Franja FIJA bajo la gráfica (la misma que «Evolución de tu capital»): «12 de diciembre» (y
+ * «, hoy») · total del día · «+87,62 € frente al 12 nov» (verde si es bueno, rojo si es malo;
+ * «Igual que el 12 nov» en apagado). Sin ese día en el mes anterior, sin comparación. Día futuro:
+ * «Sin datos todavía» y lo del mismo día del mes anterior.
  */
-function PanelDia({
+function Franja({
   dia,
-  modo,
   valor,
-  colores,
+  anterior,
+  subirEsBueno,
   locale,
 }: {
   dia: DiaSerie;
-  modo: ModoDiario;
-  valor: string;
-  colores: ReadonlyMap<string, string> | undefined;
+  valor: string | null;
+  anterior: ReadonlyMap<string, string> | null;
+  subirEsBueno: boolean;
   locale: string;
 }) {
   const t = useT('estadisticas');
-  const euros = (v: string) => formatearEuros(v, locale);
-  const lineas = dia.datos === null ? [] : lineasDia(dia.datos, modo);
-  const escritorio = recortarLineas(lineas, MAXIMO_ESCRITORIO);
-  const movil = recortarLineas(lineas, MAXIMO_MOVIL);
-  const vacio = dia.datos !== null && lineas.length === 0;
+  const comparacion = compararDia(dia.fecha, valor, anterior);
+  const fecha = diaYMes(dia.fecha, locale);
+  const detalle = (() => {
+    switch (comparacion.tipo) {
+      case 'diferencia': {
+        const sube = aCentimos(comparacion.diferencia) > 0n;
+        return (
+          <>
+            <span className={cx('cifras font-semibold', sube === subirEsBueno ? 'text-positivo' : 'text-negativo')}>
+              {formatearEuros(comparacion.diferencia, locale, { signo: 'siempre' })}
+            </span>{' '}
+            {t('diario.franja.frente', { fecha: formatearDiaMes(comparacion.fechaAnterior, locale) })}
+          </>
+        );
+      }
+      case 'igual':
+        return t('diario.franja.igual', { fecha: formatearDiaMes(comparacion.fechaAnterior, locale) });
+      case 'futuro':
+        return (
+          <span className="cifras">
+            {t('diario.franja.anterior', {
+              fecha: formatearDiaMes(comparacion.fechaAnterior, locale),
+              importe: formatearEuros(comparacion.anterior, locale),
+            })}
+          </span>
+        );
+      default:
+        return '\u00a0';
+    }
+  })();
   return (
-    <div
-      data-testid="panel-dia"
-      aria-live="polite"
-      className="flex h-[11.5rem] flex-col gap-1.5 overflow-hidden rounded-xl bg-superficie-2 px-4 py-3.5 text-sm sm:text-base lg:h-auto"
-    >
-      <p className="flex items-baseline justify-between gap-3 font-semibold text-texto">
-        <span className="min-w-0 truncate">{diaYMes(dia.fecha, locale)}</span>
-        <span data-testid="panel-dia-total" className="cifras shrink-0">
-          {valor}
-        </span>
-      </p>
-      {vacio && <p className="text-apagado">{t(modo === 'gastos' ? 'diario.panel.sinGastos' : 'diario.panel.sinIngresos')}</p>}
-      {lineas.length > 0 && (
-        <ul className="flex flex-col gap-1.5">
-          {escritorio.visibles.map((l, i) => (
-            <li
-              key={l.id}
-              data-testid="panel-dia-movimiento"
-              className={cx('items-center gap-2.5 text-texto', i >= MAXIMO_MOVIL ? 'hidden lg:flex' : 'flex')}
-            >
-              <span
-                aria-hidden="true"
-                className="size-2 shrink-0 rounded-full bg-borde-fuerte"
-                style={colores?.has(l.id) ? { backgroundColor: colores.get(l.id) } : undefined}
-              />
-              <span className="min-w-0 flex-1 truncate">{l.concepto}</span>
-              <span className="cifras shrink-0">{euros(l.importe)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {movil.restantes > 0 && (
-        <p className={cx('text-apagado', escritorio.restantes === 0 && 'lg:hidden')}>
-          <span className="lg:hidden">{t('diario.panel.mas', { n: String(movil.restantes), importe: euros(movil.sumaRestantes) })}</span>
-          {escritorio.restantes > 0 && (
-            <span className="hidden lg:inline">
-              {t('diario.panel.mas', { n: String(escritorio.restantes), importe: euros(escritorio.sumaRestantes) })}
-            </span>
-          )}
-        </p>
-      )}
-    </div>
+    <FranjaDia
+      testId="franja-diario"
+      titulo={dia.hoy ? t('diario.franja.hoy', { fecha }) : fecha}
+      valor={valor === null ? t('diario.franja.futuro') : formatearEuros(valor, locale)}
+      detalle={detalle}
+    />
   );
 }
 

@@ -245,44 +245,6 @@ export const estadisticasApi = api.injectEndpoints({
         ),
       providesTags: ['Movimientos', 'Categorias'],
     }),
-
-    /**
-     * Categoría de cada gasto y devolución imputados al mes: punto de color del detalle del día. Una
-     * devolución vinculada lleva la de su compra (sección 2), como en `v_movimientos_imputados`.
-     * Una sola consulta por mes: los gastos del mes y las devoluciones desde su inicio (las de
-     * compras del mes pueden llegar después). RLS: solo los del usuario.
-     */
-    estadisticasCategoriaPorMovimiento: b.query<Record<string, string | null>, Rango>({
-      queryFn: async (r) => {
-        const res = await validar(
-          supabase
-            .from('movimientos')
-            .select('id, tipo, categoria_id, devolucion_de')
-            .in('tipo', ['gasto', 'devolucion'])
-            .gte('fecha', r.desde)
-            .or(`tipo.eq.devolucion,fecha.lte.${r.hasta}`),
-          z.array(
-            z.object({
-              id: z.string(),
-              tipo: z.enum(['gasto', 'devolucion']),
-              categoria_id: z.string().nullable(),
-              devolucion_de: z.string().nullable(),
-            }),
-          ),
-        );
-        if ('error' in res) return res;
-        const propia = new Map(res.data.map((f) => [f.id, f.categoria_id]));
-        return {
-          data: Object.fromEntries(
-            res.data.map((f) => [
-              f.id,
-              f.tipo === 'devolucion' && f.devolucion_de !== null ? (propia.get(f.devolucion_de) ?? f.categoria_id) : f.categoria_id,
-            ]),
-          ),
-        };
-      },
-      providesTags: ['Movimientos', 'Categorias'],
-    }),
   }),
 });
 
@@ -296,5 +258,4 @@ export const {
   useEstadisticasComparativaQuery,
   useEstadisticasRitmoQuery,
   useEstadisticasMovimientosRangoQuery,
-  useEstadisticasCategoriaPorMovimientoQuery,
 } = estadisticasApi;

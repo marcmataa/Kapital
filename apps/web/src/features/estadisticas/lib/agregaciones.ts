@@ -2,7 +2,7 @@ import { aCentimos, compararImportes, desdeCentimos, porcentajeDe } from '@/shar
 
 // Compartido con el resultado del mes (shared/ui/graficos/ResultadoMes): vive en shared/lib/dinero.
 export { porcentajeDe } from '@/shared/lib/dinero';
-import { componerFecha, diasDelMes, inicioDeMes, partesDe } from '@/shared/lib/fechas';
+import { componerFecha, diasDelMes, inicioDeMes, partesDe, sumarMeses } from '@/shared/lib/fechas';
 import type { EscalaEje } from '@/shared/lib/ejes';
 
 /*
@@ -204,38 +204,26 @@ export function escalaDiaria(valores: readonly (string | null)[]): EscalaEje {
   return mejor as EscalaEje;
 }
 
-/** Un movimiento del detalle de un día, con signo: las devoluciones restan (van en negativo). */
-export interface LineaDia {
-  id: string;
-  concepto: string;
-  importe: string;
-}
-
 /**
- * Movimientos de un día de mayor a menor: gastos en positivo y devoluciones en negativo (ya
- * imputadas al día de su compra, SQL) en modo gastos; ingresos en modo ingresos. Su suma es el
- * total del día (gasto neto o ingresos).
+ * Comparación de un día con el mismo día del mes anterior, por gasto neto (gastos − devoluciones,
+ * cada devolución en el día de su compra: lo decide SQL). `anterior`: gasto neto de cada día del
+ * mes anterior (fecha → importe; los días sin movimientos, ausentes = 0,00 €), o null si no hay mes
+ * anterior. Si el mes anterior no tiene ese día (29, 30 o 31), no hay comparación.
  */
-export function lineasDia(datos: Omit<FilaDia, 'fecha'>, modo: 'gastos' | 'ingresos'): LineaDia[] {
-  return datos.movimientos
-    .filter((m) => (modo === 'gastos' ? m.tipo !== 'ingreso' : m.tipo === 'ingreso'))
-    .map((m) => ({
-      id: m.id,
-      concepto: m.concepto,
-      importe: m.tipo === 'devolucion' ? desdeCentimos(-aCentimos(m.importe)) : m.importe,
-    }))
-    .sort((a, b) => {
-      const d = aCentimos(b.importe) - aCentimos(a.importe);
-      return d > 0n ? 1 : d < 0n ? -1 : 0;
-    });
-}
+export type ComparacionDia =
+  | { tipo: 'ninguna' }
+  | { tipo: 'futuro'; fechaAnterior: string; anterior: string }
+  | { tipo: 'igual'; fechaAnterior: string }
+  | { tipo: 'diferencia'; fechaAnterior: string; diferencia: string };
 
-/** Las `maximo` primeras líneas y lo que queda: «y {n} más, {suma} €». */
-export function recortarLineas(lineas: readonly LineaDia[], maximo: number): { visibles: LineaDia[]; restantes: number; sumaRestantes: string } {
-  const resto = lineas.slice(maximo);
-  return {
-    visibles: lineas.slice(0, maximo),
-    restantes: resto.length,
-    sumaRestantes: desdeCentimos(resto.reduce((s, l) => s + aCentimos(l.importe), 0n)),
-  };
+export function compararDia(fecha: string, valor: string | null, anterior: ReadonlyMap<string, string> | null): ComparacionDia {
+  if (anterior === null) return { tipo: 'ninguna' };
+  const { dia } = partesDe(fecha);
+  const previo = partesDe(sumarMeses(inicioDeMes(fecha), -1));
+  if (dia > diasDelMes(previo.anio, previo.mes)) return { tipo: 'ninguna' };
+  const fechaAnterior = componerFecha({ anio: previo.anio, mes: previo.mes, dia });
+  const importeAnterior = anterior.get(fechaAnterior) ?? '0.00';
+  if (valor === null) return { tipo: 'futuro', fechaAnterior, anterior: importeAnterior };
+  const diferencia = aCentimos(valor) - aCentimos(importeAnterior);
+  return diferencia === 0n ? { tipo: 'igual', fechaAnterior } : { tipo: 'diferencia', fechaAnterior, diferencia: desdeCentimos(diferencia) };
 }
