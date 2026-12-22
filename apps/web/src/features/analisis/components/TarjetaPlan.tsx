@@ -66,7 +66,8 @@ export function TarjetaPlan({ mes, propuestas, categoriasMes, balance, estado, h
   const cargando = objetivos.isLoading || categorias.isLoading;
   // Gasto por categoría del mes del plan: hasta hoy si está en curso; el mes entero si terminó.
   const gastoPlan = useEstadisticasGastoPorCategoriaQuery({ desde: mesPlan, hasta: editable ? hoy : finDeMes(mesPlan) });
-  const resumenPlan = useInicioResumenQuery({ desde: mesPlan, hasta: finDeMes(mesPlan) }, { skip: editable });
+  // Balance del mes del plan: hasta hoy (el «Llevas» del ahorro) o el final si terminó.
+  const resumenPlan = useInicioResumenQuery({ desde: mesPlan, hasta: editable ? hoy : finDeMes(mesPlan) });
   const gastadoEnPlan = (categoriaId: string | null) =>
     categoriaId === null ? null : (gastoPlan.data?.find((g) => g.categoria_id === categoriaId)?.gasto ?? (gastoPlan.data ? '0.00' : null));
 
@@ -115,7 +116,9 @@ export function TarjetaPlan({ mes, propuestas, categoriasMes, balance, estado, h
       </header>
 
       {items.length > 0 && (
-        <ul className="flex flex-col gap-3">
+        // Crece con la tarjeta: el espacio sobrante se reparte entre la cabecera y los objetivos (el
+        // ::before vacío es la primera fila), nunca antes de «Añadir objetivo propio».
+        <ul className="flex flex-1 flex-col justify-between gap-3 before:-mb-3 before:content-['']">
           {items.map((item) => (
             <ObjetivoPlan
               key={claveItem(item)}
@@ -255,10 +258,13 @@ function ObjetivoPlan({ item, mes, mesPlan, categoriasMes, balance, gastadoPlan,
 
   // Aceptado en el plan en curso: dos líneas (~90 px). Nombre e importe; «Llevas», «En tu plan» y Editar.
   const compacto = !terminado && item.aceptado && !editando;
+  // «Llevas»: el gasto de la categoría o, en el ahorro, el balance del mes en curso (negativo en rojo).
+  const llevado = !editable ? null : limite ? gastadoPlan : balancePlan;
+  const enRojo = superado || (!limite && llevado !== null && aCentimos(llevado) < 0n);
   const llevas =
-    editable && limite && gastadoPlan !== null ? (
-      <p data-testid="llevas-plan" className={cx('cifras text-sm font-medium', superado ? 'text-negativo' : 'text-texto')}>
-        {t('plan.llevas', { importe: euros(gastadoPlan) })}
+    llevado !== null ? (
+      <p data-testid="llevas-plan" className={cx('cifras text-sm font-medium', enRojo ? 'text-negativo' : 'text-texto')}>
+        {t('plan.llevas', { importe: euros(llevado) })}
       </p>
     ) : null;
 

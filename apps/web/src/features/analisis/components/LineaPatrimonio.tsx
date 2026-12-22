@@ -2,6 +2,7 @@ import { ChevronRight } from 'lucide-react';
 import { useT } from '@/shared/i18n';
 import { aCentimos, formatearEuros } from '@/shared/lib/dinero';
 import { cx } from '@/shared/lib/cx';
+import { AyudaPatrimonio } from '@/features/inicio/components/AyudaPatrimonio';
 import { useLocale } from '../hooks/useLocale';
 import type { DatosAnalisis } from '../schemas/esquemas';
 
@@ -45,7 +46,8 @@ export function LineaPatrimonio({
           {conSigno(variacion.variacion)}
         </span>
       </summary>
-      <div className="flex flex-col gap-3 border-t border-borde px-4 py-4 text-sm sm:px-6">
+      {/* relative: el panel del (i) se abre a todo el ancho del desplegable. */}
+      <div className="relative flex flex-col gap-3 border-t border-borde px-4 py-4 text-sm sm:px-6">
         <dl className="flex flex-col gap-1.5">
           {filas.map(([etiqueta, valor]) => (
             <div key={etiqueta} className="flex justify-between gap-4">
@@ -54,11 +56,13 @@ export function LineaPatrimonio({
             </div>
           ))}
           <div className="flex justify-between gap-4 border-t border-borde pt-1.5 font-semibold">
-            <dt className="text-texto">{t('patrimonio.total')}</dt>
+            <dt className="flex items-center gap-1 text-texto">
+              {t('patrimonio.total')}
+              <AyudaPatrimonio definicion={t('variacion.explicacion')} />
+            </dt>
             <dd className="cifras text-texto">{conSigno(variacion.variacion)}</dd>
           </div>
         </dl>
-        <p className="text-apagado">{t('variacion.explicacion')}</p>
         {saldos && <p className="text-apagado">{t('variacion.saldosDelMes', { saldos: formatearEuros(variacion.saldos_iniciales, locale) })}</p>}
         {desplazadas && <p className="text-apagado">{t('variacion.desplazadasDelMes')}</p>}
       </div>

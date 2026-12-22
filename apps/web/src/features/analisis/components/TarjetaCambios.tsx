@@ -89,7 +89,7 @@ export function TarjetaCambios({ datos, frases, className }: Props) {
         <p className="text-sm text-apagado">{t(conAnterior ? 'cambios.sinCambios' : 'cambios.sinAnterior')}</p>
       ) : (
         <>
-          <ul className="flex flex-col">
+          <ul className="flex flex-1 flex-col justify-between">
             {cambios.map((c, i) => {
               const frase = fraseDe(c);
               return (

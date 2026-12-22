@@ -319,7 +319,8 @@ function AnalisisListo({
     <TarjetaPlan mes={mes} propuestas={contenido.plan} categoriasMes={datos.categorias} balance={datos.resumen.balance} estado={plan} hoy={hoy} />
   ) : null;
   const mayores = <TarjetaMayoresGastos mes={mes} />;
-  const patrimonio = <LineaPatrimonio variacion={datos.variacion} abierta={disposicion !== 'una'} />;
+  // No crece: el sobrante de su columna lo absorben las tarjetas con filas que repartir.
+  const patrimonio = <LineaPatrimonio variacion={datos.variacion} abierta={disposicion !== 'una'} className="grow-0!" />;
   const columnas =
     disposicion === 'una'
       ? []

@@ -39,7 +39,7 @@ export function TarjetaMayoresGastos({ mes, className }: { mes: string; classNam
         <p className="text-sm text-apagado">{t('gastos.vacio')}</p>
       ) : (
         <>
-          <ul className="flex flex-col">
+          <ul className="flex flex-1 flex-col justify-between">
             {data.map((g) => (
               <li key={g.id} className="border-t border-borde first:border-t-0">
                 <Link
@@ -48,7 +48,7 @@ export function TarjetaMayoresGastos({ mes, className }: { mes: string; classNam
                 >
                   <IconoCategoria categoria={g.categoria ?? undefined} />
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="line-clamp-2 font-semibold break-words text-texto sm:line-clamp-1">{g.concepto}</span>
+                    <span className="line-clamp-2 font-semibold break-words text-texto">{g.concepto}</span>
                     <span className="truncate text-sm text-apagado">
                       <span className="cifras">{formatearDiaMes(g.fecha, locale)}</span>
                       {' · '}
@@ -61,7 +61,7 @@ export function TarjetaMayoresGastos({ mes, className }: { mes: string; classNam
               </li>
             ))}
           </ul>
-          <p className="mt-auto border-t border-borde pt-3 text-sm text-apagado">{t('gastos.nota')}</p>
+          <p className="border-t border-borde pt-3 text-sm text-apagado">{t('gastos.nota')}</p>
         </>
       )}
     </Card>

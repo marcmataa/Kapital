@@ -39,7 +39,7 @@ export function TarjetaObjetivosMes({ mes, objetivos, className }: { mes: string
         </span>
       }
     >
-      <ul className="flex flex-col">
+      <ul className="flex flex-1 flex-col justify-between">
         {filas.map(({ o, estado }) => {
           const ok = estado === 'cumplido';
           const Icono = ok ? Check : X;
