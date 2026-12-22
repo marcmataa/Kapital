@@ -116,9 +116,9 @@ describe('prompt: nombres traducidos e insights calculados en SQL', () => {
 
   it('las instrucciones piden causas concretas y límites de un 10 % a un 25 % menos, en los tres idiomas', () => {
     const textos = {
-      es: ['cambios_a_comentar', 'movimientos_cambios', 'limites_posibles', 'un 10 % a un 25 % menos', 'alquiler', 'patrimonio de partida'],
-      en: ['cambios_a_comentar', 'movimientos_cambios', 'limites_posibles', '10 % to 25 % less', 'rent', 'starting net worth'],
-      ca: ['cambios_a_comentar', 'movimientos_cambios', 'limites_posibles', "d'un 10 % a un 25 % menys", 'lloguer', 'patrimoni de partida'],
+      es: ['cambios_a_comentar', 'causas_cambios', 'limites_posibles', 'un 10 % a un 25 % menos', 'alquiler', 'patrimonio de partida'],
+      en: ['cambios_a_comentar', 'causas_cambios', 'limites_posibles', '10 % to 25 % less', 'rent', 'starting net worth'],
+      ca: ['cambios_a_comentar', 'causas_cambios', 'limites_posibles', "d'un 10 % a un 25 % menys", 'lloguer', 'patrimoni de partida'],
     } as const;
     for (const idioma of ['es', 'en', 'ca'] as const) {
       const system = construirMensajes({ ...datosBase(), idioma })[0]?.content ?? '';
@@ -207,10 +207,7 @@ describe('validarContenido: frases y plan contra los datos reales', () => {
 
   it('frases solo de las categorías a comentar, una vez, con causa concreta y sin palabras vacías', () => {
     const d = datosBase();
-    d['movimientos_cambios'] = [
-      { categoria: 'Viajes', mes: 'actual', descripcion: 'Vueling', importe: '300.00', fecha: '2026-09-12' },
-      { categoria: 'Ocio', mes: 'anterior', descripcion: 'Cines Verdi', importe: '20.00', fecha: '2026-08-10' },
-    ];
+    d['causas_cambios'] = [{ categoria: 'Viajes', sentido: 'sube', descripcion: 'Vueling', importe: '300.00' }];
     const c = validarContenido(
       respuesta(
         [ahorro('100')],
@@ -218,14 +215,27 @@ describe('validarContenido: frases y plan contra los datos reales', () => {
           { categoria: 'viajes', texto: 'El vuelo de Vueling (300 €).' },
           { categoria: 'Viajes', texto: 'Repetida con Vueling.' },
           { categoria: 'Coches', texto: 'No está en la comparativa.' },
-          { categoria: 'Ocio', texto: 'Un aumento notable sin Cines Verdi.' },
+          // Ocio no tiene causa decidida en código: la IA no puede inventarle una.
+          { categoria: 'Ocio', texto: 'Por las entradas de Cines Verdi.' },
         ],
       ),
       datosAnalisisSchema.parse(d),
     );
     expect(c?.cambios).toEqual([{ categoria: 'Viajes', texto: 'El vuelo de Vueling (300 €).' }]);
-    const sinCausa = validarContenido(respuesta([ahorro('100')], [{ categoria: 'Ocio', texto: 'Saliste menos.' }]), datosAnalisisSchema.parse(d));
-    expect(sinCausa?.cambios).toEqual([]);
+    const otraCausa = validarContenido(respuesta([ahorro('100')], [{ categoria: 'Viajes', texto: 'Por un hotel en Roma.' }]), datosAnalisisSchema.parse(d));
+    expect(otraCausa?.cambios).toEqual([]);
+    const vacia = validarContenido(respuesta([ahorro('100')], [{ categoria: 'Viajes', texto: 'Un aumento notable por Vueling.' }]), datosAnalisisSchema.parse(d));
+    expect(vacia?.cambios).toEqual([]);
+  });
+
+  it('punto 3: un límite nunca queda por debajo de lo ya gastado en el mes del plan', () => {
+    expect(rangoLimite('300.00', '242.10')).toEqual({ min: '245.00', max: '270.00' });
+    expect(rangoLimite('300.00', '100.00')).toEqual({ min: '225.00', max: '270.00' });
+    expect(rangoLimite('300.00', '271.00')).toBeNull();
+    const d = datosBase();
+    d['gasto_en_curso'] = [{ nombre: 'Viajes', gasto: '260.00' }];
+    const c = validarContenido(respuesta([limite('Viajes', '230'), ahorro('100')]), datosAnalisisSchema.parse(d));
+    expect(c?.plan[0]).toMatchObject({ categoria: 'Viajes', importe: '260.00' });
   });
 
   it('sin ningún objetivo válido → null', () => {

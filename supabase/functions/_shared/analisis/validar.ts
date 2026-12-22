@@ -64,20 +64,24 @@ const PASO_LIMITE = 500n;
 /**
  * Límite que puede proponer la IA para un gasto: entre un 10 % y un 25 % menos, en múltiplos de
  * 5 € (mínimo redondeado hacia arriba, máximo hacia abajo). null si el gasto es tan pequeño que no
- * cabe ningún múltiplo de 5 € en ese margen.
+ * cabe ningún múltiplo de 5 € en ese margen. `yaGastado`: lo que lleva gastado en el mes del plan;
+ * el límite nunca queda por debajo (mínimo: ese gasto, redondeado hacia arriba a 5 €).
  */
-export function rangoLimite(gasto: string): { min: string; max: string } | null {
+export function rangoLimite(gasto: string, yaGastado: string | null = null): { min: string; max: string } | null {
   const g = centimos(gasto);
   if (g <= 0n) return null;
-  const min = ((g * 75n + 99n) / 100n + PASO_LIMITE - 1n) / PASO_LIMITE * PASO_LIMITE;
+  const arriba = (c: bigint) => ((c + PASO_LIMITE - 1n) / PASO_LIMITE) * PASO_LIMITE;
+  let min = arriba((g * 75n + 99n) / 100n);
+  const ya = yaGastado === null ? 0n : centimos(yaGastado);
+  if (ya > 0n && arriba(ya) > min) min = arriba(ya);
   const max = (g * 90n) / 100n / PASO_LIMITE * PASO_LIMITE;
   if (min > max || max <= 0n) return null;
   return { min: aTexto(min), max: aTexto(max) };
 }
 
 /** Importe propuesto → el múltiplo de 5 € más cercano dentro del rango; null si no hay rango. */
-export function ajustarLimite(importe: string, gasto: string): string | null {
-  const rango = rangoLimite(gasto);
+export function ajustarLimite(importe: string, gasto: string, yaGastado: string | null = null): string | null {
+  const rango = rangoLimite(gasto, yaGastado);
   if (rango === null) return null;
   const c = centimos(importe);
   let v = ((c + PASO_LIMITE / 2n) / PASO_LIMITE) * PASO_LIMITE;
@@ -142,8 +146,9 @@ export function validarContenido(
     if (nombre === undefined || comentadas.has(nombre) || !textoCoherente(c.texto)) continue;
     if (PALABRAS_VACIAS.test(c.texto)) continue;
     // Causa concreta: la frase nombra uno de los mayores gastos de esa categoría.
-    const causa = datos.movimientos_cambios.some((m) => m.categoria === nombre && menciona(c.texto, m.descripcion));
-    if (!causa) continue;
+    // Solo con la causa decidida en código para esa categoría, y nombrándola.
+    const causa = datos.causas_cambios.find((m) => m.categoria === nombre);
+    if (causa === undefined || !menciona(c.texto, causa.descripcion)) continue;
     comentadas.add(nombre);
     cambios.push({ categoria: nombre, texto: c.texto });
   }
@@ -185,7 +190,7 @@ export function validarContenido(
       continue;
     }
     // Entre un 10 % y un 25 % menos que lo gastado, en múltiplos de 5 €.
-    const ajustado = ajustarLimite(importe, c.gasto);
+    const ajustado = ajustarLimite(importe, c.gasto, datos.gasto_en_curso.find((x) => x.nombre === c.nombre)?.gasto ?? null);
     if (ajustado === null) {
       descartes.no_menor++;
       continue;
