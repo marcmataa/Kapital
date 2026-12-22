@@ -24,11 +24,6 @@ export function diaMes(fecha: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'numeric', timeZone: 'UTC' }).format(comoUtc(fecha));
 }
 
-/** '2027-01-01' → '1 de enero' (es), '1 January' (en), '1 de gener' (ca). */
-export function diaMesLargo(fecha: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(comoUtc(fecha));
-}
-
 /** Mes dentro de una frase: 'noviembre' (es, ca), 'November' (en). */
 export function mesEnFrase(mes: string, locale: string): string {
   const nombre = new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' }).format(comoUtc(mes));

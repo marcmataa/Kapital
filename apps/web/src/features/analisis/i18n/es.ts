@@ -34,8 +34,6 @@ export default {
   'variacion.desplazadasDelMes':
     'Una devolución resta del gasto en el mes de su compra, pero el dinero entra en tu cuenta el día que llega. Las devoluciones desplazadas cuadran esa diferencia cuando la compra y el reembolso caen en meses distintos: no son ingresos ni gastos.',
   'titulo': 'Análisis',
-  'cabecera.generado': 'Generado el {fecha}.',
-  'cabecera.proximo': 'El de {mes} estará listo el {fecha}.',
   'aviso.titulo': 'Tus movimientos de {mes} han cambiado.',
   'aviso.detalle': 'El gasto era de {antes} y ahora es de {ahora}.',
   'resultado.quedaron': 'Te quedaron en {mes}',

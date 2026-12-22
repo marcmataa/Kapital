@@ -7,7 +7,7 @@ import { useHoyUsuario } from '@/shared/hooks/useHoyUsuario';
 import { useIdioma, useT } from '@/shared/i18n';
 import { CabeceraPagina } from '@/shared/layout';
 import { formatearEuros } from '@/shared/lib/dinero';
-import { fechaEnZona, finDeMes, formatearDiaMes, inicioDeMes, sumarMeses } from '@/shared/lib/fechas';
+import { finDeMes, inicioDeMes, sumarMeses } from '@/shared/lib/fechas';
 import { Button, Card, EmptyState, Spinner } from '@/shared/ui';
 import { SelectorMes } from '@/features/inicio/components/SelectorMes';
 import { useInicioResumenQuery } from '@/features/inicio/api/inicioApi';
@@ -25,7 +25,7 @@ import { useLocale } from '../hooks/useLocale';
 import { useSondeoAnalisis } from '../hooks/useSondeoAnalisis';
 import { accionAnalisis } from '../lib/acciones';
 import { estadoPlan, gastoCambiado, itemsPlan, mesDelPlanActual, vecinosMes } from '../lib/analisisMes';
-import { diaMes, diaMesLargo, mesEnFrase } from '../lib/formato';
+import { diaMes, mesEnFrase } from '../lib/formato';
 import { esGenerable, inicioDeDatos, mesDeRuta, rutaDeMes } from '../lib/meses';
 import type { ContenidoAnalisis, DatosAnalisis } from '../schemas/esquemas';
 
@@ -50,9 +50,8 @@ function DetalleMes({ mes }: { mes: string }) {
   const t = useT('analisis');
   const tc = useT('common');
   const { idioma } = useIdioma();
-  const locale = useLocale();
   const navigate = useNavigate();
-  const { hoy, zona } = useHoyUsuario();
+  const { hoy } = useHoyUsuario();
   const cuentas = useListarCuentasQuery();
   const inicioDatos = cuentas.data ? inicioDeDatos(cuentas.data) : null;
   const vecinos = vecinosMes(mes, hoy, inicioDatos);
@@ -65,13 +64,6 @@ function DetalleMes({ mes }: { mes: string }) {
   const consulta = useAnalisisObtenerQuery(mes, { pollingInterval: sondeo.intervalo, skipPollingIfUnfocused: false });
   const { data: analisis, isLoading, isError, refetch } = consulta;
 
-  // «Generado el 1 dic. El de diciembre estará listo el 1 de enero.»
-  const mesActual = inicioDeMes(hoy);
-  const generado =
-    analisis?.generado_at != null
-      ? `${t('cabecera.generado', { fecha: formatearDiaMes(fechaEnZona(new Date(analisis.generado_at), zona), locale) })} `
-      : '';
-  const descripcion = `${generado}${t('cabecera.proximo', { mes: mesEnFrase(mesActual, locale), fecha: diaMesLargo(sumarMeses(mesActual, 1), locale) })}`;
 
   let cuerpo;
   let listo = false;
@@ -160,10 +152,9 @@ function DetalleMes({ mes }: { mes: string }) {
 
   return (
     <>
-      {/* Título y selector en la misma línea también en móvil: la descripción va debajo. */}
+      {/* Título y selector en la misma línea también en móvil. */}
       <CabeceraPagina
         titulo={t('titulo')}
-        compacta
         acciones={
           <SelectorMes
             fino
@@ -175,7 +166,6 @@ function DetalleMes({ mes }: { mes: string }) {
           />
         }
       />
-      <p className="mt-1 mb-6 text-sm text-apagado">{descripcion}</p>
       {cuerpo}
       {planSinAnalisis && (
         <TarjetaPlan mes={mes} propuestas={[]} categoriasMes={[]} balance={null} estado="editable" hoy={hoy} className="mt-4 sm:mt-5" />
