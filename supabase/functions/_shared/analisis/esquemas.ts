@@ -141,6 +141,20 @@ const pasoCascada = z.object({
   fin: importe,
 });
 
+/**
+ * Mayores gastos de una categoría de «Qué cambió» en el mes analizado o el anterior: la causa
+ * concreta que cita la IA. Solo el comercio o el concepto (recortado), el importe y la fecha.
+ */
+export const MAX_DESCRIPCION_MOVIMIENTO = 40;
+const movimientoCambio = z.object({
+  categoria: nombreCategoria,
+  mes: z.enum(['actual', 'anterior']),
+  descripcion: z.string().trim().min(1).max(MAX_DESCRIPCION_MOVIMIENTO),
+  importe,
+  fecha,
+});
+export type MovimientoCambio = z.infer<typeof movimientoCambio>;
+
 export const datosAnalisisSchema = z.object({
   mes,
   mes_incompleto: z.boolean(),
@@ -158,6 +172,8 @@ export const datosAnalisisSchema = z.object({
   mayor_gasto: mayorGasto.nullable().default(null),
   fin_de_semana: finDeSemana.nullable().default(null),
   cascada: z.array(pasoCascada).max(12).default([]),
+  // Lo añade la Edge Function (no viene de SQL). Los análisis anteriores no lo tienen.
+  movimientos_cambios: z.array(movimientoCambio).max(32).default([]),
 });
 
 export type DatosAnalisis = z.infer<typeof datosAnalisisSchema>;

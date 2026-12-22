@@ -1,9 +1,10 @@
-// Construcción del prompt. Solo recibe datos ya validados con datosAnalisisSchema,
-// así que solo viajan agregados: nunca conceptos, comercios ni notas.
+// Construcción del prompt. Solo recibe datos ya validados con datosAnalisisSchema: viajan
+// agregados y, para «Qué cambió», el comercio (o el concepto recortado), importe y fecha de los
+// 2 mayores gastos de cada categoría comentada. Nunca notas ni cuentas.
 // Todo lo que la IA comenta (comparativas, mayor gasto, fin de semana) viene calculado
 // en SQL; aquí solo se formatea en el idioma del perfil.
 import { datosAnalisisSchema, type DatosAnalisis, type Idioma } from './esquemas.ts';
-import { categoriasACambiar } from './validar.ts';
+import { categoriasACambiar, esGastoFijo, rangoLimite } from './validar.ts';
 
 export interface MensajeChat {
   role: 'system' | 'user';
@@ -66,8 +67,8 @@ Recibes en JSON los agregados de un mes, con los importes ya formateados y los n
 - Si mes_incompleto es true, ten en cuenta que el mes no está completo porque las cuentas empezaron a registrarse después del día 1.
 - Si resumen_mes_anterior es null o no hay categorías del mes anterior, no compares con el mes anterior.
 - La app muestra todas las cifras. Tú solo escribes frases y propones objetivos:
-  · cambios: una frase corta (máx. 15 palabras) por cada categoría de cambios_a_comentar, con su nombre exacto en «categoria». Explica el cambio frente al mes anterior con los datos de comparativa_categorias, mayor_gasto o fin_de_semana; no repitas la diferencia en euros, que ya se muestra. Si cambios_a_comentar está vacío, cambios = [].
-  · plan: 2 o 3 objetivos para el mes siguiente. Límite: {"tipo": "limite_categoria", "categoria": <nombre exacto de categorias>, "importe": "<solo cifras con punto decimal, sin € ni separador de miles: 150.00>"}, siempre MENOR que lo gastado este mes en esa categoría. Ahorro: {"tipo": "ahorro_mensual", "categoria": null, "importe": "<mismo formato: 200.00>"}, como mucho uno y realista según el balance. Si la categoría ya tiene límite (categorias_con_limite), propón el nuevo importe.
+  · cambios: una frase corta (máx. 15 palabras) por cada categoría de cambios_a_comentar, con su nombre exacto en «categoria». Da la causa concreta: cita la descripción y el importe de un movimiento de movimientos_cambios de esa categoría (mes "actual" si subió, "anterior" si bajó). Si no hay una causa clara, no incluyas esa categoría. Nunca uses «notable», «considerable» ni «significativo». Si cambios_a_comentar está vacío, cambios = [].
+  · plan: 2 o 3 objetivos para el mes siguiente. Límite: {"tipo": "limite_categoria", "categoria": <nombre exacto de limites_posibles>, "importe": "<solo cifras con punto decimal, sin € ni separador de miles: 150.00>"}, entre su min y su max (de un 10 % a un 25 % menos que lo gastado, múltiplo de 5). Solo categorías de limites_posibles: nunca gastos fijos como el alquiler. Ahorro: {"tipo": "ahorro_mensual", "categoria": null, "importe": "<mismo formato: 200.00>"}, como mucho uno y realista según el balance. Si la categoría ya tiene límite (categorias_con_limite), propón el nuevo importe.
 - Límites de gasto: solo existen los de categorias_con_limite. Nunca hables en las frases de un límite o presupuesto de una categoría que no esté en esa lista.
 - Objetivos: cada uno trae su estado ya decidido (estado); descríbelo con él y no lo deduzcas de las cifras. Con un límite de gasto nunca uses «superar» ni «superado»: di «te has pasado del límite» (limite_excedido), «estás cerca del límite» (cerca_del_limite) o «estás dentro del límite» (dentro_del_limite). Con el objetivo de ahorro: «lo has conseguido» (conseguido), «no lo has alcanzado» (no_conseguido) o «el balance del mes fue negativo» (balance_negativo).
 - Nunca recomiendes productos financieros, entidades, fondos, acciones ni criptomonedas.
@@ -85,8 +86,8 @@ You receive a month's aggregates as JSON, with amounts already formatted and cat
 - If mes_incompleto is true, keep in mind that the month is incomplete because the accounts started being tracked after day 1.
 - If resumen_mes_anterior is null or there are no previous-month categories, do not compare with the previous month.
 - The app shows every figure. You only write sentences and propose goals:
-  · cambios: one short sentence (max. 15 words) for each category in cambios_a_comentar, with its exact name in "categoria". Explain the change versus the previous month using comparativa_categorias, mayor_gasto or fin_de_semana; do not repeat the difference in euros, it is already shown. If cambios_a_comentar is empty, cambios = [].
-  · plan: 2 or 3 goals for next month. Limit: {"tipo": "limite_categoria", "categoria": <exact name from categorias>, "importe": "<digits with a decimal point only, no € or thousands separator: 150.00>"}, always LOWER than this month's spending in that category. Savings: {"tipo": "ahorro_mensual", "categoria": null, "importe": "<same format: 200.00>"}, at most one and realistic given the balance. If the category already has a limit (categorias_con_limite), propose the new amount.
+  · cambios: one short sentence (max. 15 words) for each category in cambios_a_comentar, with its exact name in "categoria". Give the concrete cause: quote the description and amount of a movement from movimientos_cambios for that category (month "actual" if it went up, "anterior" if it went down). If there is no clear cause, leave that category out. Never use "notable", "considerable" or "significant". If cambios_a_comentar is empty, cambios = [].
+  · plan: 2 or 3 goals for next month. Limit: {"tipo": "limite_categoria", "categoria": <exact name from limites_posibles>, "importe": "<digits with a decimal point only, no € or thousands separator: 150.00>"}, between its min and max (10 % to 25 % less than spent, a multiple of 5). Only categories in limites_posibles: never fixed costs such as rent. Savings: {"tipo": "ahorro_mensual", "categoria": null, "importe": "<same format: 200.00>"}, at most one and realistic given the balance. If the category already has a limit (categorias_con_limite), propose the new amount.
 - Spending limits: only those in categorias_con_limite exist. Never mention in the sentences a limit or budget for a category that is not in that list.
 - Goals: each one comes with its status already decided (estado); describe it with that status and do not infer it from the figures. For a spending limit never say "exceeded your goal" or "beat": say "you went over the limit" (limite_excedido), "you are close to the limit" (cerca_del_limite) or "you are within the limit" (dentro_del_limite). For the savings goal: "you reached it" (conseguido), "you did not reach it" (no_conseguido) or "the month's balance was negative" (balance_negativo).
 - Never recommend financial products, institutions, funds, stocks or cryptocurrencies.
@@ -104,8 +105,8 @@ Reps en JSON els agregats d'un mes, amb els imports ja formatats i els noms de c
 - Si mes_incompleto és true, tingues en compte que el mes no és complet perquè els comptes es van començar a registrar després del dia 1.
 - Si resumen_mes_anterior és null o no hi ha categories del mes anterior, no comparis amb el mes anterior.
 - L'app mostra totes les xifres. Tu només escrius frases i proposes objectius:
-  · cambios: una frase curta (màx. 15 paraules) per a cada categoria de cambios_a_comentar, amb el seu nom exacte a «categoria». Explica el canvi respecte al mes anterior amb les dades de comparativa_categorias, mayor_gasto o fin_de_semana; no repeteixis la diferència en euros, que ja es mostra. Si cambios_a_comentar és buit, cambios = [].
-  · plan: 2 o 3 objectius per al mes següent. Límit: {"tipo": "limite_categoria", "categoria": <nom exacte de categorias>, "importe": "<només xifres amb punt decimal, sense € ni separador de milers: 150.00>"}, sempre MENOR que el que s'ha gastat aquest mes en aquella categoria. Estalvi: {"tipo": "ahorro_mensual", "categoria": null, "importe": "<mateix format: 200.00>"}, com a màxim un i realista segons el balanç. Si la categoria ja té límit (categorias_con_limite), proposa el nou import.
+  · cambios: una frase curta (màx. 15 paraules) per a cada categoria de cambios_a_comentar, amb el seu nom exacte a «categoria». Dona la causa concreta: cita la descripció i l'import d'un moviment de movimientos_cambios d'aquella categoria (mes "actual" si ha pujat, "anterior" si ha baixat). Si no hi ha una causa clara, no hi incloguis aquella categoria. No facis servir mai «notable», «considerable» ni «significatiu». Si cambios_a_comentar és buit, cambios = [].
+  · plan: 2 o 3 objectius per al mes següent. Límit: {"tipo": "limite_categoria", "categoria": <nom exacte de limites_posibles>, "importe": "<només xifres amb punt decimal, sense € ni separador de milers: 150.00>"}, entre el seu min i el seu max (d'un 10 % a un 25 % menys del que s'ha gastat, múltiple de 5). Només categories de limites_posibles: mai despeses fixes com el lloguer. Estalvi: {"tipo": "ahorro_mensual", "categoria": null, "importe": "<mateix format: 200.00>"}, com a màxim un i realista segons el balanç. Si la categoria ja té límit (categorias_con_limite), proposa el nou import.
 - Límits de despesa: només existeixen els de categorias_con_limite. No parlis mai a les frases d'un límit o pressupost d'una categoria que no sigui en aquesta llista.
 - Objectius: cadascun porta el seu estat ja decidit (estado); descriu-lo amb aquest estat i no el dedueixis de les xifres. Amb un límit de despesa no facis servir mai «superar» ni «superat»: digues «t'has passat del límit» (limite_excedido), «ets a prop del límit» (cerca_del_limite) o «ets dins del límit» (dentro_del_limite). Amb l'objectiu d'estalvi: «l'has aconseguit» (conseguido), «no l'has assolit» (no_conseguido) o «el balanç del mes va ser negatiu» (balance_negativo).
 - No recomanis mai productes financers, entitats, fons, accions ni criptomonedes.
@@ -248,6 +249,14 @@ export function datosParaPrompt(datos: DatosAnalisis) {
     categorias_con_limite: limites.map((o) => o.etiqueta ?? o.categoria),
     categorias_sin_limite: sinLimite,
     cambios_a_comentar: categoriasACambiar(datos).map(nombreDe),
+    movimientos_cambios: datos.movimientos_cambios.map((m) => {
+      const c = datos.categorias.find((x) => x.nombre === m.categoria) ?? datos.categorias_mes_anterior.find((x) => x.nombre === m.categoria);
+      return { categoria: c ? nombreDe(c) : m.categoria, mes: m.mes, descripcion: m.descripcion, importe: eur(m.importe), fecha: m.fecha };
+    }),
+    limites_posibles: datos.categorias.flatMap((c) => {
+      const r = esGastoFijo(c) ? null : rangoLimite(c.gasto);
+      return r === null ? [] : [{ categoria: nombreDe(c), min: r.min, max: r.max }];
+    }),
   };
 }
 

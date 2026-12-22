@@ -1,8 +1,10 @@
 // Comprueba la respuesta de la IA contra los datos reales del mes, antes de guardarla:
 //   · una frase de «Qué cambió» solo vale para una de las categorías de mayor variación
-//     (cambios_a_comentar), una vez cada una;
-//   · un objetivo propuesto de límite solo vale para una categoría con gasto en el mes y con un
-//     importe positivo MENOR que ese gasto; uno de ahorro, con un importe positivo (uno como mucho);
+//     (cambios_a_comentar), una vez cada una, si cita un movimiento concreto de esa categoría y
+//     no usa palabras vacías («notable», «considerable», «significativo»);
+//   · un objetivo propuesto de límite solo vale para una categoría variable con gasto en el mes;
+//     su importe se lleva a entre un 10 % y un 25 % menos que ese gasto, en múltiplos de 5 €;
+//     uno de ahorro, con un importe positivo (uno como mucho);
 //   · un texto que habla de límites o presupuestos solo vale si se refiere a límites que existen.
 // Lo que no cumple se descarta. Si no queda al menos un objetivo, la respuesta entera es
 // inválida (y el análisis se reintenta). Todas las cifras las pone la app, nunca la IA.
@@ -56,6 +58,51 @@ export function normalizarImporte(valor: string): string | null {
   return `${enteros}.${decimales}`;
 }
 
+/** Paso de redondeo de los límites propuestos: 5 €. */
+const PASO_LIMITE = 500n;
+
+/**
+ * Límite que puede proponer la IA para un gasto: entre un 10 % y un 25 % menos, en múltiplos de
+ * 5 € (mínimo redondeado hacia arriba, máximo hacia abajo). null si el gasto es tan pequeño que no
+ * cabe ningún múltiplo de 5 € en ese margen.
+ */
+export function rangoLimite(gasto: string): { min: string; max: string } | null {
+  const g = centimos(gasto);
+  if (g <= 0n) return null;
+  const min = ((g * 75n + 99n) / 100n + PASO_LIMITE - 1n) / PASO_LIMITE * PASO_LIMITE;
+  const max = (g * 90n) / 100n / PASO_LIMITE * PASO_LIMITE;
+  if (min > max || max <= 0n) return null;
+  return { min: aTexto(min), max: aTexto(max) };
+}
+
+/** Importe propuesto → el múltiplo de 5 € más cercano dentro del rango; null si no hay rango. */
+export function ajustarLimite(importe: string, gasto: string): string | null {
+  const rango = rangoLimite(gasto);
+  if (rango === null) return null;
+  const c = centimos(importe);
+  let v = ((c + PASO_LIMITE / 2n) / PASO_LIMITE) * PASO_LIMITE;
+  const min = centimos(rango.min);
+  const max = centimos(rango.max);
+  if (v < min) v = min;
+  if (v > max) v = max;
+  return aTexto(v);
+}
+
+function aTexto(c: bigint): string {
+  return `${c / 100n}.${(c % 100n).toString().padStart(2, '0')}`;
+}
+
+/** Gastos fijos (vivienda, seguros, suscripciones): no se les propone límite. */
+const GASTO_FIJO = /alquiler|hipoteca|vivienda|lloguer|habitatge|\brent\b|mortgage|housing|seguro|asseguran|insurance|comunidad|comunitat|suscrip|subscrip/iu;
+const CLAVES_FIJAS = new Set(['suscripciones']);
+
+export function esGastoFijo(c: { nombre: string; clave: string | null; etiqueta: string | null }): boolean {
+  return (c.clave !== null && CLAVES_FIJAS.has(c.clave)) || GASTO_FIJO.test(c.nombre) || (c.etiqueta !== null && GASTO_FIJO.test(c.etiqueta));
+}
+
+/** Palabras vacías que no explican nada (es/en/ca). */
+const PALABRAS_VACIAS = /notabl|considerabl|significativ|significant/iu;
+
 /** Nombre que ve la IA: el traducido (categorías por defecto) o el del usuario. */
 const etiquetaDe = (c: { nombre: string; etiqueta: string | null }) => c.etiqueta ?? c.nombre;
 
@@ -65,12 +112,12 @@ export function categoriasACambiar(datos: DatosAnalisis) {
 }
 
 /** Propuestas del plan descartadas por motivo (solo para el log de diagnóstico). */
-export type DescartesPlan = Record<'importe' | 'categoria' | 'repetida' | 'no_menor', number>;
+export type DescartesPlan = Record<'importe' | 'categoria' | 'repetida' | 'no_menor' | 'fijo', number>;
 
 export function validarContenido(
   respuesta: RespuestaIA,
   datos: DatosAnalisis,
-  descartes: DescartesPlan = { importe: 0, categoria: 0, repetida: 0, no_menor: 0 },
+  descartes: DescartesPlan = { importe: 0, categoria: 0, repetida: 0, no_menor: 0, fijo: 0 },
 ): ContenidoAnalisis | null {
   const etiquetasConLimite = datos.objetivos
     .filter((o) => o.tipo === 'limite_categoria' && o.categoria !== null)
@@ -93,6 +140,10 @@ export function validarContenido(
   for (const c of respuesta.cambios) {
     const nombre = aComentar.get(normal(c.categoria));
     if (nombre === undefined || comentadas.has(nombre) || !textoCoherente(c.texto)) continue;
+    if (PALABRAS_VACIAS.test(c.texto)) continue;
+    // Causa concreta: la frase nombra uno de los mayores gastos de esa categoría.
+    const causa = datos.movimientos_cambios.some((m) => m.categoria === nombre && menciona(c.texto, m.descripcion));
+    if (!causa) continue;
     comentadas.add(nombre);
     cambios.push({ categoria: nombre, texto: c.texto });
   }
@@ -129,13 +180,18 @@ export function validarContenido(
       descartes.repetida++;
       continue;
     }
-    // Un límite propuesto debe ser menor que lo gastado en esa categoría.
-    if (centimos(importe) >= centimos(c.gasto)) {
+    if (esGastoFijo(c)) {
+      descartes.fijo++;
+      continue;
+    }
+    // Entre un 10 % y un 25 % menos que lo gastado, en múltiplos de 5 €.
+    const ajustado = ajustarLimite(importe, c.gasto);
+    if (ajustado === null) {
       descartes.no_menor++;
       continue;
     }
     usados.add(c.nombre);
-    plan.push({ tipo: 'limite_categoria', categoria: c.nombre, clave: c.clave, importe });
+    plan.push({ tipo: 'limite_categoria', categoria: c.nombre, clave: c.clave, importe: ajustado });
   }
 
   if (plan.length === 0) return null;

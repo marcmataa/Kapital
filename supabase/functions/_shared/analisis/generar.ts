@@ -134,7 +134,7 @@ export async function generarAnalisis(
       throw new AnalisisError('respuesta_invalida', undefined, `esquema ${rutas.join(' ')}`);
     }
     // Acciones y menciones de límites contra los datos reales del mes.
-    const descartes = { importe: 0, categoria: 0, repetida: 0, no_menor: 0 };
+    const descartes = { importe: 0, categoria: 0, repetida: 0, no_menor: 0, fijo: 0 };
     const contenido = validarContenido(validado.data, validos, descartes);
     if (contenido === null) {
       const motivos = Object.entries(descartes).map(([k, n]) => `${k}=${n}`);
