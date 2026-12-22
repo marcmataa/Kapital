@@ -28,13 +28,13 @@ describe('GraficoDiario · eje y barras', () => {
   const pintar = () =>
     renderConApp(<GraficoDiario dias={serieDiaria(FILAS, '2026-10-01', '2026-10-19')} modo="gastos" nombreMes="Octubre de 2026" />);
 
-  it('eje con números redondos (−30 a 270 € → −200 / 0 / 200 / 400 €)', () => {
+  it('eje con números redondos (−30 a 270 € → −150 / 0 / 150 / 300 €)', () => {
     pintar();
     expect(etiquetasEje(screen.getByTestId('superficie-diario').parentElement as HTMLElement)).toEqual([
-      '-200 €',
+      '-150 €',
       '0 €',
-      '200 €',
-      '400 €',
+      '150 €',
+      '300 €',
     ]);
   });
 

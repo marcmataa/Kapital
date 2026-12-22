@@ -3,6 +3,7 @@ import { aCentimos, compararImportes, desdeCentimos, porcentajeDe } from '@/shar
 // Compartido con el resultado del mes (shared/ui/graficos/ResultadoMes): vive en shared/lib/dinero.
 export { porcentajeDe } from '@/shared/lib/dinero';
 import { componerFecha, diasDelMes, inicioDeMes, partesDe } from '@/shared/lib/fechas';
+import type { EscalaEje } from '@/shared/lib/ejes';
 
 /*
  * Presentación de agregados en el cliente. Las sumas, medias y variaciones las hace SQL
@@ -173,22 +174,68 @@ export function maximoAbsoluto(valores: readonly (string | null)[]): bigint {
   return max;
 }
 
+/** Bases de los pasos del eje diario (× 10^k €): 0/150/300/450, 0/25/50/75/100… */
+const BASES_PASO = [10n, 15n, 20n, 25n, 30n, 40n, 50n];
+
 /**
- * Índice del día que se corta en el gráfico diario: el mayor, si supera el doble del segundo
- * (comparado en céntimos). null si no hay al menos dos días con importe positivo o no lo supera.
+ * Eje del gráfico diario: escala real desde 0, 3 o 4 tramos iguales con números redondos, y el
+ * último valor siempre POR ENCIMA de la barra más alta (447,77 € → 0 / 150 / 300 / 450 €). Si
+ * algún día queda en negativo, el eje baja con el mismo paso. Céntimos bigint.
  */
-export function diaDesbordado(valores: readonly (string | null)[]): number | null {
-  let mayor: { i: number; c: bigint } | null = null;
-  let segundo = 0n;
-  valores.forEach((v, i) => {
-    if (v === null) return;
-    const c = aCentimos(v);
-    if (c <= 0n) return;
-    if (mayor === null || c > mayor.c) {
-      if (mayor !== null) segundo = mayor.c;
-      mayor = { i, c };
-    } else if (c > segundo) segundo = c;
-  });
-  const m = mayor as { i: number; c: bigint } | null;
-  return m !== null && segundo > 0n && m.c > 2n * segundo ? m.i : null;
+export function escalaDiaria(valores: readonly (string | null)[]): EscalaEje {
+  const c = valores.filter((v): v is string => v !== null).map(aCentimos);
+  const max = c.reduce((m, v) => (v > m ? v : m), 0n);
+  const min = c.reduce((m, v) => (v < m ? v : m), 0n);
+  let mejor: EscalaEje | null = null;
+  for (const tramos of [3n, 4n]) {
+    buscar: for (let potencia = 10n; ; potencia *= 10n) {
+      for (const base of BASES_PASO) {
+        const paso = base * potencia; // céntimos: 10n × 10n = 1 €
+        const arriba = max / paso + 1n; // estrictamente por encima del máximo
+        const abajo = min < 0n ? (-min + paso - 1n) / paso : 0n;
+        if (arriba + abajo > tramos) continue;
+        const escala = { min: -abajo * paso, max: (tramos - abajo) * paso, paso, ticks: [] as bigint[] };
+        for (let v = escala.min; v <= escala.max; v += paso) escala.ticks.push(v);
+        if (mejor === null || escala.max < mejor.max) mejor = escala;
+        break buscar;
+      }
+    }
+  }
+  return mejor as EscalaEje;
+}
+
+/** Un movimiento del detalle de un día, con signo: las devoluciones restan (van en negativo). */
+export interface LineaDia {
+  id: string;
+  concepto: string;
+  importe: string;
+}
+
+/**
+ * Movimientos de un día de mayor a menor: gastos en positivo y devoluciones en negativo (ya
+ * imputadas al día de su compra, SQL) en modo gastos; ingresos en modo ingresos. Su suma es el
+ * total del día (gasto neto o ingresos).
+ */
+export function lineasDia(datos: Omit<FilaDia, 'fecha'>, modo: 'gastos' | 'ingresos'): LineaDia[] {
+  return datos.movimientos
+    .filter((m) => (modo === 'gastos' ? m.tipo !== 'ingreso' : m.tipo === 'ingreso'))
+    .map((m) => ({
+      id: m.id,
+      concepto: m.concepto,
+      importe: m.tipo === 'devolucion' ? desdeCentimos(-aCentimos(m.importe)) : m.importe,
+    }))
+    .sort((a, b) => {
+      const d = aCentimos(b.importe) - aCentimos(a.importe);
+      return d > 0n ? 1 : d < 0n ? -1 : 0;
+    });
+}
+
+/** Las `maximo` primeras líneas y lo que queda: «y {n} más, {suma} €». */
+export function recortarLineas(lineas: readonly LineaDia[], maximo: number): { visibles: LineaDia[]; restantes: number; sumaRestantes: string } {
+  const resto = lineas.slice(maximo);
+  return {
+    visibles: lineas.slice(0, maximo),
+    restantes: resto.length,
+    sumaRestantes: desdeCentimos(resto.reduce((s, l) => s + aCentimos(l.importe), 0n)),
+  };
 }

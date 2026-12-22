@@ -62,7 +62,8 @@ export function HeroBalance({ periodos, comparativa, ingresos, ahorroPct, meses,
       testId="cabecera-balance"
       izquierda={
         <>
-          <h2 className="flex items-center gap-1 text-sm text-apagado sm:text-base">
+          <div className="flex flex-col items-center gap-1 text-center">
+          <h2 className="flex items-center justify-center gap-1 text-sm text-apagado sm:text-base">
             {titulo}
             <AyudaGrafico definicion={t('ayuda.balance')} alinear="izquierda" />
           </h2>
@@ -74,6 +75,7 @@ export function HeroBalance({ periodos, comparativa, ingresos, ahorroPct, meses,
             tono={balance < 0n ? 'negativo' : balance > 0n ? 'positivo' : 'texto'}
           />
           <LineaComparacion actual={comparativa.balance} anterior={comparativa.balance_anterior} subirEsBueno balance periodos={periodos} />
+          </div>
           <ul
             aria-label={t('hero.balance.barras')}
             className="mt-2 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 text-sm sm:text-base"

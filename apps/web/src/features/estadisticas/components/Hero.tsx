@@ -59,7 +59,7 @@ export function CifraHero({ valor, tono = 'texto', testId }: { valor: string; to
 /** «Previsión a fin de mes ········ unos 1.465 €». */
 export function FilaHero({ etiqueta, valor, ayuda, testId }: { etiqueta: ReactNode; valor: string; ayuda?: ReactNode; testId?: string }) {
   return (
-    <div data-testid={testId} className="flex items-center justify-between gap-3 text-sm sm:text-base">
+    <div data-testid={testId} className="flex items-center justify-between gap-3 py-3 text-sm sm:text-base">
       <span className="flex min-w-0 items-center gap-1 text-apagado">
         {etiqueta}
         {ayuda}

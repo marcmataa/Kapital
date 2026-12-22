@@ -168,11 +168,18 @@ function Reparto({
             id: ID_RESTO,
             color: COLOR_RESTO,
             fraccion: fraccion(resto.gasto, totalPositivas),
-            rayado: true,
           },
         ]
       : []),
   ];
+  // Escala de las barras de las filas (solo escritorio): la categoría mayor.
+  const mayor = [...todas.map((c) => aCentimos(c.gasto)), resto ? aCentimos(resto.gasto) : 0n].reduce((m, v) => (v > m ? v : m), 0n);
+  /** Barra de 8 px entre el nombre y el importe, en el color de la categoría; alineada entre filas. */
+  const barra = (gasto: string, color: string) => (
+    <span aria-hidden="true" data-testid="barra-fila" className="relative hidden h-2 min-w-8 flex-1 rounded-full bg-superficie-2 lg:block">
+      <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${mayor > 0n && aCentimos(gasto) > 0n ? proporcion(gasto, mayor) : 0}%`, backgroundColor: color }} />
+    </span>
+  );
   const destacadaRosco = elegidaEnResto ? ID_RESTO : destacada === ID_RESTO ? ID_RESTO : (elegida?.id ?? null);
   const centro =
     elegida !== null ? (
@@ -200,14 +207,15 @@ function Reparto({
         aria-pressed={destacada === c.id}
         onClick={() => alternar(c.id)}
         className={cx(
-          'flex min-h-11 w-full items-center gap-3 py-2 text-left transition-opacity focus-visible:outline-2 focus-visible:outline-acento',
+          'flex min-h-11 w-full items-center gap-3 py-2 text-left transition-opacity focus-visible:outline-2 focus-visible:outline-acento lg:min-h-12 lg:gap-4',
           sangria && 'pl-5',
           destacada !== null && destacada !== c.id && 'opacity-55',
         )}
       >
         <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: c.color }} />
-        <span className={cx('min-w-0 flex-1 break-words text-texto', destacada === c.id && 'font-semibold')}>{c.nombre}</span>
-        <span className="cifras shrink-0 font-semibold text-texto">{euros(c.gasto)}</span>
+        <span className={cx('min-w-0 flex-1 break-words text-texto lg:flex-none', sangria ? 'lg:w-35' : 'lg:w-40', destacada === c.id && 'font-semibold')}>{c.nombre}</span>
+        {barra(c.gasto, c.color)}
+        <span className="cifras shrink-0 font-semibold text-texto lg:w-28 lg:text-right">{euros(c.gasto)}</span>
         <span className="cifras w-14 shrink-0 text-right text-[13px] text-apagado">{pct(c.porcentaje)}</span>
       </button>
     </li>
@@ -217,7 +225,7 @@ function Reparto({
     <div className={cx('grid flex-1 grid-cols-1 items-center gap-5', usarRosco && 'md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] md:gap-8')}>
       <div className="flex flex-col items-center gap-3">
         {usarRosco ? (
-          <Rosco porciones={porciones} destacada={destacadaRosco} onElegir={alternar} centro={centro} className="max-w-52 sm:max-w-56" />
+          <Rosco porciones={porciones} destacada={destacadaRosco} onElegir={alternar} centro={centro} className="max-w-52 sm:max-w-56 lg:max-w-[232px]" />
         ) : (
           <BarraSegmentada porciones={porciones} destacada={destacadaRosco} onElegir={alternar} total={euros(total)} />
         )}
@@ -248,19 +256,20 @@ function Reparto({
                   alternar(ID_RESTO);
                 }}
                 className={cx(
-                  'flex min-h-11 w-full items-center gap-3 py-2 text-left transition-opacity focus-visible:outline-2 focus-visible:outline-acento',
+                  'flex min-h-11 w-full items-center gap-3 py-2 text-left transition-opacity focus-visible:outline-2 focus-visible:outline-acento lg:min-h-12 lg:gap-4',
                   destacada !== null && destacada !== ID_RESTO && !elegidaEnResto && 'opacity-55',
                 )}
               >
                 <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: COLOR_RESTO }} />
-                <span className="flex min-w-0 flex-1 items-center gap-1 text-texto">
+                <span className="flex min-w-0 flex-1 items-center gap-1 text-texto lg:w-40 lg:flex-none">
                   {t('reparto.resto', { n: String(resto.nombres.length) })}
                   <ChevronDown
                     aria-hidden="true"
                     className={cx('size-4 text-apagado transition-transform', restoAbierto && 'rotate-180')}
                   />
                 </span>
-                <span className="cifras shrink-0 font-semibold text-texto">{euros(resto.gasto)}</span>
+                {barra(resto.gasto, COLOR_RESTO)}
+                <span className="cifras shrink-0 font-semibold text-texto lg:w-28 lg:text-right">{euros(resto.gasto)}</span>
                 <span className="cifras w-14 shrink-0 text-right text-[13px] text-apagado">{pct(resto.porcentaje)}</span>
               </button>
               {restoAbierto && <ul className="pb-1">{sueltasResto.map((c) => fila(c, true))}</ul>}
@@ -357,7 +366,7 @@ function Comparar({
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm text-apagado">{nota}</p>
-      <ul aria-label={titulo} className="flex flex-col">
+      <ul aria-label={titulo} className="grid grid-cols-1 lg:grid-cols-2 lg:gap-x-10">
         {filas.map((f) => {
           const a = aCentimos(f.actual);
           const b = aCentimos(f.anterior ?? '0');

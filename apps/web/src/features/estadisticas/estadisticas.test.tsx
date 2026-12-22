@@ -152,7 +152,9 @@ describe('Estadísticas: gastos', () => {
     expect(normal(linea.textContent)).toBe('129,81 € más que del 1 al 19 de septiembre');
     expect(within(linea).getByText('129,81 € más')).toHaveClass('text-negativo');
     // Sin gastos fijos: previsión lineal (1.168,28 / 19 × 31) redondeada al mostrar y gasto al día.
-    await waitFor(() => expect(within(hero).getByTestId('proyeccion-fin-mes')).toHaveTextContent('unos 1.906 €'));
+    await waitFor(() => expect(within(hero).getByTestId('proyeccion-fin-mes')).toHaveTextContent('Previsión 1.906 €'));
+    expect(within(hero).getByTestId('proyeccion-fin-mes')).toHaveTextContent('Día 19 de 31');
+    expect(within(hero).getByTestId('barra-prevision')).toBeInTheDocument();
     expect(within(hero).getByTestId('al-dia-sin-fijos')).toHaveTextContent('61,49 €');
     expect(await within(hero).findByTestId('devoluciones-mes')).toHaveTextContent('60,00 €');
     expect(llamadas('ritmo_gasto')).toContainEqual(
@@ -181,8 +183,13 @@ describe('Estadísticas: gastos', () => {
     const hero = await screen.findByTestId('hero-gastos');
     await waitFor(() => expect(normal(within(hero).getByTestId('linea-comparacion').textContent)).toBe('22,12 € menos que en agosto'));
     expect(within(hero).getByText('22,12 € menos')).toHaveClass('text-positivo');
-    await waitFor(() => expect(within(hero).getByTestId('al-dia-sin-fijos')).toBeInTheDocument());
+    // Mes cerrado: media diaria y mayor gasto en lugar de la previsión y el gasto al día.
+    expect(within(hero).getByTestId('media-diaria')).toHaveTextContent('61,49 €');
+    expect(within(hero).getByTestId('mayor-gasto')).toHaveTextContent('Alquiler');
+    expect(within(hero).getByTestId('mayor-gasto')).toHaveTextContent('700,00 €');
+    expect(within(hero).queryByTestId('al-dia-sin-fijos')).not.toBeInTheDocument();
     expect(within(hero).queryByTestId('proyeccion-fin-mes')).not.toBeInTheDocument();
+    expect(within(hero).queryByTestId('barra-prevision')).not.toBeInTheDocument();
     expect(screen.queryByTestId('prevision-mes')).not.toBeInTheDocument();
     expect(await within(hero).findByTestId('devoluciones-mes')).toHaveTextContent('60,00 €');
     expect(llamadas('comparativa_estadisticas')).toContainEqual(
@@ -204,8 +211,8 @@ describe('Estadísticas: gastos', () => {
     montar();
     const hero = await screen.findByTestId('hero-gastos');
     expect(within(hero).getByTestId('linea-comparacion')).toHaveTextContent('Sin datos del mes anterior para comparar.');
-    // Sin devoluciones no hay fila de devoluciones; sin mes anterior no hay «Comparar con…».
-    expect(screen.queryByTestId('devoluciones-mes')).not.toBeInTheDocument();
+    // Sin devoluciones, la fila dice 0,00 €; sin mes anterior no hay «Comparar con…».
+    expect(await within(hero).findByTestId('devoluciones-mes')).toHaveTextContent('0,00 €');
     expect(screen.queryByRole('radio', { name: /Comparar con/ })).not.toBeInTheDocument();
     expect(llamadas('comparativa_estadisticas').every((l) => !('p_desde_ant' in (l.args ?? {})))).toBe(true);
   });
@@ -225,10 +232,10 @@ describe('Estadísticas: gastos', () => {
     );
     // Gastos fijos de la previsión: este mes y los 2 anteriores, con el importe como texto.
     await waitFor(() => expect(llamadas('movimientos').length).toBeGreaterThan(0));
-    expect(columnas(llamadas('movimientos')[0] as Llamada)).toBe('fecha, tipo, concepto, comercio, categoria_id, importe::text');
+    expect(llamadas('movimientos').map((l) => columnas(l))).toContain('fecha, tipo, concepto, comercio, categoria_id, importe::text');
   });
 
-  it('gasto por día con la lista del día (movimientos_por_dia) y tabla accesible', async () => {
+  it('gasto por día con el detalle del día (movimientos_por_dia) y tabla accesible', async () => {
     servir({
       movimientos_por_dia: () => [
         {
@@ -251,9 +258,10 @@ describe('Estadísticas: gastos', () => {
     const control = screen.getByRole('slider', { name: 'Día del gráfico' });
     control.focus();
     await userEvent.keyboard('{Home}{ArrowRight}{ArrowRight}');
-    const lectura = normal(screen.getByTestId('lectura-diario').textContent);
-    expect(lectura).toContain('Gastos 50,00 € · Devoluciones -10,00 € · Neto 40,00 €');
-    expect(lectura).not.toContain('Cena');
+    // Panel fijo: el total neto y sus movimientos, que suman ese total (la devolución en negativo).
+    const panel = normal(screen.getByTestId('panel-dia').textContent);
+    expect(panel).toContain('3 de octubre40,00 €');
+    expect(screen.getAllByTestId('panel-dia-movimiento').map((li) => normal(li.textContent))).toEqual(['Cena50,00 €', 'Ana-10,00 €']);
   });
 
   it('en qué se fue el gasto: reparto y comparación; la negativa aparte; método de pago; últimos 6 meses', async () => {

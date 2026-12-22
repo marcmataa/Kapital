@@ -72,12 +72,14 @@ export function HeroIngresos({ periodos, comparativa, mesAnteriorCompleto, media
       testId="hero-ingresos"
       izquierda={
         <>
-          <h2 className="flex items-center gap-1 text-sm text-apagado sm:text-base">
+          <div className="flex flex-col items-center gap-1 text-center">
+          <h2 className="flex items-center justify-center gap-1 text-sm text-apagado sm:text-base">
             {titulo}
             <AyudaGrafico definicion={t('ayuda.ingresos')} alinear="izquierda" />
           </h2>
           <CifraHero testId="hero-total" valor={formatearEuros(comparativa.ingresos, locale)} />
           <LineaComparacion actual={comparativa.ingresos} anterior={comparativa.ingresos_anterior} subirEsBueno periodos={periodos} />
+          </div>
           <ul
             aria-label={t('hero.ingresos.barras')}
             className="mt-2 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 text-sm sm:text-base"

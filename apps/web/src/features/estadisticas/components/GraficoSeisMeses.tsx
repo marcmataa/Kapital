@@ -109,7 +109,8 @@ export function GraficoSeisMeses({
                     'absolute inset-x-0',
                     negativo ? 'rounded-b-md' : 'rounded-t-md',
                     color,
-                    balance && !elegido && 'opacity-60',
+                    // Meses pasados al 60 % de color; el elegido, pleno.
+                    !elegido && 'opacity-60',
                   )}
                   style={negativo ? { bottom: pct(cero - alto), height: pct(alto) } : { bottom: pct(cero), height: pct(alto) }}
                 />

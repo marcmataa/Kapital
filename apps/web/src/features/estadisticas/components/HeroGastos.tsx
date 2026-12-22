@@ -1,6 +1,7 @@
 import { AyudaGrafico } from '@/shared/ui';
 import { LOCALE_DE, useIdioma, useT } from '@/shared/i18n';
-import { aCentimos, formatearEuros } from '@/shared/lib/dinero';
+import { aCentimos, formatearEuros, porcentajeDe } from '@/shared/lib/dinero';
+import { diasDelMes, partesDe } from '@/shared/lib/fechas';
 import type { Comparativa } from '../api/estadisticasApi';
 import { mesDesde } from '../lib/formato';
 import type { PeriodosComparacion } from '../lib/periodos';
@@ -31,7 +32,16 @@ export function HeroGastos({ periodos, comparativa, devoluciones, ritmo, meses, 
   const mes = periodos.actual.desde;
   const titulo = t('hero.gastos.titulo', { mes: mesDesde(mes, locale) });
   const prevision = periodos.enCurso && ritmo !== null ? ritmo.prevision : null;
-  const hayDevoluciones = devoluciones !== undefined && aCentimos(devoluciones) > 0n;
+  const diaActual = partesDe(periodos.actual.hasta).dia;
+  const { anio, mes: numMes } = partesDe(mes);
+  const diasMes = diasDelMes(anio, numMes);
+  // Gastado / previsión, como mucho 100 % (dibujo).
+  const avance = (() => {
+    if (prevision === null) return '0';
+    const pct = porcentajeDe(aCentimos(comparativa.gastos_netos), aCentimos(prevision));
+    if (pct === null || pct.startsWith('-')) return '0';
+    return aCentimos(comparativa.gastos_netos) >= aCentimos(prevision) ? '100' : pct;
+  })();
   const tituloMeses = t('hero.gastos.meses');
 
   return (
@@ -40,48 +50,80 @@ export function HeroGastos({ periodos, comparativa, devoluciones, ritmo, meses, 
       testId="hero-gastos"
       izquierda={
         <>
-          <h2 className="flex items-center gap-1 text-sm text-apagado sm:text-base">
-            {titulo}
-            <AyudaGrafico definicion={t('ayuda.gastoNeto')} alinear="izquierda" />
-          </h2>
-          <CifraHero testId="hero-total" valor={formatearEuros(comparativa.gastos_netos, locale)} />
-          <LineaComparacion
-            actual={comparativa.gastos_netos}
-            anterior={comparativa.gastos_netos_anterior}
-            subirEsBueno={false}
-            periodos={periodos}
-          />
-          <div className="mt-2 flex flex-col gap-2.5">
+          <div className="flex flex-col items-center gap-1 text-center">
+            <h2 className="flex items-center justify-center gap-1 text-sm text-apagado sm:text-base">
+              {titulo}
+              <AyudaGrafico definicion={t('ayuda.gastoNeto')} alinear="izquierda" />
+            </h2>
+            <CifraHero testId="hero-total" valor={formatearEuros(comparativa.gastos_netos, locale)} />
+            <LineaComparacion
+              actual={comparativa.gastos_netos}
+              anterior={comparativa.gastos_netos_anterior}
+              subirEsBueno={false}
+              periodos={periodos}
+            />
+          </div>
+          {/* En escritorio, las filas reparten el alto de la columna: sin hueco al final. */}
+          <div className="mt-2 flex flex-1 flex-col justify-between gap-3">
             {prevision !== null && (
-              <FilaHero
-                testId="proyeccion-fin-mes"
-                etiqueta={t('hero.gastos.prevision')}
-                valor={t('hero.unos', {
-                  importe: formatearEuros(redondearAlEuro(prevision), locale, {
-                    sinCentimosSiRedondo: true,
-                  }),
-                })}
-                ayuda={<AyudaGrafico definicion={t('ayuda.prevision')} alinear="izquierda" />}
-              />
+              <div data-testid="proyeccion-fin-mes" className="flex flex-col gap-2.5">
+                <div className="flex items-center justify-between gap-3 text-sm sm:text-base">
+                  <span className="text-apagado">{t('hero.gastos.dia', { dia: String(diaActual), total: String(diasMes) })}</span>
+                  <span className="flex items-center gap-1 text-apagado">
+                    {t('hero.gastos.previsionCorta')}{' '}
+                    <span className="cifras font-semibold text-texto">
+                      {formatearEuros(redondearAlEuro(prevision), locale, { sinCentimosSiRedondo: true })}
+                    </span>
+                    <AyudaGrafico definicion={t('ayuda.prevision')} alinear="derecha" />
+                  </span>
+                </div>
+                <div
+                  role="progressbar"
+                  aria-label={t('hero.gastos.barra')}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(Number(avance))}
+                  className="h-2 overflow-hidden rounded-full bg-superficie-2"
+                >
+                  <div data-testid="barra-prevision" className="h-full rounded-full bg-acento" style={{ width: `${avance}%` }} />
+                </div>
+              </div>
             )}
-            {ritmo !== null && (
-              <FilaHero
-                testId="al-dia-sin-fijos"
-                etiqueta={t('hero.gastos.alDia')}
-                valor={formatearEuros(ritmo.alDia, locale)}
-                ayuda={
-                  <AyudaGrafico
-                    definicion={t('ayuda.alDia', {
-                      fijos: formatearEuros(ritmo.fijos, locale),
-                    })}
-                    alinear="izquierda"
-                  />
-                }
-              />
-            )}
-            {hayDevoluciones && (
-              <FilaHero testId="devoluciones-mes" etiqueta={t('hero.gastos.devoluciones')} valor={formatearEuros(devoluciones, locale)} />
-            )}
+            <div className="flex flex-col divide-y divide-borde border-t border-borde">
+              {periodos.enCurso
+                ? ritmo !== null && (
+                    <FilaHero
+                      testId="al-dia-sin-fijos"
+                      etiqueta={t('hero.gastos.alDia')}
+                      valor={formatearEuros(ritmo.alDia, locale)}
+                      ayuda={
+                        <AyudaGrafico
+                          definicion={t('ayuda.alDia', { fijos: formatearEuros(ritmo.fijos, locale) })}
+                          alinear="izquierda"
+                        />
+                      }
+                    />
+                  )
+                : (
+                    <>
+                      <FilaHero testId="media-diaria" etiqueta={t('hero.gastos.media')} valor={formatearEuros(comparativa.gasto_medio_diario, locale)} />
+                      {comparativa.mayor_concepto !== null && comparativa.mayor_importe !== null && (
+                        <FilaHero
+                          testId="mayor-gasto"
+                          etiqueta={
+                            <span className="min-w-0 truncate">
+                              {t('hero.gastos.mayor')} · <span className="text-texto">{comparativa.mayor_concepto}</span>
+                            </span>
+                          }
+                          valor={formatearEuros(comparativa.mayor_importe, locale)}
+                        />
+                      )}
+                    </>
+                  )}
+              {devoluciones !== undefined && (
+                <FilaHero testId="devoluciones-mes" etiqueta={t('hero.gastos.devoluciones')} valor={formatearEuros(devoluciones, locale)} />
+              )}
+            </div>
           </div>
         </>
       }

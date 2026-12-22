@@ -18,6 +18,7 @@ import {
   useEstadisticasIngresosPorCategoriaQuery,
   useEstadisticasMovimientosPorDiaQuery,
   useEstadisticasMovimientosRangoQuery,
+  useEstadisticasCategoriaPorMovimientoQuery,
   useEstadisticasResumenMensualQuery,
   useEstadisticasResumenPeriodoQuery,
   useEstadisticasRitmoQuery,
@@ -89,7 +90,9 @@ export default function PaginaEstadisticas() {
       hasta: periodos.actual.hasta,
     }),
   );
-  const catalogo = useListarCategoriasQuery(verIngresos && periodos.enCurso ? undefined : skipToken);
+  const catalogo = useListarCategoriasQuery(verGastos || (verIngresos && periodos.enCurso) ? undefined : skipToken);
+  // Categoría de cada movimiento del mes (una consulta por mes): punto de color del detalle del día.
+  const categoriaMov = useEstadisticasCategoriaPorMovimientoQuery(si(verGastos, periodos.actual));
 
   const mesesGrafico = ultimosMeses(mes, MESES_GRAFICO, inicioDatos);
   const primerMes = mesesGrafico[0];
@@ -148,6 +151,14 @@ export default function PaginaEstadisticas() {
           periodos.enCurso,
         )
       : null;
+
+  const colorCategoria = new Map((catalogo.data ?? []).flatMap((c) => (c.color === null ? [] : [[c.id, c.color] as const])));
+  const colores = new Map(
+    Object.entries(categoriaMov.data ?? {}).flatMap(([id, cat]) => {
+      const color = cat === null ? undefined : colorCategoria.get(cat);
+      return color === undefined ? [] : [[id, color] as const];
+    }),
+  );
 
   const repartoGastos = (lista: readonly GastoCategoria[]): CategoriaReparto[] =>
     lista.map((g) => ({
@@ -241,21 +252,21 @@ export default function PaginaEstadisticas() {
                 />
               )}
             </EstadoConsulta>
-            <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-              <EstadoConsulta datos={porDia.data} {...estado(porDia)}>
-                {(filas) => (
-                  <GraficoDiario
-                    key={`${mes}-gastos`}
-                    modo="gastos"
-                    nombreMes={etiquetaMes(mes, locale)}
-                    dias={serieDiaria(filas, mes, hoy)}
-                  />
-                )}
-              </EstadoConsulta>
-              <EstadoConsulta datos={metodos.data} {...estado(metodos)}>
-                {(ms) => <MetodosPago metodos={ms} className="h-full" />}
-              </EstadoConsulta>
-            </div>
+            {/* Gasto por día y métodos de pago, cada uno a todo el ancho. */}
+            <EstadoConsulta datos={porDia.data} {...estado(porDia)}>
+              {(filas) => (
+                <GraficoDiario
+                  key={`${mes}-gastos`}
+                  modo="gastos"
+                  nombreMes={etiquetaMes(mes, locale)}
+                  dias={serieDiaria(filas, mes, hoy)}
+                  colores={colores}
+                />
+              )}
+            </EstadoConsulta>
+            <EstadoConsulta datos={metodos.data} {...estado(metodos)}>
+              {(ms) => <MetodosPago metodos={ms} />}
+            </EstadoConsulta>
           </>
         )}
 

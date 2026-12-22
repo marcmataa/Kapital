@@ -58,72 +58,65 @@ const DIAS = serieDiaria(FILAS, '2026-10-01', '2026-10-19');
 
 describe('GraficoDiario · gastos', () => {
   const pintar = () => renderConApp(<GraficoDiario dias={DIAS} modo="gastos" nombreMes="Octubre de 2026" />);
-  const lectura = () => normal(screen.getByTestId('lectura-diario').textContent);
+  const panel = () => normal(screen.getByTestId('panel-dia').textContent);
 
-  it('la lectura solo aparece al usar el gráfico; entonces lee hoy, provisional, con sus gastos (sin ingresos)', () => {
+  it('el panel fijo enseña hoy al cargar, con sus gastos (sin ingresos)', () => {
     pintar();
     expect(screen.getByRole('heading', { name: 'Gasto por día' })).toBeInTheDocument();
-    expect(screen.queryByTestId('lectura-diario')).not.toBeInTheDocument();
-    fireEvent.keyDown(screen.getByRole('slider'), { key: 'Shift' });
-    expect(lectura()).toContain('19 oct 2026 · hoy (provisional) · 12,35 €');
-    expect(lectura()).toContain('Gastos 12,35 € · Neto 12,35 €');
-    // El día y su dinero; qué se compró está en Movimientos.
-    expect(within(screen.getByTestId('lectura-diario')).queryByRole('list')).not.toBeInTheDocument();
-    expect(lectura()).not.toContain('Pan');
+    expect(panel()).toContain('19 de octubre');
+    expect(panel()).toContain('12,35 €');
+    expect(panel()).toContain('Pan');
+    expect(panel()).not.toContain('Nómina');
     const control = screen.getByRole('slider', { name: 'Día del gráfico' });
     expect(control).toHaveAttribute('aria-valuenow', '19');
     expect(control).toHaveAttribute('aria-valuemax', '31');
   });
 
-  it('con el teclado: día, gastos, devoluciones y neto (sin la lista de compras)', async () => {
+  it('con el teclado: movimientos de mayor a menor, devoluciones en negativo; «Sin gastos» y días futuros', async () => {
     pintar();
     const control = screen.getByRole('slider');
     control.focus();
     await userEvent.keyboard('{Home}{ArrowRight}{ArrowRight}');
     expect(control).toHaveAttribute('aria-valuenow', '3');
-    expect(lectura()).toContain('3 oct 2026 · 40,00 €');
-    // «Gastos X · Devoluciones −Y · Neto Z»: la devolución resta (decisión del usuario, §6).
-    expect(lectura()).toContain('Gastos 50,00 € · Devoluciones -10,00 € · Neto 40,00 €');
-    expect(lectura()).not.toContain('Cena');
-    expect(normal(control.getAttribute('aria-valuetext'))).toContain('Devoluciones -10,00 €');
-    expect(normal(control.getAttribute('aria-valuetext'))).not.toContain('Ana - cena');
+    expect(normal(control.getAttribute('aria-valuetext'))).toContain('3 oct 2026 · 40,00 €');
+    expect(screen.getAllByTestId('panel-dia-movimiento').map((li) => normal(li.textContent))).toEqual([
+      'Cena50,00 €',
+      'Ana - cena-10,00 €',
+    ]);
     await userEvent.keyboard('{ArrowRight}');
-    expect(lectura()).toBe('4 oct 2026 · 0,00 €Gastos 0,00 € · Neto 0,00 €');
+    expect(panel()).toContain('Sin gastos');
     await userEvent.keyboard('{End}');
-    expect(lectura()).toBe('31 oct 2026 · aún no ha llegado');
+    expect(panel()).toBe('31 de octubreaún no ha llegado');
   });
 
-  it('al mover el puntero (ratón o dedo) elige el día bajo él; la superficie solo deja el scroll vertical', () => {
+  it('al mover el puntero (ratón o dedo) elige el día bajo él y se queda al salir', () => {
     pintar();
     const superficie = screen.getByTestId('superficie-diario');
     expect(superficie).toHaveClass('touch-pan-y');
     conTamano(superficie, 310, 192);
     // 31 columnas de 10 px: x = 25 cae en la tercera (día 3).
     fireEvent.pointerMove(superficie, { clientX: 25, clientY: 100, pointerType: 'mouse' });
-    expect(lectura()).toContain('3 oct 2026 · 40,00 €');
+    expect(panel()).toContain('3 de octubre');
     fireEvent.pointerDown(superficie, { clientX: 305, clientY: 100, pointerType: 'touch' });
     expect(screen.getByRole('slider')).toHaveAttribute('aria-valuenow', '31');
     fireEvent.pointerMove(superficie, { clientX: -40, clientY: 100, pointerType: 'touch' });
     expect(screen.getByRole('slider')).toHaveAttribute('aria-valuenow', '1');
-    // Con el dedo la lectura se queda; con el ratón se va al salir.
-    fireEvent.pointerLeave(superficie, { pointerType: 'touch' });
-    expect(screen.getByTestId('lectura-diario')).toBeInTheDocument();
     fireEvent.pointerLeave(superficie, { pointerType: 'mouse' });
-    expect(screen.queryByTestId('lectura-diario')).not.toBeInTheDocument();
+    expect(panel()).toContain('1 de octubre');
   });
 });
 
 describe('GraficoDiario · ingresos', () => {
-  it('solo ingresos reales: ni barra, ni leyenda, ni lectura, ni nota de devoluciones', async () => {
+  it('solo ingresos reales: ni barra, ni leyenda, ni devoluciones', async () => {
     renderConApp(<GraficoDiario dias={DIAS} modo="ingresos" nombreMes="Octubre de 2026" />);
     expect(screen.getByRole('heading', { name: 'Ingresos por día · Octubre de 2026' })).toBeInTheDocument();
     // Fuera de la definición del (i) («las devoluciones no son ingresos»), nada de devoluciones.
     expect(within(screen.getByRole('slider')).queryByText(/[Dd]evoluci/)).not.toBeInTheDocument();
     expect(screen.getByRole('tooltip')).toHaveTextContent('Ingresos del periodo. Las devoluciones no son ingresos');
-    const lectura = () => normal(screen.getByTestId('lectura-diario').textContent);
-    fireEvent.keyDown(screen.getByRole('slider'), { key: 'Shift' });
-    expect(lectura()).toContain('19 oct 2026 · hoy (provisional) · 900,00 €');
-    expect(lectura()).not.toContain('Nómina');
+    const panel = () => normal(screen.getByTestId('panel-dia').textContent);
+    expect(panel()).toContain('900,00 €');
+    expect(panel()).toContain('Nómina');
+    expect(panel()).not.toContain('Pan');
     // Una sola barra por día (la del ingreso).
     const superficie = screen.getByTestId('superficie-diario');
     for (const dia of Array.from(superficie.children)) expect(dia.querySelectorAll('div').length).toBeLessThanOrEqual(1);
@@ -131,8 +124,8 @@ describe('GraficoDiario · ingresos', () => {
     control.focus();
     await userEvent.keyboard('{Home}{ArrowRight}{ArrowRight}');
     // Día 3: sin ingresos; su devolución no sale en esta vista.
-    expect(lectura()).toBe('3 oct 2026 · 0,00 €');
-    expect(normal(control.getAttribute('aria-valuetext'))).not.toMatch(/Devoluci|Ana/);
+    expect(panel()).toContain('Sin ingresos');
+    expect(panel()).not.toMatch(/Ana|Cena/);
   });
 });
 

@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   emparejar,
+  escalaDiaria,
+  lineasDia,
+  recortarLineas,
   fraccionEntre,
   porcentajeDe,
   repartirIngresos,
   serieDiaria,
 } from './agregaciones';
+import { aCentimos } from '@/shared/lib/dinero';
+import type { FilaDia } from './agregaciones';
 import { hayInteranual, mesesDisponibles, periodosComparacion, rangoInteranual, ultimosMeses } from './periodos';
 
 describe('periodosComparacion (sección 8: misma longitud)', () => {
@@ -218,3 +223,62 @@ describe('emparejar · orden', () => {
   });
 });
 
+
+describe('detalle del día (Gasto por día)', () => {
+  // Datos inventados. La devolución está vinculada a una compra de ese día (SQL la imputa allí).
+  const DIAS: FilaDia[] = [
+    {
+      fecha: '2026-12-01',
+      gastos: '447.77',
+      devoluciones: '0.00',
+      gasto_neto: '447.77',
+      ingresos: '0.00',
+      movimientos: [
+        { id: 'a', tipo: 'gasto', concepto: 'Alquiler', importe: '425.00' },
+        { id: 'b', tipo: 'gasto', concepto: 'Abono', importe: '20.00' },
+        { id: 'c', tipo: 'gasto', concepto: 'Propina', importe: '2.77' },
+      ],
+    },
+    {
+      fecha: '2026-12-12',
+      gastos: '131.61',
+      devoluciones: '30.00',
+      gasto_neto: '101.61',
+      ingresos: '50.00',
+      movimientos: [
+        { id: 'd', tipo: 'gasto', concepto: 'Luz', importe: '38.12' },
+        { id: 'e', tipo: 'devolucion', concepto: 'Devolución camiseta', importe: '30.00' },
+        { id: 'f', tipo: 'gasto', concepto: 'Camiseta', importe: '30.00' },
+        { id: 'g', tipo: 'gasto', concepto: 'Cine', importe: '18.00' },
+        { id: 'h', tipo: 'ingreso', concepto: 'Bizum', importe: '50.00' },
+        { id: 'i', tipo: 'gasto', concepto: 'Netflix', importe: '13.99' },
+        { id: 'j', tipo: 'gasto', concepto: 'Metro', importe: '12.37' },
+        { id: 'k', tipo: 'gasto', concepto: 'Café', importe: '9.75' },
+        { id: 'l', tipo: 'gasto', concepto: 'Pan', importe: '9.38' },
+      ],
+    },
+  ];
+  const suma = (importes: readonly string[]) => importes.reduce((s, v) => s + aCentimos(v), 0n);
+
+  it('los movimientos de cada día suman su total (gasto neto e ingresos)', () => {
+    for (const d of DIAS) {
+      expect(suma(lineasDia(d, 'gastos').map((l) => l.importe))).toBe(aCentimos(d.gasto_neto));
+      expect(suma(lineasDia(d, 'ingresos').map((l) => l.importe))).toBe(aCentimos(d.ingresos));
+    }
+  });
+
+  it('de mayor a menor, devoluciones en negativo; lo que no cabe, en «y n más» con su suma', () => {
+    const lineas = lineasDia(DIAS[1]!, 'gastos');
+    expect(lineas.map((l) => l.importe)).toEqual(['38.12', '30.00', '18.00', '13.99', '12.37', '9.75', '9.38', '-30.00']);
+    const { visibles, restantes, sumaRestantes } = recortarLineas(lineas, 5);
+    expect(visibles).toHaveLength(5);
+    expect(restantes).toBe(3);
+    expect(suma([...visibles.map((l) => l.importe), sumaRestantes])).toBe(aCentimos('101.61'));
+  });
+
+  it('escala real desde 0: 3 o 4 tramos redondos y el último por encima de la barra más alta', () => {
+    expect(escalaDiaria(['447.77', '101.61', null]).ticks).toEqual([0n, 15000n, 30000n, 45000n]);
+    expect(escalaDiaria(['90.00']).ticks).toEqual([0n, 2500n, 5000n, 7500n, 10000n]);
+    expect(escalaDiaria(['450.00']).max).toBeGreaterThan(45000n);
+  });
+});

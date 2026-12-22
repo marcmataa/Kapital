@@ -23,7 +23,7 @@ export function MetodosPago({ metodos, className }: { metodos: readonly GastoMet
     ordenados.length === 0 ? (
       <EmptyState titulo={t('metodos.vacio')} className="py-6" />
     ) : (
-      <ul aria-label={t('metodos.titulo')} className="flex flex-1 flex-col justify-between gap-3 text-sm sm:text-base">
+      <ul aria-label={t('metodos.titulo')} className="grid grid-cols-1 gap-3 text-sm sm:text-base lg:grid-cols-2 lg:gap-x-12">
         {ordenados.map((m) => (
           <li key={m.metodo ?? 'sin'} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_auto] items-center gap-x-3">
             <span className="truncate text-texto">{t(m.metodo === null ? 'metodo.sin' : `metodo.${m.metodo}`)}</span>
