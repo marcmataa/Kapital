@@ -46,7 +46,7 @@ export function TarjetaCambios({ datos, frases, className }: Props) {
           : t('cambios.tituloSinAnterior')
       }
       accion={
-        <Link to={`/estadisticas?mes=${datos.mes.slice(0, 7)}`} className="text-sm font-medium text-enlace hover:underline">
+        <Link to={`/estadisticas?mes=${datos.mes.slice(0, 7)}`} className="-my-3 inline-flex min-h-11 items-center text-sm font-medium text-enlace hover:underline">
           {t('cambios.verTodas')}
         </Link>
       }

@@ -340,7 +340,7 @@ function AnalisisListo({
       <div
         data-testid="rejilla-analisis"
         style={rejilla(conPlan)}
-        className="flex flex-col gap-4 sm:gap-5 lg:grid lg:[grid-template-areas:var(--areas-2)] lg:[grid-template-columns:var(--cols-2)] lg:[grid-template-rows:var(--filas-2)] min-[1700px]:[grid-template-areas:var(--areas-3)] min-[1700px]:[grid-template-columns:var(--cols-3)] min-[1700px]:[grid-template-rows:var(--filas-3)] [&>*]:min-w-0"
+        className="flex flex-col gap-4 sm:gap-5 lg:grid lg:[grid-template-areas:var(--areas-2)] lg:[grid-template-columns:var(--cols-2)] lg:[grid-template-rows:var(--filas-2)] min-[106.25rem]:[grid-template-areas:var(--areas-3)] min-[106.25rem]:[grid-template-columns:var(--cols-3)] min-[106.25rem]:[grid-template-rows:var(--filas-3)] [&>*]:min-w-0"
       >
         <TarjetaResultado datos={datos} meses={meses} className="max-lg:order-1 lg:[grid-area:re]" />
         <div className={cx(PILA, 'lg:[grid-area:c1]')}>

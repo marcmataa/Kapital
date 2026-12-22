@@ -42,7 +42,7 @@ export function AppLayout() {
         className={cx(
           'mx-auto w-full max-w-contenido min-w-0 flex-1',
           // Análisis: tres columnas desde 1700 px, con el contenido hasta 1640 px.
-          pathname.startsWith('/analisis') && 'min-[1700px]:max-w-[calc(1640px+5rem)]',
+          pathname.startsWith('/analisis') && 'min-[106.25rem]:max-w-[calc(1640px+5rem)]',
           'px-4 pt-[calc(var(--alto-header-movil)+env(safe-area-inset-top)+1rem)] pb-[calc(var(--alto-bottom-nav)+max(0px,calc(env(safe-area-inset-bottom)-14px))+2rem)] focus:outline-none sm:px-6 lg:px-10 lg:pt-8 lg:pb-10',
         )}
       >
