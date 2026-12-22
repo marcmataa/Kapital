@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { Fragment, useSyncExternalStore, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { skipToken } from '@reduxjs/toolkit/query/react';
 import { AlertTriangle, Clock } from 'lucide-react';
@@ -11,7 +11,6 @@ import { fechaEnZona, finDeMes, formatearDiaMes, inicioDeMes, sumarMeses } from 
 import { Button, Card, EmptyState, Spinner } from '@/shared/ui';
 import { SelectorMes } from '@/features/inicio/components/SelectorMes';
 import { useInicioResumenQuery } from '@/features/inicio/api/inicioApi';
-import { cx } from '@/shared/lib/cx';
 import { useAnalisisObtenerQuery, type AnalisisDetalle } from '../api/analisisApi';
 import { BotonGenerar } from '../components/BotonGenerar';
 import { LineaPatrimonio } from '../components/LineaPatrimonio';
@@ -233,31 +232,47 @@ function SinAnalisis({
   );
 }
 
-/** Desde aquí, tres columnas (1700 px; en rem para que gane a `lg` en la cascada). */
+type Disposicion = 'una' | 'dos' | 'tres';
+
+/** 1024 px y 1700 px (en rem, como los breakpoints de Tailwind). */
+const DOS_COLUMNAS = '(min-width: 64rem)';
 const TRES_COLUMNAS = '(min-width: 106.25rem)';
 
+function suscribirAnchos(aviso: () => void): () => void {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => undefined;
+  const consultas = [window.matchMedia(DOS_COLUMNAS), window.matchMedia(TRES_COLUMNAS)];
+  consultas.forEach((m) => m.addEventListener('change', aviso));
+  return () => consultas.forEach((m) => m.removeEventListener('change', aviso));
+}
+
+function disposicionActual(): Disposicion {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return 'una';
+  if (window.matchMedia(TRES_COLUMNAS).matches) return 'tres';
+  return window.matchMedia(DOS_COLUMNAS).matches ? 'dos' : 'una';
+}
+
+/** Columnas según el ancho; sin matchMedia (tests), una. */
+function useDisposicion(): Disposicion {
+  return useSyncExternalStore(suscribirAnchos, disposicionActual, () => 'una');
+}
+
 /**
- * Rejilla por filas: ninguna tarjeta se estira. En cada columna, la primera tarjeta va arriba de su
- * fila y la segunda abajo de la suya, así el espacio sobrante queda entre las dos (no dentro de
- * ninguna) y las columnas acaban a la misma altura.
- * - Menos de 1024 px: una columna; `order` da el orden resultado, objetivos, qué cambió, plan,
- *   mayores gastos, patrimonio.
- * - 1024–1699 px: qué cambió y objetivos | plan y mayores gastos; patrimonio debajo, a lo ancho.
+ * Columnas independientes (cada una, flex vertical con separación fija): ninguna fila se comparte
+ * entre columnas. Las tarjetas de cada columna crecen a partes iguales, así la diferencia con la
+ * columna más alta se reparte entre las de la más corta y todas acaban a la vez. Cada tarjeta está
+ * una sola vez en el DOM y su orden es el visual (teclado incluido).
+ * - Menos de 1024 px: una columna: resultado, objetivos, qué cambió, plan, mayores gastos, patrimonio.
+ * - 1024–1699 px: qué cambió, objetivos y patrimonio (desplegado) | plan y mayores gastos.
  * - Desde 1700 px: qué cambió y patrimonio (desplegado) | mayores gastos y objetivos | plan.
  */
-function rejilla(conPlan: boolean): CSSProperties {
-  const filas = (cols: string[][]) => cols.map((f) => `'${f.join(' ')}'`).join(' ');
-  const ancho = (n: number) => `repeat(${n}, minmax(0, 1fr))`;
-  return {
-    '--cols-2': ancho(2),
-    '--cols-3': ancho(conPlan ? 3 : 2),
-    '--areas-2': conPlan
-      ? filas([['re', 're'], ['ca', 'pl'], ['ob', 'mg'], ['pa', 'pa']])
-      : filas([['re', 're'], ['ca', 'mg'], ['ob', 'mg'], ['pa', 'pa']]),
-    '--areas-3': conPlan
-      ? filas([['re', 're', 're'], ['ca', 'mg', 'pl'], ['pa', 'ob', 'pl']])
-      : filas([['re', 're'], ['ca', 'mg'], ['pa', 'ob']]),
-  } as CSSProperties;
+function columnasDe(
+  disposicion: Exclude<Disposicion, 'una'>,
+  t: { cambios: ReactNode; objetivos: ReactNode; plan: ReactNode | null; mayores: ReactNode; patrimonio: ReactNode },
+): ReactNode[][] {
+  if (disposicion === 'dos') {
+    return [[t.cambios, t.objetivos, t.patrimonio], t.plan === null ? [t.mayores] : [t.plan, t.mayores]];
+  }
+  return [[t.cambios, t.patrimonio], [t.mayores, t.objetivos], ...(t.plan === null ? [] : [[t.plan]])];
 }
 
 function AnalisisListo({
@@ -297,6 +312,18 @@ function AnalisisListo({
 
   const plan = estadoPlan(mes, hoy);
   const conPlan = plan === 'editable' || contenido.plan.length > 0 || (objetivos.data ?? []).some((o) => o.mes_plan === mesPlan);
+  const disposicion = useDisposicion();
+  const cambios = <TarjetaCambios datos={datos} frases={contenido.cambios[idioma]} />;
+  const objetivosMes = <TarjetaObjetivosMes mes={mes} objetivos={datos.objetivos} />;
+  const tarjetaPlan = conPlan ? (
+    <TarjetaPlan mes={mes} propuestas={contenido.plan} categoriasMes={datos.categorias} balance={datos.resumen.balance} estado={plan} hoy={hoy} />
+  ) : null;
+  const mayores = <TarjetaMayoresGastos mes={mes} />;
+  const patrimonio = <LineaPatrimonio variacion={datos.variacion} abierta={disposicion !== 'una'} />;
+  const columnas =
+    disposicion === 'una'
+      ? []
+      : columnasDe(disposicion, { cambios, objetivos: objetivosMes, plan: tarjetaPlan, mayores, patrimonio });
   const regenerar = (discreto: boolean) => (
     <BotonGenerar mes={mes} modo="regenerar" regeneraciones={analisis.regeneraciones} discreto={discreto} />
   );
@@ -333,34 +360,30 @@ function AnalisisListo({
         </p>
       )}
 
-      <div
-        data-testid="rejilla-analisis"
-        style={rejilla(conPlan)}
-        className="flex flex-col gap-4 sm:gap-5 lg:grid lg:[grid-template-areas:var(--areas-2)] lg:[grid-template-columns:var(--cols-2)] min-[106.25rem]:[grid-template-areas:var(--areas-3)] min-[106.25rem]:[grid-template-columns:var(--cols-3)] [&>*]:min-w-0"
-      >
-        <TarjetaResultado datos={datos} meses={meses} className="max-lg:order-1 lg:[grid-area:re]" />
-        <TarjetaCambios datos={datos} frases={contenido.cambios[idioma]} className="max-lg:order-3 lg:self-start lg:[grid-area:ca]" />
-        <TarjetaObjetivosMes mes={mes} objetivos={datos.objetivos} className="max-lg:order-2 lg:self-end lg:[grid-area:ob]" />
-        {conPlan && (
-          <TarjetaPlan
-            mes={mes}
-            propuestas={contenido.plan}
-            categoriasMes={datos.categorias}
-            balance={datos.resumen.balance}
-            estado={plan}
-            hoy={hoy}
-            className="max-lg:order-4 lg:self-start lg:[grid-area:pl]"
-          />
+      <div data-testid="rejilla-analisis" className="flex flex-col gap-4 sm:gap-5">
+        <TarjetaResultado datos={datos} meses={meses} />
+        {disposicion === 'una' ? (
+          <>
+            {objetivosMes}
+            {cambios}
+            {tarjetaPlan}
+            {mayores}
+            {patrimonio}
+          </>
+        ) : (
+          <div
+            className="grid gap-5"
+            style={{ gridTemplateColumns: `repeat(${columnas.length}, minmax(0, 1fr))` }}
+          >
+            {columnas.map((col, n) => (
+              <div key={n} data-testid="columna-analisis" className="flex min-w-0 flex-col gap-5 [&>*]:grow">
+                {col.map((tarjeta, i) => (
+                  <Fragment key={i}>{tarjeta}</Fragment>
+                ))}
+              </div>
+            ))}
+          </div>
         )}
-        <TarjetaMayoresGastos
-          mes={mes}
-          className={cx('max-lg:order-5 lg:[grid-area:mg] min-[106.25rem]:self-start', conPlan ? 'lg:self-end' : 'lg:self-start')}
-        />
-        <LineaPatrimonio
-          variacion={datos.variacion}
-          abiertaSi={TRES_COLUMNAS}
-          className="max-lg:order-6 lg:[grid-area:pa] min-[106.25rem]:self-end"
-        />
       </div>
 
       {!cambiado && <div className="flex justify-end">{regenerar(true)}</div>}

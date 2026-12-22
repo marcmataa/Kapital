@@ -224,6 +224,10 @@ describe('validarContenido: frases y plan contra los datos reales', () => {
     expect(c?.cambios).toEqual([{ categoria: 'Viajes', texto: 'El vuelo de Vueling (300 €).' }]);
     const otraCausa = validarContenido(respuesta([ahorro('100')], [{ categoria: 'Viajes', texto: 'Por un hotel en Roma.' }]), datosAnalisisSchema.parse(d));
     expect(otraCausa?.cambios).toEqual([]);
+    // Una bajada nunca se redacta con la frase de la IA (la app pone «En {mes} hubo un gasto de…»).
+    const db = datosBase();
+    db['causas_cambios'] = [{ categoria: 'Viajes', sentido: 'baja', descripcion: 'Vueling', importe: '300.00' }];
+    expect(validarContenido(respuesta([ahorro('100')], [{ categoria: 'Viajes', texto: 'Ha bajado por Vueling.' }]), datosAnalisisSchema.parse(db))?.cambios).toEqual([]);
     const vacia = validarContenido(respuesta([ahorro('100')], [{ categoria: 'Viajes', texto: 'Un aumento notable por Vueling.' }]), datosAnalisisSchema.parse(d));
     expect(vacia?.cambios).toEqual([]);
   });

@@ -119,4 +119,6 @@ export default {
   'plan.superado': 'Superat',
   'plan.noAlcanzado': 'No assolit',
   'plan.noAceptado': 'No acceptat',
+  'cambios.soloEste': '{compras} aquest mes; a {mes} no vas gastar res.',
+  'cambios.soloAnterior': 'A {mes} vas gastar {importe}; aquest mes, res.',
 } satisfies Traduccion<typeof es>;

@@ -118,4 +118,6 @@ export default {
   'plan.superado': 'Superado',
   'plan.noAlcanzado': 'No alcanzado',
   'plan.noAceptado': 'No aceptado',
+  'cambios.soloEste': '{compras} este mes; en {mes} no gastaste nada.',
+  'cambios.soloAnterior': 'En {mes} gastaste {importe}; este mes, nada.',
 } as const satisfies Mensajes;

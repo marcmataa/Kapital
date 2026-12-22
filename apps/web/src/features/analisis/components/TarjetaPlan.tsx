@@ -253,6 +253,62 @@ function ObjetivoPlan({ item, mes, mesPlan, categoriasMes, balance, gastadoPlan,
   };
   const error = estadoAceptar.isError || estadoEliminar.isError;
 
+  // Aceptado en el plan en curso: dos líneas (~90 px). Nombre e importe; «Llevas», «En tu plan» y Editar.
+  const compacto = !terminado && item.aceptado && !editando;
+  const llevas =
+    editable && limite && gastadoPlan !== null ? (
+      <p data-testid="llevas-plan" className={cx('cifras text-sm font-medium', superado ? 'text-negativo' : 'text-texto')}>
+        {t('plan.llevas', { importe: euros(gastadoPlan) })}
+      </p>
+    ) : null;
+
+  if (compacto) {
+    return (
+      <li data-testid="objetivo-plan" className="flex flex-col gap-1 rounded-2xl border border-acento bg-superficie px-4 pt-2.5 pb-1">
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="min-w-0 truncate font-semibold text-texto">{titulo}</p>
+          <span className="cifras shrink-0 text-lg font-semibold text-texto">
+            {formatearEuros(item.existente?.importe ?? importe, locale, { sinCentimosSiRedondo: true })}
+          </span>
+        </div>
+        <div className="flex min-h-11 items-center gap-3">
+          <div className="min-w-0 flex-1">{llevas}</div>
+          <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-acento">
+            <Check aria-hidden="true" className="size-4" />
+            {t(item.origen === 'propio' ? 'plan.creadoPorTi' : 'plan.enTuPlan')}
+          </span>
+          {editable && (
+            <Button
+              variante="fantasma"
+              tamano="sm"
+              onClick={() => {
+                setImporte(item.existente?.importe ?? importe);
+                setEditando(true);
+              }}
+              aria-label={`${t('plan.editar')}: ${titulo}`}
+              className="-mr-2 min-h-11 shrink-0 px-2 text-apagado"
+            >
+              {t('plan.editar')}
+            </Button>
+          )}
+        </div>
+        {superado && (
+          <p data-testid="ya-superado" className="flex items-start gap-1.5 pb-2 text-sm text-negativo">
+            <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            <span>
+              <span className="font-semibold">{t('plan.yaSuperado')}</span> {t('plan.sugerirAjuste')}
+            </span>
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="pb-2 text-sm text-negativo">
+            {t('plan.error')}
+          </p>
+        )}
+      </li>
+    );
+  }
+
   return (
     <li
       data-testid="objetivo-plan"
@@ -265,11 +321,7 @@ function ObjetivoPlan({ item, mes, mesPlan, categoriasMes, balance, gastadoPlan,
         <div className="min-w-0 flex-1">
           <p className="font-semibold text-texto">{titulo}</p>
           {contexto !== null && !terminado && <p className="text-sm text-apagado">{contexto}</p>}
-          {editable && limite && gastadoPlan !== null && (
-            <p data-testid="llevas-plan" className={cx('cifras text-sm font-medium', superado ? 'text-negativo' : 'text-texto')}>
-              {t('plan.llevas', { importe: euros(gastadoPlan) })}
-            </p>
-          )}
+          {llevas}
           {final !== null && (
             <p className="cifras text-sm text-apagado">
               {t(limite ? 'plan.gastoFinal' : 'plan.ahorroFinal', { importe: euros(final) })}
@@ -324,28 +376,6 @@ function ObjetivoPlan({ item, mes, mesPlan, categoriasMes, balance, gastadoPlan,
                   ? t('plan.noAlcanzado')
                   : t('plan.enTuPlan')}
         </p>
-      )}
-
-      {!terminado && item.aceptado && !editando && (
-        <div className="flex items-center justify-between gap-2">
-          <span className="flex items-center gap-1.5 font-semibold text-acento">
-            <Check aria-hidden="true" className="size-4" />
-            {t('plan.enTuPlan')}
-          </span>
-          {editable && (
-            <Button
-              variante="fantasma"
-              onClick={() => {
-                setImporte(item.existente?.importe ?? importe);
-                setEditando(true);
-              }}
-              aria-label={`${t('plan.editar')}: ${titulo}`}
-              className="text-apagado"
-            >
-              {t('plan.editar')}
-            </Button>
-          )}
-        </div>
       )}
 
       {editable && editando && (

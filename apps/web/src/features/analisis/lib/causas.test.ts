@@ -36,4 +36,19 @@ describe('causas de «Qué cambió» (punto 1)', () => {
     expect(fraseValida('Compraste en Zaragoza.', causa)).toBe(false);
     expect(fraseValida('Una compra en Zara.', null)).toBe(false);
   });
+
+  it('noviembre 2026: una bajada nunca se atribuye con la frase guardada de la IA', () => {
+    // Deporte bajó 27,15 €; el pádel (33,21 €) fue el 27 de octubre y no se repite en noviembre.
+    const gastos = [
+      g('2026-10-27', '33.21', 'Pádel Indoor Chamartín'),
+      g('2026-10-16', '31.45', 'Myprotein'),
+      g('2026-11-27', '33.37', 'Myprotein'),
+      g('2026-11-08', '32.59', 'Decathlon'),
+    ];
+    const r = causaCategoria('-27.15', '2026-11-01', gastos);
+    expect(r.causa).toEqual({ sentido: 'baja', descripcion: 'Pádel Indoor Chamartín', importe: '33.21' });
+    expect(fraseValida('Ha bajado por un gasto en Pádel Indoor Chamartín: 33,21 €.', r.causa)).toBe(false);
+    // Nunca un gasto del mes analizado explica una bajada, aunque sea el mayor.
+    expect(causaCategoria('-27.15', '2026-11-01', [g('2026-11-02', '90.00', 'Pádel Indoor Chamartín')]).causa).toBeNull();
+  });
 });

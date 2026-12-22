@@ -69,8 +69,12 @@ function escapar(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** La frase de la IA vale solo si nombra la causa (palabra entera) y no usa palabras vacías. */
+/**
+ * La frase de la IA vale solo para una subida, si nombra la causa (palabra entera) y no usa
+ * palabras vacías. Las bajadas las redacta siempre la app: las frases guardadas las atribuían a
+ * un gasto («Ha bajado por un gasto en…») como si fuera del mes analizado.
+ */
 export function fraseValida(frase: string, causa: Causa | null): boolean {
-  if (causa === null || PALABRAS_VACIAS.test(frase)) return false;
+  if (causa?.sentido !== 'sube' || PALABRAS_VACIAS.test(frase)) return false;
   return new RegExp(`(^|[^\\p{L}\\p{N}])${escapar(normal(causa.descripcion))}($|[^\\p{L}\\p{N}])`, 'u').test(normal(frase));
 }

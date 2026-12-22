@@ -148,7 +148,9 @@ export function validarContenido(
     // Causa concreta: la frase nombra uno de los mayores gastos de esa categoría.
     // Solo con la causa decidida en código para esa categoría, y nombrándola.
     const causa = datos.causas_cambios.find((m) => m.categoria === nombre);
-    if (causa === undefined || !menciona(c.texto, causa.descripcion)) continue;
+    // Las bajadas las redacta siempre la app («En {mes} hubo un gasto de…»): la frase de la IA
+    // podía atribuirlas a un gasto como si fuera del mes analizado.
+    if (causa === undefined || causa.sentido !== 'sube' || !menciona(c.texto, causa.descripcion)) continue;
     comentadas.add(nombre);
     cambios.push({ categoria: nombre, texto: c.texto });
   }

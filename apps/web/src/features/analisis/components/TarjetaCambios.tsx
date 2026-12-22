@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { useListarCategoriasQuery } from '@/shared/api/catalogos';
 import { useColorCategoriaCatalogo, useNombreCategoriaCatalogo } from '@/shared/hooks/useNombreCategoria';
 import { useT } from '@/shared/i18n';
-import { formatearEuros } from '@/shared/lib/dinero';
+import { aCentimos, formatearEuros } from '@/shared/lib/dinero';
 import { cx } from '@/shared/lib/cx';
 import { finDeMes, sumarMeses } from '@/shared/lib/fechas';
 import { Card } from '@/shared/ui';
@@ -55,7 +55,12 @@ export function TarjetaCambios({ datos, frases, className }: Props) {
     if (gastos.data === undefined) return gastos.isError ? deA : null;
     const id = ids.get(c.nombre);
     const r: CausaCategoria = causaCategoria(c.diferencia, datos.mes, gastos.data.filter((g) => g.categoria_id === id));
-    if (r.causa === null) return t('cambios.deACompras', { antes: euros(c.gasto_anterior), ahora: euros(c.gasto), actual: compras(r.compras), anterior: String(r.comprasAnterior) });
+    if (r.causa === null) {
+      // Uno de los dos meses a 0 €: sin «De 0,00 € a…».
+      if (aCentimos(c.gasto_anterior) === 0n) return t('cambios.soloEste', { compras: compras(r.compras), mes: mesAnterior });
+      if (aCentimos(c.gasto) === 0n) return t('cambios.soloAnterior', { mes: mesAnterior, importe: euros(c.gasto_anterior) });
+      return t('cambios.deACompras', { antes: euros(c.gasto_anterior), ahora: euros(c.gasto), actual: compras(r.compras), anterior: String(r.comprasAnterior) });
+    }
     const ia = frases.find((f) => f.categoria === c.nombre)?.texto;
     if (ia !== undefined && fraseValida(ia, r.causa)) return ia;
     return t(r.causa.sentido === 'sube' ? 'cambios.causaSube' : 'cambios.causaBaja', {
