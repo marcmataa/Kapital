@@ -52,7 +52,11 @@ function esSeccion(valor: string | undefined): valor is SeccionConfig {
   return (SECCIONES as readonly string[]).includes(valor ?? '');
 }
 
-/** Catálogos que usan las secciones; un solo sitio para el spinner y el error de carga. */
+/**
+ * Catálogos que usan las secciones; un solo sitio para el spinner y el error de carga.
+ * Los objetivos van aparte: si fallan, solo se resiente lo que los usa (no bancos, efectivo,
+ * categorías ni cuenta).
+ */
 function useCatalogos() {
   const cuentas = useListarCuentasQuery();
   const categorias = useListarCategoriasQuery();
@@ -61,31 +65,47 @@ function useCatalogos() {
     cuentas: cuentas.data ?? [],
     categorias: categorias.data ?? [],
     objetivos: objetivos.data ?? [],
-    cargando: cuentas.isLoading || categorias.isLoading || objetivos.isLoading,
-    error: cuentas.isError || categorias.isError || objetivos.isError,
+    cargando: cuentas.isLoading || categorias.isLoading,
+    error: cuentas.isError || categorias.isError,
     reintentar: () => {
       if (cuentas.isError) void cuentas.refetch();
       if (categorias.isError) void categorias.refetch();
-      if (objetivos.isError) void objetivos.refetch();
     },
+    objetivosCargando: objetivos.isLoading,
+    objetivosError: objetivos.isError,
+    reintentarObjetivos: () => void objetivos.refetch(),
   };
 }
 
-function ConCatalogos({ catalogos, children }: { catalogos: ReturnType<typeof useCatalogos>; children: ReactNode }) {
+function ConCatalogos({
+  catalogos,
+  conObjetivos = false,
+  children,
+}: {
+  catalogos: ReturnType<typeof useCatalogos>;
+  conObjetivos?: boolean;
+  children: ReactNode;
+}) {
   const t = useT('configuracion');
   const tc = useT('common');
-  if (catalogos.cargando) {
+  const cargando = catalogos.cargando || (conObjetivos && catalogos.objetivosCargando);
+  const error = catalogos.error || (conObjetivos && catalogos.objetivosError);
+  const reintentar = () => {
+    catalogos.reintentar();
+    if (conObjetivos && catalogos.objetivosError) catalogos.reintentarObjetivos();
+  };
+  if (cargando) {
     return (
       <Card className="flex justify-center">
         <Spinner />
       </Card>
     );
   }
-  if (catalogos.error) {
+  if (error) {
     return (
       <Card role="alert" className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-negativo">{t('error.carga')}</p>
-        <Button variante="secundario" tamano="sm" onClick={catalogos.reintentar}>
+        <Button variante="secundario" tamano="sm" onClick={reintentar}>
           {tc('accion.reintentar')}
         </Button>
       </Card>
@@ -121,7 +141,7 @@ function MenuMovil({ catalogos }: { catalogos: ReturnType<typeof useCatalogos> }
     bancos: cargando ? '' : String(cuentas.filter((c) => c.tipo === 'banco' && c.fecha_cierre === null).length),
     efectivo: efectivo?.valor == null ? '' : formatearEuros(efectivo.valor, locale),
     categorias: cargando ? '' : String(categorias.filter((c) => !c.archivada).length),
-    objetivos: cargando ? '' : String(objetivos.length),
+    objetivos: cargando || catalogos.objetivosCargando || catalogos.objetivosError ? '' : String(objetivos.length),
     apariencia: tc(NOMBRE_TEMA[tema]),
     idioma: tc(NOMBRE_IDIOMA[idioma]),
   };
@@ -215,7 +235,7 @@ function Seccion({ seccion, catalogos }: { seccion: SeccionConfig; catalogos: Re
       );
     case 'objetivos':
       return (
-        <ConCatalogos catalogos={catalogos}>
+        <ConCatalogos catalogos={catalogos} conObjetivos>
           <TarjetaObjetivos categorias={categorias} objetivos={objetivos} />
         </ConCatalogos>
       );
@@ -252,7 +272,15 @@ export default function PaginaConfiguracion() {
       <SeccionIdioma />
       <ConCatalogos catalogos={catalogos}>
         <SeccionBancos cuentas={catalogos.cuentas} />
-        <SeccionResumen cuentas={catalogos.cuentas} categorias={catalogos.categorias} objetivos={catalogos.objetivos} />
+        <SeccionResumen
+          cuentas={catalogos.cuentas}
+          categorias={catalogos.categorias}
+          tarjetaObjetivos={
+            <ConCatalogos catalogos={catalogos} conObjetivos>
+              <TarjetaObjetivos categorias={catalogos.categorias} objetivos={catalogos.objetivos} />
+            </ConCatalogos>
+          }
+        />
       </ConCatalogos>
       <SeccionAtajo />
       {/* items-start: Apariencia mide lo suyo, sin estirarse hasta la altura de Cuenta (F19). */}

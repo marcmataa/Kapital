@@ -107,8 +107,8 @@ describe('seguridad', () => {
 });
 
 describe('orden', () => {
-  it('es la última migración', () => {
-    expect(MIGRACIONES.at(-1)).toBe(MIGRACION_FILTRO_VARIOS_TIPOS);
+  it('está registrada en orden (justo antes de 20261221000000_objetivos_plan)', () => {
+    expect(MIGRACIONES.at(-2)).toBe(MIGRACION_FILTRO_VARIOS_TIPOS);
   });
 });
 

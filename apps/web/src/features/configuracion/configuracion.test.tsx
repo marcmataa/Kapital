@@ -26,12 +26,15 @@ const db = vi.hoisted(() => ({
   invoke: vi.fn(),
   /** Respuesta para escrituras (update/insert); por defecto, éxito. */
   escribir: vi.fn(),
+  /** Tablas cuyas lecturas fallan (p. ej. una columna que aún no existe en la base). */
+  fallan: new Set<string>(),
 }));
 
 vi.mock('@/shared/lib/supabase', () => {
   const desde = (tabla: string) => {
     const reg: Llamada = { tabla, op: '', filtros: [] };
     const responder = (): Respuesta => {
+      if (reg.op === 'select' && db.fallan.has(tabla)) return { data: null, error: { code: '42703', message: 'x' } };
       if (reg.op === 'select') return { data: db.datos[tabla] ?? [], error: null };
       return (db.escribir(reg) as Respuesta | undefined) ?? { data: null, error: null };
     };
@@ -211,7 +214,24 @@ beforeEach(() => {
   db.rpc.mockReset();
   db.invoke.mockReset();
   db.llamadas = [];
+  db.fallan.clear();
   preparar();
+});
+
+/* ------------------------------------------------------------------ Carga */
+
+describe('Carga', () => {
+  it('si fallan los objetivos, solo falla su tarjeta: bancos, efectivo, categorías y cuenta cargan', async () => {
+    db.fallan.add('objetivos');
+    renderPagina();
+    expect(await screen.findByRole('heading', { name: 'Mis bancos' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Efectivo' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Categorías' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Cuenta' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Objetivos' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se han podido cargar tus datos.');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+  });
 });
 
 /* ------------------------------------------------------------------ Idioma */

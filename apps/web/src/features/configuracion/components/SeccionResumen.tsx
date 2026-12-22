@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { Categoria, Cuenta, Objetivo } from '@/shared/api/catalogos';
 import { useNombreCategoria } from '@/shared/hooks/useNombreCategoria';
 import { useIdioma, useT } from '@/shared/i18n';
@@ -92,13 +92,20 @@ export function TarjetaObjetivos({ categorias, objetivos }: Pick<Props, 'categor
   );
 }
 
-/** Tres tarjetas: efectivo (con acceso al ajuste), categorías y objetivos (se editan en hojas). */
-export function SeccionResumen({ cuentas, categorias, objetivos }: Props) {
+/**
+ * Tres tarjetas: efectivo (con acceso al ajuste), categorías y objetivos (se editan en hojas).
+ * La de objetivos llega hecha: carga aparte y su error no tumba las otras dos.
+ */
+export function SeccionResumen({
+  cuentas,
+  categorias,
+  tarjetaObjetivos,
+}: Pick<Props, 'cuentas' | 'categorias'> & { tarjetaObjetivos: ReactNode }) {
   return (
     <div className="grid gap-4 md:grid-cols-3">
       <TarjetaEfectivo cuentas={cuentas} />
       <TarjetaCategorias categorias={categorias} />
-      <TarjetaObjetivos categorias={categorias} objetivos={objetivos} />
+      {tarjetaObjetivos}
     </div>
   );
 }
