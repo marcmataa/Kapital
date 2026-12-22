@@ -56,7 +56,7 @@ export function TarjetaResultado({ datos, meses, className }: Props) {
     comparacion =
       d === 0n
         ? t('resultado.igual', { mes: mesAnterior })
-        : t(d > 0n ? 'resultado.mas' : 'resultado.menos', {
+        : t(d > 0n ? 'resultado.mejoro' : 'resultado.empeoro', {
             importe: marca('diferencia'),
             mes: mesAnterior,
           });
@@ -65,9 +65,7 @@ export function TarjetaResultado({ datos, meses, className }: Props) {
     porcentaje: { texto: formatearPorcentaje(resumen.ahorro_pct, locale), clase: 'text-positivo' },
     deMas: { texto: euros(resumen.balance.replace('-', '')), clase: 'text-negativo' },
     diferencia: {
-      texto: t(diferencia !== null && aCentimos(diferencia) < 0n ? 'resultado.importeMenos' : 'resultado.importeMas', {
-        importe: difTexto,
-      }),
+      texto: difTexto,
       clase: diferencia !== null && aCentimos(diferencia) < 0n ? 'text-negativo' : 'text-positivo',
     },
   };
@@ -107,9 +105,21 @@ export function TarjetaResultado({ datos, meses, className }: Props) {
         </p>
         <div className="mt-2 flex h-3 gap-1" aria-hidden="true">
           {barra.gastos > 0 && <span className="h-full rounded-full bg-gasto" style={{ width: `${barra.gastos}%` }} />}
-          {barra.balance > 0 && <span className="h-full rounded-full bg-ingreso" style={{ width: `${barra.balance}%` }} />}
-          {barra.gastos === 0 && barra.balance === 0 && <span className="h-full w-full rounded-full bg-superficie-3" />}
+          {barra.balance > 0 && <span className="h-full rounded-full bg-positivo" style={{ width: `${barra.balance}%` }} />}
+          {barra.exceso > 0 && (
+            <>
+              {/* Marca: aquí acaban los ingresos; lo que sigue es gasto por encima de ellos. */}
+              {barra.gastos > 0 && <span className="-my-1 w-0.5 shrink-0 rounded bg-texto" />}
+              <span className="h-full rounded-full bg-negativo" style={{ width: `${barra.exceso}%` }} />
+            </>
+          )}
+          {barra.gastos === 0 && barra.balance === 0 && barra.exceso === 0 && <span className="h-full w-full rounded-full bg-superficie-3" />}
         </div>
+        {barra.exceso > 0 && (
+          <p data-testid="exceso-resultado" className="cifras -mt-1 text-right text-sm font-semibold text-negativo">
+            {t('resultado.exceso', { importe: euros(resumen.balance.replace('-', '')) })}
+          </p>
+        )}
         <dl className="flex items-start justify-between gap-4">
           <div>
             <dt className="text-sm text-apagado">{t('resultado.gastaste')}</dt>
@@ -141,7 +151,7 @@ export function TarjetaResultado({ datos, meses, className }: Props) {
   );
 }
 
-/** Barras de balance por mes: hacia arriba en verde si es positivo, hacia abajo en rojo si no. */
+/** Barras de balance por mes: hacia arriba en positivo, hacia abajo en negativo (colores del tema, como sus cifras). */
 function GraficoBalance({ meses, actual }: { meses: { mes: string; balance: string }[]; actual: string }) {
   const locale = useLocale();
   const barras = barrasBalance(meses);
@@ -158,15 +168,15 @@ function GraficoBalance({ meses, actual }: { meses: { mes: string; balance: stri
               {!b.negativo && (
                 <>
                   <span className="sr-only">{importe}</span>
-                  <span className="w-3/5 max-w-16 rounded-t-md bg-ingreso" style={{ height: alto }} />
+                  <span className="w-3/5 max-w-16 rounded-t-md bg-positivo" style={{ height: alto }} />
                 </>
               )}
             </div>
             <div className="flex w-full flex-col items-center" style={{ height: ALTO + 22 }}>
               {b.negativo ? (
                 <>
-                  <span className="w-3/5 max-w-16 rounded-b-md bg-gasto/70" style={{ height: alto }} />
-                  <span aria-hidden="true" className="cifras mt-1 text-xs font-semibold whitespace-nowrap text-apagado">
+                  <span className="w-3/5 max-w-16 rounded-b-md bg-negativo" style={{ height: alto }} />
+                  <span aria-hidden="true" className="cifras mt-1 text-xs font-semibold whitespace-nowrap text-negativo">
                     {importe}
                   </span>
                   <span className="sr-only">{importe}</span>

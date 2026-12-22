@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { useNombreCategoriaCatalogo } from '@/shared/hooks/useNombreCategoria';
 import { useT } from '@/shared/i18n';
@@ -10,21 +11,27 @@ import type { ObjetivoAnalisis } from '../schemas/esquemas';
 
 const ETIQUETA = { cumplido: 'objetivos.cumplido', superado: 'objetivos.superado', no_alcanzado: 'objetivos.noAlcanzado' } as const;
 
-/** Objetivos que había en el mes analizado y si se cumplieron (snapshot del análisis). */
+/**
+ * Objetivos que había en el mes analizado y si se cumplieron (snapshot del análisis). En móvil se
+ * ven los no cumplidos y el resto tras «Ver todos».
+ */
 export function TarjetaObjetivosMes({ mes, objetivos, className }: { mes: string; objetivos: ObjetivoAnalisis[]; className?: string }) {
   const t = useT('analisis');
   const locale = useLocale();
   const nombreCategoria = useNombreCategoriaCatalogo();
+  const [todos, setTodos] = useState(false);
   const filas = objetivos
     .map((o) => ({ o, estado: estadoObjetivoMes(o) }))
     .filter((f): f is { o: ObjetivoAnalisis; estado: NonNullable<typeof f.estado> } => f.estado !== null);
   if (filas.length === 0) return null;
   const cumplidos = filas.filter((f) => f.estado === 'cumplido').length;
+  // Si todos se cumplieron, no hay nada que esconder.
+  const plegables = cumplidos < filas.length ? cumplidos : 0;
 
   return (
     <Card
       data-testid="objetivos-mes"
-      className={className}
+      className={cx('flex flex-col', className)}
       titulo={t('objetivos.titulo', { mes: mesEnFrase(mes, locale) })}
       accion={
         <span className="cifras text-sm font-semibold text-texto">
@@ -37,7 +44,11 @@ export function TarjetaObjetivosMes({ mes, objetivos, className }: { mes: string
           const ok = estado === 'cumplido';
           const Icono = ok ? Check : X;
           return (
-            <li key={`${o.tipo}-${o.categoria ?? ''}`} className="flex items-center gap-3 border-t border-borde py-2.5 first:border-t-0">
+            <li
+              key={`${o.tipo}-${o.categoria ?? ''}`}
+              data-testid="objetivo-mes"
+              className={cx('flex items-center gap-3 border-t border-borde py-2.5 first:border-t-0', ok && plegables > 0 && !todos && 'max-sm:hidden')}
+            >
               <span
                 aria-hidden="true"
                 className={cx('flex size-7 shrink-0 items-center justify-center rounded-lg', ok ? 'bg-positivo-suave text-positivo' : 'bg-negativo-suave text-negativo')}
@@ -54,6 +65,16 @@ export function TarjetaObjetivosMes({ mes, objetivos, className }: { mes: string
           );
         })}
       </ul>
+      {plegables > 0 && (
+        <button
+          type="button"
+          onClick={() => setTodos((v) => !v)}
+          aria-expanded={todos}
+          className="min-h-11 self-start text-sm font-medium text-enlace hover:underline sm:hidden"
+        >
+          {t(todos ? 'objetivos.verMenos' : 'objetivos.verTodos')}
+        </button>
+      )}
     </Card>
   );
 }

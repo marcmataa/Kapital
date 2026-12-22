@@ -77,7 +77,7 @@ export function TarjetaCambios({ datos, frases, className }: Props) {
                   <div aria-hidden="true" className="relative h-2 rounded-full bg-superficie-2">
                     <span className="absolute inset-y-[-3px] left-1/2 w-0.5 -translate-x-1/2 rounded bg-apagado" />
                     <span
-                      className={cx('absolute inset-y-0 rounded-full', c.menos ? 'right-1/2 bg-ingreso' : 'left-1/2 bg-gasto')}
+                      className={cx('absolute inset-y-0 rounded-full', c.menos ? 'right-1/2 bg-positivo' : 'left-1/2 bg-negativo')}
                       style={{ width: `${c.largo / 2}%` }}
                     />
                   </div>

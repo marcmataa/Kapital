@@ -11,6 +11,7 @@ import { fechaEnZona, finDeMes, formatearDiaMes, inicioDeMes, sumarMeses } from 
 import { Button, Card, EmptyState, Spinner } from '@/shared/ui';
 import { SelectorMes } from '@/features/inicio/components/SelectorMes';
 import { useInicioResumenQuery } from '@/features/inicio/api/inicioApi';
+import { cx } from '@/shared/lib/cx';
 import { useAnalisisObtenerQuery, type AnalisisDetalle } from '../api/analisisApi';
 import { BotonGenerar } from '../components/BotonGenerar';
 import { LineaPatrimonio } from '../components/LineaPatrimonio';
@@ -24,7 +25,7 @@ import { useAhora } from '../hooks/useAhora';
 import { useLocale } from '../hooks/useLocale';
 import { useSondeoAnalisis } from '../hooks/useSondeoAnalisis';
 import { accionAnalisis } from '../lib/acciones';
-import { estadoObjetivoMes, gastoCambiado, vecinosMes } from '../lib/analisisMes';
+import { estadoPlan, gastoCambiado, mesDelPlanActual, vecinosMes } from '../lib/analisisMes';
 import { diaMes, diaMesLargo, mesEnFrase } from '../lib/formato';
 import { esGenerable, inicioDeDatos, mesDeRuta, rutaDeMes } from '../lib/meses';
 import type { ContenidoAnalisis, DatosAnalisis } from '../schemas/esquemas';
@@ -74,6 +75,7 @@ function DetalleMes({ mes }: { mes: string }) {
   const descripcion = `${generado}${t('cabecera.proximo', { mes: mesEnFrase(mesActual, locale), fecha: diaMesLargo(sumarMeses(mesActual, 1), locale) })}`;
 
   let cuerpo;
+  let listo = false;
   if (isLoading) {
     cuerpo = (
       <div className="flex justify-center py-10">
@@ -141,6 +143,7 @@ function DetalleMes({ mes }: { mes: string }) {
       </Card>
     );
   } else {
+    listo = true;
     cuerpo = (
       <AnalisisListo
         analisis={analisis}
@@ -153,11 +156,15 @@ function DetalleMes({ mes }: { mes: string }) {
     );
   }
 
+  // El plan del mes en curso se edita aunque su análisis no esté generado: solo objetivos propios.
+  const planSinAnalisis = !listo && !isLoading && mes === mesDelPlanActual(hoy);
+
   return (
     <>
+      {/* Título y selector en la misma línea también en móvil: la descripción va debajo. */}
       <CabeceraPagina
         titulo={t('titulo')}
-        descripcion={descripcion}
+        compacta
         acciones={
           <SelectorMes
             fino
@@ -169,7 +176,11 @@ function DetalleMes({ mes }: { mes: string }) {
           />
         }
       />
+      <p className="mt-1 mb-6 text-sm text-apagado">{descripcion}</p>
       {cuerpo}
+      {planSinAnalisis && (
+        <TarjetaPlan mes={mes} propuestas={[]} categoriasMes={[]} balance={null} estado="editable" hoy={hoy} className="mt-4 sm:mt-5" />
+      )}
     </>
   );
 }
@@ -223,34 +234,35 @@ function SinAnalisis({
 }
 
 /**
- * Áreas de la rejilla. Menos de 1024 px: una columna en el orden del DOM (resultado, objetivos, qué
- * cambió, plan, mayores gastos, patrimonio). 1024–1699 px: dos columnas; desde 1700 px: tres. Cada
- * tarjeta estira hasta el final de su área: las columnas acaban igualadas, sin huecos.
+ * Rejilla por columnas (cada una es una pila de tarjetas: solo la última se estira, así no quedan
+ * huecos dentro de las demás y las columnas acaban igualadas).
+ * - Menos de 1024 px: una columna; las pilas desaparecen (display: contents) y `order` da el orden
+ *   resultado, objetivos, qué cambió, plan, mayores gastos, patrimonio.
+ * - 1024–1699 px: dos columnas: qué cambió y plan | mayores gastos y objetivos.
+ * - Desde 1700 px: tres: qué cambió | mayores gastos y objetivos | plan.
  */
-function rejilla(conObjetivos: boolean, conPlan: boolean): CSSProperties {
+function rejilla(conPlan: boolean): CSSProperties {
   const filas = (cols: string[][]) => cols.map((f) => `'${f.join(' ')}'`).join(' ');
   const ancho = (n: number) => `repeat(${n}, minmax(0, 1fr))`;
-  let dos: string[][];
-  let tres: string[][];
-  if (conObjetivos && conPlan) {
-    dos = [['ca', 'ob'], ['ca', 'pl'], ['ma', 'pl']];
-    tres = [['ca', 'ma', 'pl'], ['ca', 'ob', 'pl']];
-  } else if (conObjetivos || conPlan) {
-    const otro = conObjetivos ? 'ob' : 'pl';
-    dos = [['ca', otro], ['ma', otro]];
-    tres = [['ca', 'ma', otro]];
-  } else {
-    dos = [['ca', 'ma']];
-    tres = dos;
-  }
-  const n3 = tres[0]?.length ?? 2;
+  const n3 = conPlan ? 3 : 2;
   return {
     '--cols-2': ancho(2),
     '--cols-3': ancho(n3),
-    '--areas-2': filas([['re', 're'], ...dos, ['pa', 'pa']]),
-    '--areas-3': filas([Array<string>(n3).fill('re'), ...tres, Array<string>(n3).fill('pa')]),
+    '--areas-2': conPlan
+      ? filas([['re', 're'], ['c1', 'c2'], ['c3', 'c2'], ['pa', 'pa']])
+      : filas([['re', 're'], ['c1', 'c2'], ['pa', 'pa']]),
+    '--filas-2': conPlan ? 'auto auto 1fr auto' : 'auto 1fr auto',
+    '--areas-3': filas([
+      Array<string>(n3).fill('re'),
+      conPlan ? ['c1', 'c2', 'c3'] : ['c1', 'c2'],
+      Array<string>(n3).fill('pa'),
+    ]),
+    '--filas-3': 'auto 1fr auto',
   } as CSSProperties;
 }
+
+/** Pila de una columna desde 1024 px; en móvil, sus tarjetas pasan a la columna única. */
+const PILA = 'contents lg:flex lg:flex-col lg:gap-5 lg:[&>*:last-child]:flex-1';
 
 function AnalisisListo({
   analisis,
@@ -287,9 +299,8 @@ function AnalisisListo({
     { mes, balance: datos.resumen.balance },
   ];
 
-  const conObjetivos = datos.objetivos.some((o) => estadoObjetivoMes(o) !== null);
-  const conPlan = contenido.plan.length > 0 || (objetivos.data ?? []).some((o) => o.mes_plan === mesPlan);
-  const editable = mesPlan === inicioDeMes(hoy);
+  const plan = estadoPlan(mes, hoy);
+  const conPlan = plan === 'editable' || contenido.plan.length > 0 || (objetivos.data ?? []).some((o) => o.mes_plan === mesPlan);
   const regenerar = (discreto: boolean) => (
     <BotonGenerar mes={mes} modo="regenerar" regeneraciones={analisis.regeneraciones} discreto={discreto} />
   );
@@ -328,15 +339,31 @@ function AnalisisListo({
 
       <div
         data-testid="rejilla-analisis"
-        style={rejilla(conObjetivos, conPlan)}
-        className="flex flex-col gap-4 sm:gap-5 lg:grid lg:[grid-template-areas:var(--areas-2)] lg:[grid-template-columns:var(--cols-2)] min-[1700px]:[grid-template-areas:var(--areas-3)] min-[1700px]:[grid-template-columns:var(--cols-3)] [&>*]:min-w-0"
+        style={rejilla(conPlan)}
+        className="flex flex-col gap-4 sm:gap-5 lg:grid lg:[grid-template-areas:var(--areas-2)] lg:[grid-template-columns:var(--cols-2)] lg:[grid-template-rows:var(--filas-2)] min-[1700px]:[grid-template-areas:var(--areas-3)] min-[1700px]:[grid-template-columns:var(--cols-3)] min-[1700px]:[grid-template-rows:var(--filas-3)] [&>*]:min-w-0"
       >
-        <TarjetaResultado datos={datos} meses={meses} className="lg:[grid-area:re]" />
-        <TarjetaObjetivosMes mes={mes} objetivos={datos.objetivos} className="lg:[grid-area:ob]" />
-        <TarjetaCambios datos={datos} frases={contenido.cambios[idioma]} className="lg:[grid-area:ca]" />
-        <TarjetaPlan datos={datos} propuestas={contenido.plan} editable={editable} className="lg:[grid-area:pl]" />
-        <TarjetaMayoresGastos mes={mes} className="lg:[grid-area:ma]" />
-        <LineaPatrimonio variacion={datos.variacion} className="lg:[grid-area:pa]" />
+        <TarjetaResultado datos={datos} meses={meses} className="max-lg:order-1 lg:[grid-area:re]" />
+        <div className={cx(PILA, 'lg:[grid-area:c1]')}>
+          <TarjetaCambios datos={datos} frases={contenido.cambios[idioma]} className="max-lg:order-3" />
+        </div>
+        <div className={cx(PILA, 'lg:[grid-area:c2]')}>
+          <TarjetaMayoresGastos mes={mes} className="max-lg:order-5" />
+          <TarjetaObjetivosMes mes={mes} objetivos={datos.objetivos} className="max-lg:order-2" />
+        </div>
+        {conPlan && (
+          <div className={cx(PILA, 'lg:[grid-area:c3]')}>
+            <TarjetaPlan
+              mes={mes}
+              propuestas={contenido.plan}
+              categoriasMes={datos.categorias}
+              balance={datos.resumen.balance}
+              estado={plan}
+              hoy={hoy}
+              className="max-lg:order-4"
+            />
+          </div>
+        )}
+        <LineaPatrimonio variacion={datos.variacion} className="max-lg:order-6 lg:[grid-area:pa]" />
       </div>
 
       {!cambiado && <div className="flex justify-end">{regenerar(true)}</div>}

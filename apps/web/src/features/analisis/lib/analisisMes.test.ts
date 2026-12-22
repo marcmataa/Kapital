@@ -8,7 +8,9 @@ import {
   diferenciaBalance,
   estadoObjetivoMes,
   gastoCambiado,
+  estadoPlan,
   itemsPlan,
+  mesDelPlanActual,
   vecinosMes,
 } from './analisisMes';
 
@@ -33,15 +35,15 @@ describe('gastoCambiado', () => {
 
 describe('barraResultado', () => {
   it('reparte los ingresos entre gasto neto y lo que quedó', () => {
-    expect(barraResultado('1000.00', '875.00')).toEqual({ gastos: 87.5, balance: 12.5 });
+    expect(barraResultado('1000.00', '875.00')).toEqual({ gastos: 87.5, balance: 12.5, exceso: 0 });
   });
-  it('balance negativo o ingresos 0: la barra entera es gasto', () => {
-    expect(barraResultado('1000.00', '1200.00')).toEqual({ gastos: 100, balance: 0 });
-    expect(barraResultado('0.00', '50.00')).toEqual({ gastos: 100, balance: 0 });
-    expect(barraResultado('0.00', '0.00')).toEqual({ gastos: 0, balance: 0 });
+  it('gasto mayor que los ingresos: la barra acaba donde los ingresos y el resto es exceso', () => {
+    expect(barraResultado('1000.00', '1250.00')).toEqual({ gastos: 80, balance: 0, exceso: 20 });
+    expect(barraResultado('0.00', '50.00')).toEqual({ gastos: 0, balance: 0, exceso: 100 });
+    expect(barraResultado('0.00', '0.00')).toEqual({ gastos: 0, balance: 0, exceso: 0 });
   });
   it('gasto neto negativo (más devoluciones que gastos): todo queda', () => {
-    expect(barraResultado('100.00', '-20.00')).toEqual({ gastos: 0, balance: 100 });
+    expect(barraResultado('100.00', '-20.00')).toEqual({ gastos: 0, balance: 100, exceso: 0 });
   });
 });
 
@@ -101,15 +103,43 @@ describe('estadoObjetivoMes', () => {
 });
 
 describe('ajustarImporte', () => {
-  it('pasos de 10 € a múltiplos de 10, sin bajar de 10 €', () => {
-    expect(ajustarImporte('150.00', 1)).toBe('160.00');
-    expect(ajustarImporte('150.00', -1)).toBe('140.00');
+  it('pasos de 5 € a múltiplos de 5, sin bajar de 5 €', () => {
+    expect(ajustarImporte('150.00', 1)).toBe('155.00');
+    expect(ajustarImporte('150.00', -1)).toBe('145.00');
     expect(ajustarImporte('147.50', 1)).toBe('150.00');
-    expect(ajustarImporte('147.50', -1)).toBe('140.00');
-    expect(ajustarImporte('10.00', -1)).toBe('10.00');
-    expect(ajustarImporte('15.00', -1)).toBe('10.00');
+    expect(ajustarImporte('147.50', -1)).toBe('145.00');
     expect(ajustarImporte('5.00', -1)).toBe('5.00');
-    expect(ajustarImporte('5.00', 1)).toBe('10.00');
+    expect(ajustarImporte('7.00', -1)).toBe('5.00');
+    expect(ajustarImporte('3.00', -1)).toBe('3.00');
+    expect(ajustarImporte('3.00', 1)).toBe('5.00');
+  });
+});
+
+describe('plan del mes en curso (punto 4)', () => {
+  it('se edita desde el análisis del último mes cerrado', () => {
+    expect(mesDelPlanActual('2026-12-22')).toBe('2026-11-01');
+    expect(mesDelPlanActual('2027-01-01')).toBe('2026-12-01');
+    expect(estadoPlan('2026-11-01', '2026-12-22')).toBe('editable');
+  });
+  it('los planes de meses anteriores ya terminaron', () => {
+    expect(estadoPlan('2026-10-01', '2026-12-22')).toBe('terminado');
+    expect(estadoPlan('2025-11-01', '2026-12-22')).toBe('terminado');
+  });
+  it('los aceptados que no venían en la propuesta son propios', () => {
+    const r = itemsPlan(
+      [{ tipo: 'ahorro_mensual', categoria: null, clave: null, importe: '200.00' }],
+      [
+        { id: 'o1', tipo: 'ahorro_mensual', categoria_id: null, importe: '250.00', mes_plan: '2026-12-01' },
+        { id: 'o2', tipo: 'limite_categoria', categoria_id: 'c-ropa', importe: '60.00', mes_plan: '2026-12-01' },
+      ],
+      '2026-12-01',
+      () => null,
+      () => 'Ropa',
+    );
+    expect(r.map((i) => [i.tipo, i.origen, i.aceptado])).toEqual([
+      ['ahorro_mensual', 'ia', true],
+      ['limite_categoria', 'propio', true],
+    ]);
   });
 });
 

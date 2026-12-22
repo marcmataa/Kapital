@@ -48,7 +48,7 @@ export function TarjetaMayoresGastos({ mes, className }: { mes: string; classNam
                 >
                   <IconoCategoria categoria={g.categoria ?? undefined} />
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate font-semibold text-texto">{g.concepto}</span>
+                    <span className="line-clamp-2 font-semibold break-words text-texto sm:line-clamp-1">{g.concepto}</span>
                     <span className="truncate text-sm text-apagado">
                       <span className="cifras">{formatearDiaMes(g.fecha, locale)}</span>
                       {' · '}

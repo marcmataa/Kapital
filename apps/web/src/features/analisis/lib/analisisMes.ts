@@ -18,6 +18,19 @@ export function vecinosMes(mes: string, hoy: string, inicioDatos: string | null)
   };
 }
 
+/** Último mes cerrado: su análisis es el que edita el plan del mes en curso. */
+export function mesDelPlanActual(hoy: string): string {
+  return sumarMeses(inicioDeMes(hoy), -1);
+}
+
+/**
+ * Estado del plan que sale del análisis de `mes` (el plan es para el mes siguiente): editable si
+ * ese mes siguiente es el mes en curso; terminado si ya pasó.
+ */
+export function estadoPlan(mes: string, hoy: string): 'editable' | 'terminado' {
+  return mes === mesDelPlanActual(hoy) ? 'editable' : 'terminado';
+}
+
 /** ¿El gasto neto de hoy difiere del guardado en el análisis? (sin dato de hoy: no). */
 export function gastoCambiado(guardado: string, actual: string | null | undefined): boolean {
   return actual !== null && actual !== undefined && compararImportes(guardado, actual) !== 0;
@@ -31,15 +44,20 @@ function proporcion(parte: bigint, total: bigint): number {
 }
 
 /**
- * Barra gastos / ingresos del resultado: qué parte de los ingresos se fue en gasto neto (rojo) y
- * qué parte quedó (verde). Si se gastó todo o más, o no hubo ingresos, la barra entera es gasto.
+ * Barra gastos / ingresos del resultado. Si se gastó menos que lo ingresado, la escala son los
+ * ingresos: gasto y lo que quedó. Si se gastó más, la escala es el gasto: la parte cubierta por los
+ * ingresos (`gastos`, que acaba donde acaban los ingresos) y el exceso (`exceso`, en negativo).
  */
-export function barraResultado(ingresos: string, gastosNetos: string): { gastos: number; balance: number } {
+export function barraResultado(ingresos: string, gastosNetos: string): { gastos: number; balance: number; exceso: number } {
   const i = aCentimos(ingresos);
   const g = aCentimos(gastosNetos);
-  if (i <= 0n) return { gastos: g > 0n ? 100 : 0, balance: 0 };
+  if (g > i) {
+    const cubierto = proporcion(i, g);
+    return { gastos: cubierto, balance: 0, exceso: Math.round((100 - cubierto) * 10) / 10 };
+  }
+  if (i <= 0n) return { gastos: 0, balance: 0, exceso: 0 };
   const gastos = proporcion(g, i);
-  return { gastos, balance: g >= i ? 0 : Math.round((100 - gastos) * 10) / 10 };
+  return { gastos, balance: Math.round((100 - gastos) * 10) / 10, exceso: 0 };
 }
 
 /** Diferencia de balance con el mes anterior ('626.00', '-47.10'); null si no hay mes anterior. */
@@ -93,8 +111,8 @@ export function estadoObjetivoMes(o: Pick<ObjetivoAnalisis, 'tipo' | 'importe' |
   return null;
 }
 
-/** Paso del − / + del plan: 10 € (a múltiplos de 10), nunca por debajo de 10 €. */
-export const PASO_PLAN = 1000n;
+/** Paso del − / + del plan: 5 € (a múltiplos de 5, como los límites de la IA), nunca por debajo de 5 €. */
+export const PASO_PLAN = 500n;
 
 export function ajustarImporte(importe: string, sentido: 1 | -1): string {
   const c = aCentimos(importe);
@@ -125,6 +143,8 @@ export interface ItemPlan {
   existente: ObjetivoActivo | null;
   /** true si ese objetivo se aceptó para `mesPlan`. */
   aceptado: boolean;
+  /** 'ia': propuesta del análisis; 'propio': añadido por el usuario a este plan. */
+  origen: 'ia' | 'propio';
 }
 
 /**
@@ -154,6 +174,7 @@ export function itemsPlan(
       propuesto: existente?.mes_plan === mesPlan ? existente.importe : p.importe,
       existente,
       aceptado: existente?.mes_plan === mesPlan,
+      origen: 'ia' as const,
     };
   });
   for (const o of objetivos) {
@@ -166,6 +187,7 @@ export function itemsPlan(
       propuesto: o.importe,
       existente: o,
       aceptado: true,
+      origen: 'propio',
     });
   }
   return items;

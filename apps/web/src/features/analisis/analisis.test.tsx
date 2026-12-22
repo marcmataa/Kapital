@@ -200,7 +200,7 @@ describe('Detalle del análisis', () => {
     expect(screen.getByTestId('balance-mes')).toHaveTextContent('+339,72 €');
     // 339,72 − 229,60 = 110,12 € más que el mes anterior.
     expect(screen.getByTestId('frase-resultado')).toHaveTextContent(
-      'Ahorraste el 22,5 % de tus ingresos. Son 110,12 € más que en agosto.',
+      'Ahorraste el 22,5 % de tus ingresos. Tu balance mejoró 110,12 € frente a agosto.',
     );
     expect(within(resultado).getByText('1.168,28 €')).toBeInTheDocument();
     expect(within(resultado).getByText('1.508,00 €')).toBeInTheDocument();
@@ -334,7 +334,10 @@ describe('Detalle del análisis', () => {
     montarDetalle();
     expect(await screen.findByTestId('tarjeta-resultado')).toBeInTheDocument();
     expect(screen.queryByText('Agosto fue tranquilo.')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('plan-mes')).not.toBeInTheDocument();
+    // Sin propuestas de la IA: el plan del mes en curso solo admite objetivos propios.
+    const plan = screen.getByTestId('plan-mes');
+    expect(within(plan).queryAllByTestId('objetivo-plan')).toHaveLength(0);
+    expect(within(plan).getByRole('button', { name: 'Añadir objetivo propio' })).toBeInTheDocument();
     expect(within(screen.getByTestId('que-cambio')).getByText('De 1.058,28 € a 1.158,28 €.')).toBeInTheDocument();
   });
 
@@ -370,21 +373,21 @@ describe('Detalle del análisis', () => {
     expect(within(linea).getByText(/diste de alta cuentas con 1\.013,42 €/)).toBeInTheDocument();
   });
 
-  it('plan: − / + y «Aceptar objetivo» crea el objetivo marcado para el mes siguiente', async () => {
+  it('plan: − / + y «Aceptar» crea el objetivo marcado para el mes siguiente', async () => {
     servir();
     montarDetalle();
     const plan = await screen.findByTestId('plan-mes');
     expect(within(plan).getByRole('heading', { name: 'Tu plan para octubre' })).toBeInTheDocument();
     const [limite] = within(plan).getAllByTestId('objetivo-plan');
     expect(limite).toHaveTextContent('En septiembre gastaste 1.158,28 €.');
-    await userEvent.click(await within(limite as HTMLElement).findByRole('button', { name: /^Subir 10 €/ }));
-    await userEvent.click(within(limite as HTMLElement).getByRole('button', { name: 'Aceptar objetivo' }));
+    await userEvent.click(await within(limite as HTMLElement).findByRole('button', { name: /^Subir 5 €/ }));
+    await userEvent.click(within(limite as HTMLElement).getByRole('button', { name: 'Aceptar' }));
     await waitFor(() => expect(estado.llamadas.some((l) => l.nombre === 'objetivos' && l.cadena.some(([m]) => m === 'insert'))).toBe(true));
     const insert = estado.llamadas.find((l) => l.nombre === 'objetivos' && l.cadena.some(([m]) => m === 'insert'));
     expect(insert?.cadena.find(([m]) => m === 'insert')?.[1][0]).toEqual({
       tipo: 'limite_categoria',
       categoria_id: 'k1',
-      importe: '310.00',
+      importe: '305.00',
       mes_plan: '2026-10-01',
     });
   });
@@ -394,8 +397,8 @@ describe('Detalle del análisis', () => {
     montarDetalle();
     const plan = await screen.findByTestId('plan-mes');
     const [limite] = within(plan).getAllByTestId('objetivo-plan');
-    await within(limite as HTMLElement).findByRole('button', { name: 'Aceptar objetivo' });
-    await userEvent.click(within(limite as HTMLElement).getByRole('button', { name: 'Aceptar objetivo' }));
+    await within(limite as HTMLElement).findByRole('button', { name: 'Aceptar' });
+    await userEvent.click(within(limite as HTMLElement).getByRole('button', { name: 'Aceptar' }));
     await waitFor(() => expect(estado.llamadas.some((l) => l.nombre === 'objetivos' && l.cadena.some(([m]) => m === 'update'))).toBe(true));
     expect(estado.llamadas.some((l) => l.nombre === 'objetivos' && l.cadena.some(([m]) => m === 'insert'))).toBe(false);
   });
@@ -405,8 +408,34 @@ describe('Detalle del análisis', () => {
     servir({ detalle: { ...FILA, mes: '2026-08-01', datos, contenido: CONTENIDO } });
     montarDetalle('2026-08');
     const plan = await screen.findByTestId('plan-mes');
-    expect(within(plan).getByRole('heading', { name: 'Plan propuesto para septiembre' })).toBeInTheDocument();
+    expect(within(plan).getByRole('heading', { name: 'Tu plan para septiembre' })).toBeInTheDocument();
+    expect(within(plan).getByText('Este plan ya terminó.')).toBeInTheDocument();
     expect(within(plan).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(plan).getByRole('link', { name: 'Ir al plan actual' })).toHaveAttribute('href', '/analisis/2026-09');
+  });
+
+  it('último mes cerrado sin análisis: el plan del mes en curso admite objetivos propios', async () => {
+    servir({ detalle: null, objetivos: [{ id: 'o1', tipo: 'limite_categoria', categoria_id: 'k2', importe: '80.00', mes_plan: null }] });
+    montarDetalle('2026-09');
+    expect(await screen.findByRole('button', { name: 'Generar análisis' })).toBeInTheDocument();
+    const plan = await screen.findByTestId('plan-mes');
+    expect(within(plan).getByRole('heading', { name: 'Tu plan para octubre' })).toBeInTheDocument();
+    await userEvent.click(within(plan).getByRole('button', { name: 'Añadir objetivo propio' }));
+    await userEvent.selectOptions(within(plan).getByRole('combobox', { name: 'Categoría' }), 'k2');
+    await userEvent.type(within(plan).getByRole('textbox', { name: 'Límite al mes' }), '60');
+    await userEvent.click(within(plan).getByRole('button', { name: 'Guardar' }));
+    // Ocio ya tenía un límite activo: se actualiza y entra en el plan, sin duplicarlo.
+    await waitFor(() => expect(estado.llamadas.some((l) => l.nombre === 'objetivos' && l.cadena.some(([m]) => m === 'update'))).toBe(true));
+    const update = estado.llamadas.find((l) => l.nombre === 'objetivos' && l.cadena.some(([m]) => m === 'update'));
+    expect(update?.cadena.find(([m]) => m === 'update')?.[1][0]).toEqual({ importe: '60.00', mes_plan: '2026-10-01' });
+    expect(estado.llamadas.some((l) => l.nombre === 'objetivos' && l.cadena.some(([m]) => m === 'insert'))).toBe(false);
+  });
+
+  it('un mes cerrado anterior sin análisis no muestra el plan', async () => {
+    servir({ detalle: null });
+    montarDetalle('2026-08');
+    expect(await screen.findByRole('button', { name: 'Generar análisis' })).toBeInTheDocument();
+    expect(screen.queryByTestId('plan-mes')).not.toBeInTheDocument();
   });
 
   it('pendiente: sondea la fila hasta que está lista', async () => {
