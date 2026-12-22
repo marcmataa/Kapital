@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { FilaAnalisis } from '../schemas/esquemas';
+import { esquemaContenido, type FilaAnalisis } from '../schemas/esquemas';
 import { accionAnalisis, estaAtascado } from './acciones';
 import { claveErrorAnalisis, codigoErrorFuncion } from './errores';
-import { entradasMeses, esGenerable, mesDeRuta, rutaDeMes, ultimoMesCerrado } from './meses';
+import { esGenerable, mesDeRuta, rutaDeMes, ultimoMesCerrado } from './meses';
 
 const fila = (mes: string, estado: FilaAnalisis['estado'] = 'listo'): FilaAnalisis => ({
   id: `id-${mes}`,
@@ -15,29 +15,39 @@ const fila = (mes: string, estado: FilaAnalisis['estado'] = 'listo'): FilaAnalis
   updated_at: '2026-10-01T05:00:00Z',
 });
 
-describe('entradasMeses', () => {
-  it('mes en curso + meses con fila + meses cerrados generables (≤ 12 atrás, no antes de los datos)', () => {
-    const e = entradasMeses('2026-10-19', '2026-07-12', [fila('2026-09-01')]);
-    expect(e.map((x) => [x.mes, x.tipo])).toEqual([
-      ['2026-10-01', 'en_curso'],
-      ['2026-09-01', 'fila'],
-      ['2026-08-01', 'generable'],
-      ['2026-07-01', 'generable'],
-    ]);
+describe('esquemaContenido (JSON guardado de la IA)', () => {
+  const v4 = {
+    version: 4,
+    idiomas: {
+      es: { cambios: [{ categoria: 'Ocio', texto: 'Menos salidas.' }] },
+      en: { cambios: [{ categoria: 'Ocio', texto: 'Fewer outings.' }] },
+      ca: { cambios: [] },
+    },
+    plan: [{ tipo: 'limite_categoria', categoria: 'Ocio', clave: 'ocio', importe: '150.00' }],
+  };
+
+  it('versión 4: frases por idioma y un solo plan', () => {
+    const r = esquemaContenido.parse(v4);
+    expect(r.cambios.en).toEqual([{ categoria: 'Ocio', texto: 'Fewer outings.' }]);
+    expect(r.plan).toEqual([{ tipo: 'limite_categoria', categoria: 'Ocio', clave: 'ocio', importe: '150.00' }]);
   });
 
-  it('no ofrece generar más de 12 meses atrás, pero muestra filas antiguas', () => {
-    const e = entradasMeses('2026-10-19', '2020-01-01', [fila('2024-05-01')]);
-    const generables = e.filter((x) => x.tipo === 'generable').map((x) => x.mes);
-    expect(generables).toHaveLength(12);
-    expect(generables.at(-1)).toBe('2025-10-01');
-    expect(e.at(-1)).toMatchObject({ tipo: 'fila', mes: '2024-05-01' });
+  it('rechaza un plan con importe no exacto o un tipo desconocido', () => {
+    expect(esquemaContenido.safeParse({ ...v4, plan: [{ ...v4.plan[0], importe: '150' }] }).success).toBe(false);
+    expect(esquemaContenido.safeParse({ ...v4, plan: [{ ...v4.plan[0], tipo: 'otro' }] }).success).toBe(false);
   });
 
-  it('sin cuentas: solo el mes en curso', () => {
-    expect(entradasMeses('2026-10-19', null, [])).toEqual([{ tipo: 'en_curso', mes: '2026-10-01' }]);
+  it('los análisis antiguos (versiones 1 a 3) se siguen abriendo, sin frases ni plan', () => {
+    const vacio = { cambios: { es: [], en: [], ca: [] }, plan: [] };
+    const v2 = { version: 2, resumen: 'R', observaciones: [], recomendaciones: [{ texto: 'x', accion: null }] };
+    expect(esquemaContenido.parse({ version: 3, idiomas: { es: v2, en: v2, ca: v2 } })).toEqual(vacio);
+    expect(esquemaContenido.parse(v2)).toEqual(vacio);
+    expect(esquemaContenido.parse({ resumen: 'R', destacados: ['d'], recomendaciones: ['r'] })).toEqual(vacio);
+    expect(esquemaContenido.safeParse({ version: 9 }).success).toBe(false);
   });
+});
 
+describe('meses', () => {
   it('esGenerable', () => {
     expect(esGenerable('2026-09-01', '2026-10-19', '2026-09-12')).toBe(true);
     expect(esGenerable('2026-10-01', '2026-10-19', '2026-01-01')).toBe(false);

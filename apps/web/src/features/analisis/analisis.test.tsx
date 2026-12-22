@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderConApp, sesionFalsa } from '@/test/render';
 import PaginaAnalisis from './pages/PaginaAnalisis';
 import PaginaAnalisisMes from './pages/PaginaAnalisisMes';
-import { columnas, estado, PERFIL, reiniciar, type Llamada, type Respuesta } from '@/test/supabaseFalso';
+import { estado, PERFIL, reiniciar, type Llamada, type Respuesta } from '@/test/supabaseFalso';
 
 vi.mock('@/shared/lib/supabase', async () => (await import('@/test/supabaseFalso')).moduloFalso);
 
@@ -48,19 +48,26 @@ const DATOS = {
     saldos_iniciales: '0.00',
     variacion: '367.16',
   },
-  objetivos: [],
+  objetivos: [
+    { tipo: 'limite_categoria', categoria: 'Ocio', clave: 'ocio', importe: '30.00', actual: '40.00' },
+    { tipo: 'ahorro_mensual', categoria: null, clave: null, importe: '300.00', actual: '339.72' },
+  ],
+  comparativa_categorias: [
+    { nombre: 'Restaurantes', clave: 'restaurantes', gasto: '1158.28', gasto_anterior: '1058.28', diferencia: '100.00', variacion_pct: '9.4' },
+    { nombre: 'Ocio', clave: 'ocio', gasto: '40.00', gasto_anterior: '60.00', diferencia: '-20.00', variacion_pct: '-33.3' },
+  ],
 };
 
 const CONTENIDO = {
-  version: 2,
-  resumen: 'Septiembre cerró con un balance positivo. <script>alert(1)</script>',
-  observaciones: ['El 40 % del ocio fue en fin de semana.'],
-  recomendaciones: [
-    {
-      texto: 'Fija un límite en Restaurantes.',
-      accion: { tipo: 'crear_limite', categoria: 'Restaurantes', clave: 'restaurantes', etiqueta: 'Restaurantes', importe: '300.00' },
-    },
-    { texto: 'Revisa tus suscripciones.', accion: null },
+  version: 4,
+  idiomas: {
+    es: { cambios: [{ categoria: 'Restaurantes', texto: 'Más cenas fuera, como Casa Pepe. <script>alert(1)</script>' }] },
+    en: { cambios: [{ categoria: 'Restaurantes', texto: 'More dinners out.' }] },
+    ca: { cambios: [] },
+  },
+  plan: [
+    { tipo: 'limite_categoria', categoria: 'Restaurantes', clave: 'restaurantes', importe: '300.00' },
+    { tipo: 'ahorro_mensual', categoria: null, clave: null, importe: '350.00' },
   ],
 };
 
@@ -101,6 +108,16 @@ function servir({
   detalle = { ...FILA, datos: DATOS, contenido: CONTENIDO } as unknown,
   objetivos = [] as unknown[],
   categorias = CATEGORIAS as unknown[],
+  gastoHoy = null as string | null,
+  // Gastos de las categorías de «Qué cambió» (inventados): Restaurantes sube por Casa Pepe (80 € de
+  // 100 € de subida); Ocio baja por Cines Verdi de agosto (15 € de 20 €), que no se repite.
+  movimientos = [
+    { categoria_id: 'k1', concepto: 'Cena', comercio: 'Casa Pepe', importe: '80.00', fecha: '2026-09-10' },
+    { categoria_id: 'k1', concepto: 'Cena', comercio: 'Bar Luis', importe: '30.00', fecha: '2026-08-10' },
+    { categoria_id: 'k2', concepto: 'Cine', comercio: 'Cines Verdi', importe: '15.00', fecha: '2026-08-20' },
+    { categoria_id: 'k2', concepto: 'Bolera', comercio: null, importe: '5.00', fecha: '2026-09-03' },
+  ] as unknown[],
+  gastoPlan = [] as unknown[],
 } = {}) {
   estado.responder = (ll: Llamada): Respuesta => {
     if (ll.nombre === 'perfiles') return { data: PERFIL, error: null };
@@ -110,8 +127,13 @@ function servir({
     if (ll.nombre === 'v_saldos') return { data: [], error: null };
     if (ll.nombre === 'categorias') return { data: categorias, error: null };
     if (ll.nombre === 'objetivos') {
-      return { data: ll.cadena.some(([m]) => m === 'insert') ? null : objetivos, error: null };
+      return { data: ll.cadena.some(([m]) => m === 'insert' || m === 'update') ? null : objetivos, error: null };
     }
+    if (ll.nombre === 'resumen_periodo' && gastoHoy !== null) {
+      return { data: [{ ingresos: '1508.00', gastos_netos: gastoHoy, balance: '0.00', ahorro_pct: null }], error: null };
+    }
+    if (ll.nombre === 'movimientos' && ll.cadena.some(([m, a]) => m === 'in' && a[0] === 'categoria_id')) return { data: movimientos, error: null };
+    if (ll.nombre === 'gasto_por_categoria') return { data: gastoPlan, error: null };
     if (ll.nombre === 'analisis_mensuales') {
       const esDetalle = ll.cadena.some(([m]) => m === 'maybeSingle');
       return { data: esDetalle ? detalle : filas, error: null };
@@ -149,113 +171,77 @@ describe('Entrada a Análisis', () => {
       </Routes>,
       { sesion: sesionFalsa(), ruta: '/analisis' },
     );
-    expect(await screen.findByRole('region', { name: 'Cifras del mes' })).toBeInTheDocument();
-    expect(await screen.findByRole('link', { name: 'Septiembre de 2026' })).toHaveAttribute('aria-current', 'page');
+    expect(await screen.findByTestId('tarjeta-resultado')).toBeInTheDocument();
+    expect(screen.getByTestId('mes-seleccionado')).toHaveTextContent('Septiembre de 2026');
   });
 
-  it('chips de meses cerrados del más reciente al más antiguo; el mes en curso, como texto', async () => {
+  it('el selector de mes no avanza a meses sin análisis disponible (el mes en curso)', async () => {
     servir();
     montarDetalle();
-    const nav = await screen.findByRole('navigation', { name: 'Meses' });
-    const enlaces = within(nav).getAllByRole('link');
-    expect(enlaces.map((a) => a.textContent)).toEqual(['Septiembre de 2026', 'Agosto de 2026']);
-    expect(enlaces[0]).toHaveAttribute('href', '/analisis/2026-09');
-    expect(enlaces[0]).toHaveAttribute('aria-current', 'page');
-    expect(within(nav).getByText('Octubre de 2026 · se genera el 1/11')).toBeInTheDocument();
-    expect(within(nav).queryByRole('link', { name: /Octubre/ })).not.toBeInTheDocument();
-  });
-
-  it('la lista de meses nunca pide datos ni contenido', async () => {
-    servir();
-    montarDetalle();
-    await screen.findByRole('navigation', { name: 'Meses' });
-    const lista = estado.llamadas.filter(
-      (l) => l.nombre === 'analisis_mensuales' && !l.cadena.some(([m]) => m === 'maybeSingle'),
-    );
-    expect(lista.length).toBeGreaterThan(0);
-    for (const ll of lista) {
-      expect(columnas(ll)).toBe('id, mes, estado, mes_incompleto, regeneraciones, intentos, generado_at, updated_at');
-    }
+    await screen.findByTestId('tarjeta-resultado');
+    expect(screen.getByRole('heading', { level: 1, name: 'Análisis' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Mes anterior' })).toBeEnabled());
+    expect(screen.getByRole('button', { name: 'Mes siguiente' })).toBeDisabled();
   });
 });
 
 describe('Detalle del análisis', () => {
-  it('categorías con el color de HOY de cada categoría, no el guardado en el snapshot (F07)', async () => {
-    // El snapshot guarda Restaurantes en #ff8a3d; hoy, en el catálogo, es #c2885a.
+  it('qué cambió: la causa decidida en código (frase de la IA solo si la nombra), color de hoy y «Ver todas»', async () => {
     servir({ categorias: [{ ...CATEGORIAS[0], color: '#c2885a' }, CATEGORIAS[1]] });
     montarDetalle();
-    await screen.findByRole('region', { name: 'Cifras del mes' });
-    await waitFor(() => expect(screen.getAllByTestId('barra-categoria-resultado')[0]).toHaveStyle({ backgroundColor: '#c2885a' }));
-    // Sin color en el catálogo, el del snapshot.
-    expect(screen.getAllByTestId('barra-categoria-resultado')[1]).toHaveStyle({ backgroundColor: '#9b6bff' });
+    const bloque = await screen.findByTestId('que-cambio');
+    expect(within(bloque).getByRole('heading', { name: 'Qué cambió frente a agosto' })).toBeInTheDocument();
+    const filas = within(bloque).getAllByTestId('cambio-categoria');
+    expect(filas).toHaveLength(2);
+    expect(filas[0]).toHaveTextContent('Restaurantes+100,00 €');
+    expect(filas[1]).toHaveTextContent('Ocio-20,00 €');
+    // Texto de la IA (nombra la causa), sin interpretar HTML; sin frase, la app redacta la causa.
+    expect(await within(filas[0] as HTMLElement).findByText(/Más cenas fuera, como Casa Pepe. <script>/)).toBeInTheDocument();
+    expect(document.querySelector('script')).toBeNull();
+    expect(within(filas[1] as HTMLElement).getByText('En agosto hubo un gasto de 15,00 € en Cines Verdi.')).toBeInTheDocument();
+    await waitFor(() => expect(filas[0]?.querySelector('[aria-hidden="true"]')).toHaveStyle({ backgroundColor: '#c2885a' }));
+    expect(within(bloque).getByRole('link', { name: 'Ver todas' })).toHaveAttribute('href', '/estadisticas?mes=2026-09');
   });
 
-  it('de tus ingresos a tu balance: el mismo componente que Estadísticas, con conclusión y explicación', async () => {
+  it('resultado, objetivos del mes y patrimonio con las cifras del análisis', async () => {
     servir();
     montarDetalle();
-    const cifras = await screen.findByRole('region', { name: 'Cifras del mes' });
-    expect(within(cifras).getByText('+339,72 €')).toBeInTheDocument();
-    expect(within(cifras).getByText('1.508,00 € ingresos − 1.168,28 € gastos netos')).toBeInTheDocument();
-    expect(within(cifras).getByText('22,5 %')).toBeInTheDocument();
-    expect(within(cifras).getByText('+367,16 €')).toBeInTheDocument();
-    expect(within(cifras).getByText('Balance 339,72 € + revalorización 27,44 € + ajustes 0,00 €.')).toBeInTheDocument();
+    const resultado = await screen.findByTestId('tarjeta-resultado');
+    expect(within(resultado).getByText('Te quedaron en septiembre')).toBeInTheDocument();
+    expect(screen.getByTestId('balance-mes')).toHaveTextContent('+339,72 €');
+    // 339,72 − 229,60 = 110,12 € más que el mes anterior.
+    expect(screen.getByTestId('frase-resultado')).toHaveTextContent(
+      'Ahorraste el 22,5 % de tus ingresos. Tu balance mejoró 110,12 € frente a agosto.',
+    );
+    expect(within(resultado).getByText('1.168,28 €')).toBeInTheDocument();
+    expect(within(resultado).getByText('1.508,00 €')).toBeInTheDocument();
 
-    const resultado = screen.getByTestId('resultado-mes');
-    expect(within(resultado).getByRole('heading', { name: 'De tus ingresos a tu balance' })).toBeInTheDocument();
-    // Mes cerrado (sección 11): de dónde sale el balance, en una frase.
-    expect(within(resultado).getByTestId('frase-resultado')).toHaveTextContent(
-      'En septiembre de 2026 ingresaste 1.508,00 € y gastaste 1.168,28 €: te quedaron 339,72 €.',
-    );
-    // Categorías de mayor a menor, con importe y % sobre lo gastado; la negativa aparte, sin %.
-    const filas = within(resultado).getAllByTestId('fila-categoria-resultado');
-    expect(filas.map((f) => f.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
-      'Restaurantes1.158,28 €96,7 % de tus gastos',
-      'Ocio40,00 €3,3 % de tus gastos',
-    ]);
-    expect(within(within(resultado).getByRole('list', { name: 'Categorías en negativo' })).getByText('-30,00 €')).toBeInTheDocument();
-    // Conclusión con reglas fijas, solo con los datos del mes.
-    expect(within(resultado).getByTestId('conclusion-mes')).toHaveTextContent(
-      'Te quedó el 22,5 % de lo que ingresaste. Tu mayor gasto fue Restaurantes: el 96,7 % de lo que gastaste.',
-    );
-    // Balance frente a variación patrimonial, con las piezas del mes (secciones 3 y 5).
-    const explicacion = within(resultado).getByTestId('explicacion-variacion');
-    expect(within(explicacion).getByText('¿Por qué no coincide con lo que cambió tu patrimonio?')).toBeInTheDocument();
-    expect(within(explicacion).getByTestId('piezas-variacion')).toHaveTextContent(
-      'Este mes: balance +339,72 € + revalorización +27,44 € + ajustes 0,00 € = variación patrimonial +367,16 €.',
-    );
-    // La cascada de barras flotantes ya no está; la tabla accesible tiene las mismas cifras.
-    expect(screen.queryByTestId('barra-cascada')).not.toBeInTheDocument();
-    const tabla = within(resultado).getByRole('table', { name: 'De tus ingresos a tu balance' });
-    expect(within(tabla).getAllByRole('rowheader').map((c) => c.textContent)).toEqual([
-      'Ingresos',
-      'Gastos',
-      'Balance',
-      'Restaurantes',
-      'Ocio',
-      'Otros gastos',
-    ]);
+    const objetivos = screen.getByTestId('objetivos-mes');
+    expect(within(objetivos).getByText('1 de 2')).toBeInTheDocument();
+    expect(within(objetivos).getByText('Superado')).toBeInTheDocument();
+    expect(within(objetivos).getByText('Cumplido')).toBeInTheDocument();
 
-    // Texto de la IA, sin interpretar HTML.
-    expect(screen.getByText(/Septiembre cerró con un balance positivo\. <script>/)).toBeInTheDocument();
-    expect(document.querySelector('script')).toBeNull();
-    expect(screen.queryByText('Lo más destacado')).not.toBeInTheDocument();
-    expect(screen.getByText('Lo que no se ve a simple vista')).toBeInTheDocument();
-    expect(screen.getByText('El 40 % del ocio fue en fin de semana.')).toBeInTheDocument();
-    expect(screen.getByText('Revisa tus suscripciones.')).toBeInTheDocument();
-    expect(
-      screen.getByText('Texto generado por IA a partir de tus totales. Las cifras salen de tu base.'),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/^Generado el 1 oct 2026/)).toBeInTheDocument();
+    expect(within(screen.getByTestId('linea-patrimonio')).getAllByText('+367,16 €').length).toBeGreaterThan(0);
+    expect(screen.getByText(/^Generado el 1 oct./)).toBeInTheDocument();
+    expect(screen.queryByTestId('aviso-cambios')).not.toBeInTheDocument();
     expect(screen.queryByRole('note')).not.toBeInTheDocument();
   });
 
-  it('mes sin ingresos: ahorro «—»', async () => {
+  it('mes sin ingresos: sin porcentaje y el balance en rojo', async () => {
     const datos = { ...DATOS, resumen: { ...RESUMEN, ingresos: '0.00', balance: '-1168.28', ahorro_pct: null } };
     servir({ detalle: { ...FILA, datos, contenido: CONTENIDO } });
     montarDetalle();
-    const cifras = await screen.findByRole('region', { name: 'Cifras del mes' });
-    expect(within(cifras).getByText('—')).toBeInTheDocument();
-    expect(within(cifras).getByText('-1.168,28 €')).toHaveClass('text-negativo');
+    expect(await screen.findByTestId('frase-resultado')).toHaveTextContent('Este mes no tuviste ingresos.');
+    expect(screen.getByTestId('balance-mes')).toHaveClass('text-negativo');
+    expect(screen.getByTestId('frase-resultado')).not.toHaveTextContent('%');
+  });
+
+  it('aviso solo si el gasto neto de hoy difiere del guardado, con los dos importes', async () => {
+    servir({ gastoHoy: '1100.00' });
+    montarDetalle();
+    const aviso = await screen.findByTestId('aviso-cambios');
+    expect(aviso).toHaveTextContent('Tus movimientos de septiembre han cambiado. El gasto era de 1.168,28 € y ahora es de 1.100,00 €.');
+    expect(within(aviso).getByRole('button', { name: 'Regenerar (1 disponible)' })).toBeInTheDocument();
   });
 
   it('aviso de mes incompleto', async () => {
@@ -354,107 +340,146 @@ describe('Detalle del análisis', () => {
     expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
   });
 
-  it('contenido de la versión 1 (con «destacados») se sigue mostrando, sin «Lo más destacado»', async () => {
+  it('análisis antiguos (versión 1) se abren sin frases ni plan', async () => {
     servir({ detalle: { ...FILA, datos: DATOS, contenido: CONTENIDO_V1 } });
     montarDetalle();
-    expect(await screen.findByText('Agosto fue tranquilo.')).toBeInTheDocument();
-    expect(screen.getByText('Revisa tus suscripciones.')).toBeInTheDocument();
-    expect(screen.queryByText('Restaurantes es tu primera categoría.')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Crear límite/ })).not.toBeInTheDocument();
+    expect(await screen.findByTestId('tarjeta-resultado')).toBeInTheDocument();
+    expect(screen.queryByText('Agosto fue tranquilo.')).not.toBeInTheDocument();
+    // Sin propuestas de la IA: el plan del mes en curso solo admite objetivos propios.
+    const plan = screen.getByTestId('plan-mes');
+    expect(within(plan).queryAllByTestId('objetivo-plan')).toHaveLength(0);
+    expect(within(plan).getByRole('button', { name: 'Añadir objetivo propio' })).toBeInTheDocument();
+    // Sin regenerar, también la causa en código: Casa Pepe explica la subida de Restaurantes.
+    expect(await within(screen.getByTestId('que-cambio')).findByText('Este mes hubo un gasto de 80,00 € en Casa Pepe.')).toBeInTheDocument();
   });
 
-  it('ahorro fuera de ±100 %: un texto en lugar del porcentaje (cambio del 02/11/2026)', async () => {
-    // Inventado: 100,00 € de ingresos y 350,00 € de gastos netos → −250 %.
+  it('qué cambió sin causa: «De X a Y, con N compras frente a M»; la frase de la IA no vale si no la nombra', async () => {
+    const movimientos = [
+      { categoria_id: 'k1', concepto: 'Cena', comercio: 'Casa Pepe', importe: '40.00', fecha: '2026-09-10' },
+      { categoria_id: 'k1', concepto: 'Cena', comercio: 'Bar Luis', importe: '40.00', fecha: '2026-09-12' },
+      { categoria_id: 'k1', concepto: 'Cena', comercio: 'Bar Luis', importe: '30.00', fecha: '2026-08-12' },
+      // Ocio: el mayor de agosto se repite en septiembre, así que no es la causa.
+      { categoria_id: 'k2', concepto: 'Cine', comercio: 'Cines Verdi', importe: '15.00', fecha: '2026-08-20' },
+      { categoria_id: 'k2', concepto: 'Cine', comercio: 'Cines Verdi', importe: '8.00', fecha: '2026-09-20' },
+    ];
+    servir({ movimientos });
+    montarDetalle();
+    const filas = await screen.findAllByTestId('cambio-categoria');
+    expect(await within(filas[0] as HTMLElement).findByText('De 1.058,28 € a 1.158,28 €, con 2 compras frente a 1.')).toBeInTheDocument();
+    expect(within(filas[1] as HTMLElement).getByText('De 60,00 € a 40,00 €, con 1 compra frente a 1.')).toBeInTheDocument();
+    expect(screen.queryByText(/Más cenas fuera/)).not.toBeInTheDocument();
+  });
+
+  it('balance negativo: cuánto se gastó de más, sin tasa de ahorro', async () => {
+    // Inventado: 100,00 € de ingresos y 350,00 € de gastos netos.
     const resumen = { ...RESUMEN, ingresos: '100.00', gastos: '350.00', devoluciones: '0.00', gastos_netos: '350.00', balance: '-250.00', ahorro_pct: '-250.0000' };
     servir({ detalle: { ...FILA, datos: { ...DATOS, resumen }, contenido: CONTENIDO } });
     montarDetalle();
-    const cifras = await screen.findByRole('region', { name: 'Cifras del mes' });
-    expect(within(cifras).getByText('Los ingresos del mes no fueron suficientes para calcular el ahorro.')).toBeInTheDocument();
-    expect(within(cifras).queryByText(/%/)).not.toBeInTheDocument();
-    // La conclusión no cita la tasa: dice que gastaste más de lo que ingresaste.
-    expect(screen.getByTestId('conclusion-mes')).toHaveTextContent('Gastaste más de lo que ingresaste: 250,00 € de diferencia.');
-    expect(screen.getByTestId('frase-resultado')).toHaveTextContent('te faltaron 250,00 €');
+    expect(await screen.findByText('Te faltaron en septiembre')).toBeInTheDocument();
+    // El exceso va bajo su tramo, en la barra de gastos; ya no hay frase de «gastaste de más».
+    expect(screen.getByTestId('exceso-resultado')).toHaveTextContent('250,00 € de más');
+    expect(screen.queryByTestId('sobrante-resultado')).not.toBeInTheDocument();
+    expect(screen.getByTestId('frase-resultado')).not.toHaveTextContent(/%|más de lo que ingresaste/);
   });
 
-  it('snapshot antiguo sin cascada: se muestra igual, sin romper', async () => {
-    const sinCascada: Record<string, unknown> = { ...DATOS };
-    delete sinCascada.cascada;
-    servir({ detalle: { ...FILA, datos: sinCascada, contenido: CONTENIDO } });
+  it('plan (punto 3): cada límite muestra lo que llevas este mes y «Ya superado» si pasa del límite', async () => {
+    servir({ gastoPlan: [{ categoria_id: 'k1', nombre: 'Restaurantes', color: '#ff8a3d', gasto: '320.00' }] });
     montarDetalle();
-    expect(await screen.findByTestId('frase-resultado')).toHaveTextContent('te quedaron 339,72 €');
+    const plan = await screen.findByTestId('plan-mes');
+    const [restaurantes] = await within(plan).findAllByTestId('objetivo-plan');
+    expect(await within(restaurantes as HTMLElement).findByTestId('llevas-plan')).toHaveTextContent('Llevas 320,00 €');
+    expect(within(restaurantes as HTMLElement).getByTestId('ya-superado')).toHaveTextContent('Ya superado.');
+    // Al subir el límite por encima de lo gastado, deja de estar superado.
+    for (let i = 0; i < 5; i++) await userEvent.click(within(restaurantes as HTMLElement).getByRole('button', { name: /^Subir 5 €/ }));
+    expect(within(restaurantes as HTMLElement).queryByTestId('ya-superado')).not.toBeInTheDocument();
   });
 
-  it('cuentas nuevas en el mes: su saldo inicial es patrimonio de partida, no ganancia', async () => {
-    const variacion = {
-      patrimonio_inicial: '1013.42',
-      patrimonio_final: '1353.14',
-      balance: '339.72',
-      revalorizacion: '0.00',
-      ajustes: '0.00',
-      saldos_iniciales: '1013.42',
-      variacion: '339.72',
-      base: 'partida',
-    };
-    servir({ detalle: { ...FILA, datos: { ...DATOS, variacion }, contenido: CONTENIDO } });
+  it('sin mes anterior: sin comparación ni «Qué cambió»', async () => {
+    servir({ detalle: { ...FILA, datos: { ...DATOS, resumen_mes_anterior: null, comparativa_categorias: [] }, contenido: CONTENIDO } });
     montarDetalle();
-    const cifras = await screen.findByRole('region', { name: 'Cifras del mes' });
-    const nota = within(cifras).getByText(/Patrimonio de partida con 1\.013,42 € de saldos iniciales/);
-    // La nota va en su propio párrafo, separada de la fórmula (F20).
-    expect(nota.tagName).toBe('P');
-    expect(nota).not.toHaveTextContent('revalorización');
-    expect(within(cifras).getByText(/^Balance .* \+ ajustes 0,00 €\.$/)).toBeInTheDocument();
-    expect(within(cifras).queryByText('+1.353,14 €')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('frase-resultado')).toHaveTextContent(/^Ahorraste el 22,5 % de tus ingresos.$/);
+    expect(within(screen.getByTestId('que-cambio')).getByText('No hay un mes anterior completo con el que comparar.')).toBeInTheDocument();
   });
 
-  it('devoluciones desplazadas: la pieza solo aparece si no es 0 (sección 5)', async () => {
-    // Sin el campo (snapshots anteriores) vale 0 y no se muestra.
+  it('patrimonio: saldos iniciales de cuentas nuevas y devoluciones desplazadas solo si no son 0', async () => {
     servir();
     const { unmount } = montarDetalle();
-    const cifras0 = await screen.findByRole('region', { name: 'Cifras del mes' });
-    expect(within(cifras0).queryByText(/devoluciones desplazadas/)).not.toBeInTheDocument();
-    expect(screen.getByTestId('piezas-variacion')).not.toHaveTextContent('desplazadas');
+    const linea0 = await screen.findByTestId('linea-patrimonio');
+    expect(within(linea0).queryByText('Devoluciones desplazadas')).not.toBeInTheDocument();
     unmount();
 
-    const variacion = { ...DATOS.variacion, devoluciones_desplazadas: '-20.00', variacion: '347.16', base: 'partida' };
+    const variacion = { ...DATOS.variacion, saldos_iniciales: '1013.42', devoluciones_desplazadas: '-20.00', variacion: '347.16', base: 'partida' };
     servir({ detalle: { ...FILA, datos: { ...DATOS, variacion }, contenido: CONTENIDO } });
     montarDetalle();
-    const cifras = await screen.findByRole('region', { name: 'Cifras del mes' });
-    expect(within(cifras).getByText(
-      'Balance 339,72 € + devoluciones desplazadas -20,00 € + revalorización 27,44 € + ajustes 0,00 €.',
-    )).toBeInTheDocument();
-    expect(screen.getByTestId('piezas-variacion')).toHaveTextContent(
-      'Este mes: balance +339,72 € + devoluciones desplazadas -20,00 € + revalorización +27,44 € + ajustes 0,00 € = variación patrimonial +347,16 €.',
-    );
-    expect(within(screen.getByTestId('explicacion-variacion')).getByText(/Las devoluciones desplazadas cuadran esa diferencia/))
-      .toBeInTheDocument();
+    const linea = await screen.findByTestId('linea-patrimonio');
+    expect(within(linea).getByText('Devoluciones desplazadas')).toBeInTheDocument();
+    expect(within(linea).getByText(/diste de alta cuentas con 1\.013,42 €/)).toBeInTheDocument();
   });
 
-  it('recomendación con acción: «Crear límite» abre la hoja prellenada y crea el objetivo', async () => {
+  it('plan: − / + y «Aceptar» crea el objetivo marcado para el mes siguiente', async () => {
     servir();
     montarDetalle();
-    await userEvent.click(await screen.findByRole('button', { name: /^Crear límite: Restaurantes · 300,00\s€\/mes$/ }));
-    const hoja = await screen.findByRole('dialog', { name: 'Límite para Restaurantes' });
-    const campo = await within(hoja).findByLabelText('Límite al mes');
-    expect(campo).toHaveValue('300,00');
-    await userEvent.clear(campo);
-    await userEvent.type(campo, '250,5');
-    await userEvent.click(within(hoja).getByRole('button', { name: 'Crear límite' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    const plan = await screen.findByTestId('plan-mes');
+    expect(within(plan).getByRole('heading', { name: 'Tu plan para octubre' })).toBeInTheDocument();
+    const [limite] = within(plan).getAllByTestId('objetivo-plan');
+    expect(limite).toHaveTextContent('En septiembre gastaste 1.158,28 €.');
+    await userEvent.click(await within(limite as HTMLElement).findByRole('button', { name: /^Subir 5 €/ }));
+    await userEvent.click(within(limite as HTMLElement).getByRole('button', { name: 'Aceptar' }));
+    await waitFor(() => expect(estado.llamadas.some((l) => l.nombre === 'objetivos' && l.cadena.some(([m]) => m === 'insert'))).toBe(true));
     const insert = estado.llamadas.find((l) => l.nombre === 'objetivos' && l.cadena.some(([m]) => m === 'insert'));
     expect(insert?.cadena.find(([m]) => m === 'insert')?.[1][0]).toEqual({
       tipo: 'limite_categoria',
       categoria_id: 'k1',
-      importe: '250.50',
+      importe: '305.00',
+      mes_plan: '2026-10-01',
     });
   });
 
-  it('si la categoría ya tiene límite, no deja crear otro', async () => {
-    servir({ objetivos: [{ id: 'o1', tipo: 'limite_categoria', categoria_id: 'k1', importe: '200.00' }] });
+  it('plan: si ya hay un límite activo de esa categoría, se actualiza (sin duplicarlo)', async () => {
+    servir({ objetivos: [{ id: 'o1', tipo: 'limite_categoria', categoria_id: 'k1', importe: '200.00', mes_plan: null }] });
     montarDetalle();
-    await userEvent.click(await screen.findByRole('button', { name: /Crear límite: Restaurantes/ }));
-    const hoja = await screen.findByRole('dialog');
-    expect(await within(hoja).findByText(/Esta categoría ya tiene un límite/)).toBeInTheDocument();
-    expect(within(hoja).getByRole('button', { name: 'Crear límite' })).toBeDisabled();
+    const plan = await screen.findByTestId('plan-mes');
+    const [limite] = within(plan).getAllByTestId('objetivo-plan');
+    await within(limite as HTMLElement).findByRole('button', { name: 'Aceptar' });
+    await userEvent.click(within(limite as HTMLElement).getByRole('button', { name: 'Aceptar' }));
+    await waitFor(() => expect(estado.llamadas.some((l) => l.nombre === 'objetivos' && l.cadena.some(([m]) => m === 'update'))).toBe(true));
+    expect(estado.llamadas.some((l) => l.nombre === 'objetivos' && l.cadena.some(([m]) => m === 'insert'))).toBe(false);
+  });
+
+  it('plan de un análisis antiguo sin nada aceptado: tarjeta compacta de solo lectura', async () => {
+    const datos = { ...DATOS, mes: '2026-08-01' };
+    servir({ detalle: { ...FILA, mes: '2026-08-01', datos, contenido: CONTENIDO } });
+    montarDetalle('2026-08');
+    const plan = await screen.findByTestId('plan-mes');
+    expect(within(plan).getByRole('heading', { name: 'Tu plan para septiembre' })).toBeInTheDocument();
+    expect(within(plan).getByText('No aceptaste ningún objetivo.')).toBeInTheDocument();
+    expect(within(plan).queryAllByTestId('objetivo-plan')).toHaveLength(0);
+    expect(within(plan).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(plan).getByRole('link', { name: 'Ir al plan actual' })).toHaveAttribute('href', '/analisis/2026-09');
+  });
+
+  it('último mes cerrado sin análisis: el plan del mes en curso admite objetivos propios', async () => {
+    servir({ detalle: null, objetivos: [{ id: 'o1', tipo: 'limite_categoria', categoria_id: 'k2', importe: '80.00', mes_plan: null }] });
+    montarDetalle('2026-09');
+    expect(await screen.findByRole('button', { name: 'Generar análisis' })).toBeInTheDocument();
+    const plan = await screen.findByTestId('plan-mes');
+    expect(within(plan).getByRole('heading', { name: 'Tu plan para octubre' })).toBeInTheDocument();
+    await userEvent.click(within(plan).getByRole('button', { name: 'Añadir objetivo propio' }));
+    await userEvent.selectOptions(within(plan).getByRole('combobox', { name: 'Categoría' }), 'k2');
+    await userEvent.type(within(plan).getByRole('textbox', { name: 'Límite al mes' }), '60');
+    await userEvent.click(within(plan).getByRole('button', { name: 'Guardar' }));
+    // Ocio ya tenía un límite activo: se actualiza y entra en el plan, sin duplicarlo.
+    await waitFor(() => expect(estado.llamadas.some((l) => l.nombre === 'objetivos' && l.cadena.some(([m]) => m === 'update'))).toBe(true));
+    const update = estado.llamadas.find((l) => l.nombre === 'objetivos' && l.cadena.some(([m]) => m === 'update'));
+    expect(update?.cadena.find(([m]) => m === 'update')?.[1][0]).toEqual({ importe: '60.00', mes_plan: '2026-10-01' });
+    expect(estado.llamadas.some((l) => l.nombre === 'objetivos' && l.cadena.some(([m]) => m === 'insert'))).toBe(false);
+  });
+
+  it('un mes cerrado anterior sin análisis no muestra el plan', async () => {
+    servir({ detalle: null });
+    montarDetalle('2026-08');
+    expect(await screen.findByRole('button', { name: 'Generar análisis' })).toBeInTheDocument();
+    expect(screen.queryByTestId('plan-mes')).not.toBeInTheDocument();
   });
 
   it('pendiente: sondea la fila hasta que está lista', async () => {
@@ -476,7 +501,7 @@ describe('Detalle del análisis', () => {
     montarDetalle();
     expect(await screen.findByText('Generando tu análisis… Puede tardar un minuto.')).toBeInTheDocument();
     await vi.advanceTimersByTimeAsync(5_100);
-    await waitFor(() => expect(screen.getByRole('region', { name: 'Cifras del mes' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId('tarjeta-resultado')).toBeInTheDocument());
   });
 
   it('mes en curso sin fila: se genera el día 1 del mes siguiente', async () => {

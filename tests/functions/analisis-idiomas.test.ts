@@ -15,11 +15,10 @@ const datos = {
   objetivos: [{ tipo: 'limite_categoria', categoria: 'Supermercado', clave: 'supermercado', etiqueta: 'Supermercado', importe: '50.00' }],
 };
 
-const contenido = (resumen: string): ContenidoAnalisis => ({
-  version: 2,
-  resumen,
-  observaciones: [],
-  recomendaciones: [{ texto: resumen, accion: null }],
+const contenido = (texto: string): ContenidoAnalisis => ({
+  version: 4,
+  cambios: [{ categoria: 'Viajes', texto }],
+  plan: [{ tipo: 'ahorro_mensual', categoria: null, clave: null, importe: texto === 'resumen en' ? '9.00' : '1.00' }],
 });
 
 describe('datosEnIdioma', () => {
@@ -56,19 +55,24 @@ describe('datosEnIdioma', () => {
 });
 
 describe('generarEnIdiomas', () => {
-  it('genera una versión por idioma, cada una con sus datos, y las guarda juntas (versión 3)', async () => {
+  it('genera las frases en cada idioma y un solo plan, el del idioma del perfil (versión 4)', async () => {
     const generar = vi.fn(async (d: unknown) => ({
       contenido: contenido(`resumen ${(d as { idioma: string }).idioma}`),
       modelo: 'gpt-4o-mini',
     }));
-    const r = await generarEnIdiomas(datos, generar);
+    const r = await generarEnIdiomas({ ...datos, idioma: 'en' }, generar);
     expect(generar).toHaveBeenCalledTimes(3);
     expect(generar.mock.calls.map(([d]) => (d as { idioma: string }).idioma)).toEqual(['es', 'en', 'ca']);
     expect(r).toEqual({
       modelo: 'gpt-4o-mini',
       contenido: {
-        version: 3,
-        idiomas: { es: contenido('resumen es'), en: contenido('resumen en'), ca: contenido('resumen ca') },
+        version: 4,
+        idiomas: {
+          es: { cambios: contenido('resumen es').cambios },
+          en: { cambios: contenido('resumen en').cambios },
+          ca: { cambios: contenido('resumen ca').cambios },
+        },
+        plan: contenido('resumen en').plan,
       },
     });
   });

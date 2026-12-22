@@ -141,6 +141,22 @@ const pasoCascada = z.object({
   fin: importe,
 });
 
+/**
+ * Causa concreta de un cambio de «Qué cambió», decidida en código (movimientos.ts): el gasto
+ * (comercio o concepto recortado e importe) del mes analizado si sube, o del anterior si baja.
+ */
+export const MAX_DESCRIPCION_MOVIMIENTO = 40;
+const causaCambio = z.object({
+  categoria: nombreCategoria,
+  sentido: z.enum(['sube', 'baja']),
+  descripcion: z.string().trim().min(1).max(MAX_DESCRIPCION_MOVIMIENTO),
+  importe,
+});
+export type CausaCambio = z.infer<typeof causaCambio>;
+
+/** Gasto neto de una categoría en el mes en curso (el del plan) al generar. */
+const gastoEnCurso = z.object({ nombre: nombreCategoria, gasto: importe });
+
 export const datosAnalisisSchema = z.object({
   mes,
   mes_incompleto: z.boolean(),
@@ -158,63 +174,67 @@ export const datosAnalisisSchema = z.object({
   mayor_gasto: mayorGasto.nullable().default(null),
   fin_de_semana: finDeSemana.nullable().default(null),
   cascada: z.array(pasoCascada).max(12).default([]),
+  // Los añade la Edge Function (no vienen de datos_analisis). Los análisis anteriores no los tienen.
+  causas_cambios: z.array(causaCambio).max(10).default([]),
+  gasto_en_curso: z.array(gastoEnCurso).max(MAX_CATEGORIAS).default([]),
 });
 
 export type DatosAnalisis = z.infer<typeof datosAnalisisSchema>;
 
-/** Límites de longitud de la salida de la IA. */
+/** Límites de la salida de la IA. */
 export const LIMITES_CONTENIDO = {
-  resumen: 1200,
-  item: 400,
-  observaciones: { min: 2, max: 4 },
-  recomendaciones: { min: 2, max: 3 },
+  texto: 300,
+  /** Categorías de «Qué cambió» que se comentan (las de mayor variación absoluta). */
+  cambios: 4,
+  plan: { min: 2, max: 3 },
 } as const;
 
 const texto = (max: number) => z.string().trim().min(1).max(max);
 
-/** Acción que propone la IA. Hoy solo hay una: crear un límite para una categoría que no lo tiene. */
-const accionIA = z.strictObject({
-  tipo: z.literal('crear_limite'),
-  /** Nombre de la categoría tal como aparece en los datos del prompt (el traducido). */
-  categoria: z.string().trim().min(1).max(MAX_NOMBRE_CATEGORIA * 2),
-  /** Importe mensual propuesto, como texto: '250' o '250.00'. */
-  importe: z.string().trim().max(20),
-});
+export const TIPOS_OBJETIVO = ['limite_categoria', 'ahorro_mensual'] as const;
+export type TipoObjetivo = (typeof TIPOS_OBJETIVO)[number];
 
-/** Respuesta de la IA, antes de comprobarla contra los datos del mes. */
+/** Respuesta de la IA, antes de comprobarla contra los datos del mes: solo frases y objetivos. */
 export const respuestaIASchema = z.strictObject({
-  resumen: texto(LIMITES_CONTENIDO.resumen),
-  observaciones: z
-    .array(texto(LIMITES_CONTENIDO.item))
+  cambios: z
+    .array(
+      z.strictObject({
+        /** Nombre de la categoría tal como aparece en cambios_a_comentar. */
+        categoria: z.string().trim().min(1).max(MAX_NOMBRE_CATEGORIA * 2),
+        texto: texto(LIMITES_CONTENIDO.texto),
+      }),
+    )
+    .max(LIMITES_CONTENIDO.cambios),
+  plan: z
+    .array(
+      z.strictObject({
+        tipo: z.enum(TIPOS_OBJETIVO),
+        /** Límite: nombre de la categoría (el que ve la IA). Ahorro: null. */
+        categoria: z.string().trim().min(1).max(MAX_NOMBRE_CATEGORIA * 2).nullable(),
+        /** Importe mensual propuesto, como texto: '150' o '150.00'. */
+        importe: z.string().trim().max(20),
+      }),
+    )
     .min(1)
-    .max(LIMITES_CONTENIDO.observaciones.max),
-  recomendaciones: z
-    .array(z.strictObject({ texto: texto(LIMITES_CONTENIDO.item), accion: accionIA.nullable() }))
-    .min(1)
-    .max(LIMITES_CONTENIDO.recomendaciones.max),
+    .max(LIMITES_CONTENIDO.plan.max),
 });
 
 export type RespuestaIA = z.infer<typeof respuestaIASchema>;
 
-/** Acción ya validada: la categoría existe, no tiene límite y el importe es positivo. */
-export interface AccionCrearLimite {
-  tipo: 'crear_limite';
-  /** Nombre de la categoría en la base (con él la web encuentra su id). */
-  categoria: string;
+/** Objetivo propuesto ya validado: categoría de la base (o null) e importe normalizado ('150.00'). */
+export interface ObjetivoPropuesto {
+  tipo: TipoObjetivo;
+  categoria: string | null;
   clave: string | null;
-  /** Nombre en el idioma del análisis. */
-  etiqueta: string;
-  /** Importe normalizado ('250.00'). */
   importe: string;
 }
 
-/** Contenido que se guarda en analisis_mensuales.contenido (versión 2). */
+/** Contenido de un idioma (versión 4): frase de cada categoría que cambió y plan del mes siguiente. */
 export interface ContenidoAnalisis {
-  version: 2;
-  resumen: string;
-  /** Lo que no se ve a simple vista en las tarjetas (comparativas, anomalías, patrones). */
-  observaciones: string[];
-  recomendaciones: { texto: string; accion: AccionCrearLimite | null }[];
+  version: 4;
+  /** categoria = nombre en la base. */
+  cambios: { categoria: string; texto: string }[];
+  plan: ObjetivoPropuesto[];
 }
 
 /**
@@ -230,40 +250,30 @@ export const esquemaRespuestaOpenAI = {
     schema: {
       type: 'object',
       additionalProperties: false,
-      required: ['resumen', 'observaciones', 'recomendaciones'],
+      required: ['cambios', 'plan'],
       properties: {
-        resumen: { type: 'string' },
-        observaciones: {
+        cambios: {
           type: 'array',
-          items: { type: 'string' },
-          minItems: LIMITES_CONTENIDO.observaciones.min,
-          maxItems: LIMITES_CONTENIDO.observaciones.max,
-        },
-        recomendaciones: {
-          type: 'array',
-          minItems: LIMITES_CONTENIDO.recomendaciones.min,
-          maxItems: LIMITES_CONTENIDO.recomendaciones.max,
+          maxItems: LIMITES_CONTENIDO.cambios,
           items: {
             type: 'object',
             additionalProperties: false,
-            required: ['texto', 'accion'],
+            required: ['categoria', 'texto'],
+            properties: { categoria: { type: 'string' }, texto: { type: 'string' } },
+          },
+        },
+        plan: {
+          type: 'array',
+          minItems: LIMITES_CONTENIDO.plan.min,
+          maxItems: LIMITES_CONTENIDO.plan.max,
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['tipo', 'categoria', 'importe'],
             properties: {
-              texto: { type: 'string' },
-              accion: {
-                anyOf: [
-                  { type: 'null' },
-                  {
-                    type: 'object',
-                    additionalProperties: false,
-                    required: ['tipo', 'categoria', 'importe'],
-                    properties: {
-                      tipo: { type: 'string', enum: ['crear_limite'] },
-                      categoria: { type: 'string' },
-                      importe: { type: 'string' },
-                    },
-                  },
-                ],
-              },
+              tipo: { type: 'string', enum: ['limite_categoria', 'ahorro_mensual'] },
+              categoria: { anyOf: [{ type: 'null' }, { type: 'string' }] },
+              importe: { type: 'string' },
             },
           },
         },

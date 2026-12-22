@@ -17,10 +17,16 @@ export type CodigoErrorAnalisis = 'openai_http' | 'openai_timeout' | 'respuesta_
 
 export class AnalisisError extends Error {
   readonly codigo: CodigoErrorAnalisis;
-  constructor(codigo: CodigoErrorAnalisis) {
+  /** Código HTTP del proveedor (solo el número, nunca su texto), para diagnosticar. */
+  readonly estadoHttp: number | undefined;
+  /** Motivo técnico (nunca texto de la IA ni del proveedor), para diagnosticar. */
+  readonly detalle: string | undefined;
+  constructor(codigo: CodigoErrorAnalisis, estadoHttp?: number, detalle?: string) {
     super(codigo);
     this.name = 'AnalisisError';
     this.codigo = codigo;
+    this.estadoHttp = estadoHttp;
+    this.detalle = detalle;
   }
 }
 
@@ -54,11 +60,12 @@ function extraerContenido(cuerpo: unknown): string {
   const primera: unknown = choices[0];
   if (typeof primera !== 'object' || primera === null) throw new AnalisisError('respuesta_invalida');
   if ('finish_reason' in primera && primera.finish_reason !== 'stop') {
-    throw new AnalisisError('respuesta_invalida');
+    const motivo = typeof primera.finish_reason === 'string' ? primera.finish_reason.slice(0, 20) : 'desconocido';
+    throw new AnalisisError('respuesta_invalida', undefined, `finish_reason_${motivo}`);
   }
   const mensaje = 'message' in primera ? primera.message : undefined;
   if (typeof mensaje !== 'object' || mensaje === null) throw new AnalisisError('respuesta_invalida');
-  if ('refusal' in mensaje && mensaje.refusal) throw new AnalisisError('respuesta_invalida');
+  if ('refusal' in mensaje && mensaje.refusal) throw new AnalisisError('respuesta_invalida', undefined, 'rechazo');
   const contenido = 'content' in mensaje ? mensaje.content : undefined;
   if (typeof contenido !== 'string') throw new AnalisisError('respuesta_invalida');
   return contenido;
@@ -103,7 +110,7 @@ export async function generarAnalisis(
     if (!respuesta.ok) {
       // No se lee el cuerpo: puede contener texto del proveedor.
       await respuesta.body?.cancel().catch(() => undefined);
-      throw new AnalisisError('openai_http');
+      throw new AnalisisError('openai_http', respuesta.status);
     }
 
     let cuerpo: unknown;
@@ -118,14 +125,21 @@ export async function generarAnalisis(
       json = JSON.parse(extraerContenido(cuerpo));
     } catch (e) {
       if (e instanceof AnalisisError) throw e;
-      throw new AnalisisError('respuesta_invalida');
+      throw new AnalisisError('respuesta_invalida', undefined, 'json');
     }
 
     const validado = respuestaIASchema.safeParse(json);
-    if (!validado.success) throw new AnalisisError('respuesta_invalida');
+    if (!validado.success) {
+      const rutas = validado.error.issues.slice(0, 3).map((i) => `${i.path.join('.')}:${i.code}`);
+      throw new AnalisisError('respuesta_invalida', undefined, `esquema ${rutas.join(' ')}`);
+    }
     // Acciones y menciones de límites contra los datos reales del mes.
-    const contenido = validarContenido(validado.data, validos);
-    if (contenido === null) throw new AnalisisError('respuesta_invalida');
+    const descartes = { importe: 0, categoria: 0, repetida: 0, no_menor: 0, fijo: 0 };
+    const contenido = validarContenido(validado.data, validos, descartes);
+    if (contenido === null) {
+      const motivos = Object.entries(descartes).map(([k, n]) => `${k}=${n}`);
+      throw new AnalisisError('respuesta_invalida', undefined, `plan_vacio ${motivos.join(' ')}`);
+    }
     return { contenido, modelo };
   } finally {
     clearTimeout(temporizador);

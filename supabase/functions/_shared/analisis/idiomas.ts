@@ -43,10 +43,14 @@ export function datosEnIdioma(datos: unknown, idioma: Idioma): unknown {
     : localizado;
 }
 
-/** Contenido guardado desde la versión 3: el análisis (versión 2) en cada idioma. */
+/**
+ * Contenido guardado desde la versión 4: las frases de «Qué cambió» en cada idioma y un solo plan
+ * (los objetivos no dependen del idioma: se toma el de la generación en el idioma del perfil).
+ */
 export interface ContenidoMultilingue {
-  version: 3;
-  idiomas: Record<Idioma, ContenidoAnalisis>;
+  version: 4;
+  idiomas: Record<Idioma, { cambios: ContenidoAnalisis['cambios'] }>;
+  plan: ContenidoAnalisis['plan'];
 }
 
 /** Genera el análisis en los tres idiomas (en paralelo). Si falla uno, falla todo y se reintenta. */
@@ -56,8 +60,14 @@ export async function generarEnIdiomas(
 ): Promise<{ contenido: ContenidoMultilingue; modelo: string }> {
   const [es, en, ca] = await Promise.all(IDIOMAS.map((i) => generar(datosEnIdioma(datos, i))));
   if (!es || !en || !ca) throw new Error('idiomas_incompletos');
+  const perfil = (datos as { idioma?: unknown } | null)?.idioma;
+  const principal = perfil === 'en' ? en : perfil === 'ca' ? ca : es;
   return {
-    contenido: { version: 3, idiomas: { es: es.contenido, en: en.contenido, ca: ca.contenido } },
+    contenido: {
+      version: 4,
+      idiomas: { es: { cambios: es.contenido.cambios }, en: { cambios: en.contenido.cambios }, ca: { cambios: ca.contenido.cambios } },
+      plan: principal.contenido.plan,
+    },
     modelo: es.modelo,
   };
 }

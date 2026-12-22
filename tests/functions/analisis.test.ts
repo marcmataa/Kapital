@@ -67,6 +67,7 @@ function datosBase(): Record<string, unknown> {
       gasto_neto: '340.00', pct: '28.3333333333', dias: '8', dias_mes: '30',
       categorias: [{ nombre: 'Viajes', clave: null, etiqueta: 'Viajes', gasto_fin_de_semana: '300.00', gasto: '300.00', pct: '100.0000' }],
     },
+    causas_cambios: [{ categoria: 'Viajes', sentido: 'sube', descripcion: 'Vueling', importe: '300.00' }],
     cascada: [
       { tipo: 'ingresos', nombre: null, clave: null, color: null, importe: '2000.00', inicio: '0.00', fin: '2000.00' },
       { tipo: 'balance', nombre: null, clave: null, color: null, importe: '800.00', inicio: '0.00', fin: '800.00' },
@@ -75,25 +76,20 @@ function datosBase(): Record<string, unknown> {
 }
 
 const contenidoValido = {
-  resumen: 'Buen mes.',
-  observaciones: ['Uno', 'Dos'],
-  recomendaciones: [
-    { texto: 'Tres', accion: null },
-    { texto: 'Crea un límite para Viajes.', accion: { tipo: 'crear_limite', categoria: 'Viajes', importe: '250' } },
+  cambios: [{ categoria: 'Viajes', texto: 'El vuelo de Vueling en fin de semana.' }],
+  plan: [
+    { tipo: 'limite_categoria', categoria: 'Viajes', importe: '250' },
+    { tipo: 'ahorro_mensual', categoria: null, importe: '600' },
   ],
 };
 
-/** Lo que se guarda: la acción con el nombre de la base y el importe normalizado. */
+/** Lo que se guarda: categorías con el nombre de la base e importes normalizados. */
 const contenidoGuardado = {
-  version: 2,
-  resumen: 'Buen mes.',
-  observaciones: ['Uno', 'Dos'],
-  recomendaciones: [
-    { texto: 'Tres', accion: null },
-    {
-      texto: 'Crea un límite para Viajes.',
-      accion: { tipo: 'crear_limite', categoria: 'Viajes', clave: null, etiqueta: 'Viajes', importe: '250.00' },
-    },
+  version: 4,
+  cambios: [{ categoria: 'Viajes', texto: 'El vuelo de Vueling en fin de semana.' }],
+  plan: [
+    { tipo: 'limite_categoria', categoria: 'Viajes', clave: null, importe: '250.00' },
+    { tipo: 'ahorro_mensual', categoria: null, clave: null, importe: '600.00' },
   ],
 };
 
@@ -181,6 +177,14 @@ describe('construirMensajes', () => {
     'fin_de_semana',
     'categorias_con_limite',
     'categorias_sin_limite',
+    'cambios_a_comentar',
+    'causas_cambios',
+    'limites_posibles',
+    // La causa de cada cambio, decidida en código: comercio o concepto recortado e importe.
+    'sentido',
+    'descripcion',
+    'min',
+    'max',
     'gasto_anterior',
     'diferencia',
     'variacion_pct',
