@@ -33,14 +33,19 @@ export interface GastoCategoriaMes {
   fecha: string;
 }
 
-/** Uno de los mayores gastos del mes: importe antes de devoluciones. */
-export interface GastoDestacado {
+/** Uno de los mayores movimientos del mes (gasto o ingreso), con su importe bruto. */
+export interface MovimientoDestacado {
   id: string;
   fecha: string;
   concepto: string;
+  tipo: 'gasto' | 'ingreso' | 'devolucion' | 'traspaso' | 'ajuste';
   importe: string;
-  categoria: { nombre: string; clave: string | null; color: string; icono: string | null } | null;
+  sentido: 'suma' | 'resta' | null;
+  categoria: { nombre: string; clave: string | null; color: string } | null;
 }
+
+/** Como mucho, los 10 mayores: la tarjeta pinta los que caben (mínimo 3; en móvil, 5). */
+export const MAX_MAYORES_MOVIMIENTOS = 10;
 
 /** Aceptar un objetivo del plan: actualiza el activo del mismo tipo (y categoría) o crea uno. */
 export interface AceptarObjetivo {
@@ -103,21 +108,22 @@ export const analisisApi = api.injectEndpoints({
       providesTags: (_r, _e, mes) => [{ type: 'Analisis', id: mes }, 'Analisis'],
     }),
 
-    /** Los 3 mayores gastos del mes (solo tipo gasto: sin traspasos ni devoluciones), por importe. */
-    analisisMayoresGastos: b.query<GastoDestacado[], string>({
+    /**
+     * Mayores movimientos del mes: gastos e ingresos (sin traspasos, ajustes ni devoluciones) por
+     * importe (siempre positivo: el tipo da el signo), hasta 10.
+     */
+    analisisMayoresMovimientos: b.query<MovimientoDestacado[], string>({
       queryFn: (mes) =>
         ejecutar(
           supabase
             .from('movimientos')
-            .select(
-              'id, fecha, concepto, importe::text, categoria:categorias!movimientos_categoria_id_user_id_fkey(nombre, clave, color, icono)',
-            )
-            .eq('tipo', 'gasto')
+            .select('id, fecha, concepto, tipo, importe::text, sentido, categoria:categorias!movimientos_categoria_id_user_id_fkey(nombre, clave, color)')
+            .in('tipo', ['gasto', 'ingreso'])
             .gte('fecha', mes)
             .lte('fecha', finDeMes(mes))
             .order('importe', { ascending: false })
             .order('fecha', { ascending: false })
-            .limit(3),
+            .limit(MAX_MAYORES_MOVIMIENTOS),
         ),
       providesTags: ['Movimientos', 'Categorias'],
     }),
@@ -183,7 +189,7 @@ export const {
   useAnalisisListarQuery,
   useAnalisisObtenerQuery,
   useAnalisisGenerarMutation,
-  useAnalisisMayoresGastosQuery,
+  useAnalisisMayoresMovimientosQuery,
   useAnalisisAceptarObjetivoMutation,
   useAnalisisGastosCategoriasQuery,
 } = analisisApi;

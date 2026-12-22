@@ -15,7 +15,18 @@ const ETIQUETA = { cumplido: 'objetivos.cumplido', superado: 'objetivos.superado
  * Objetivos que había en el mes analizado y si se cumplieron (snapshot del análisis). Se
  * ven los no cumplidos y el resto tras «Ver todos».
  */
-export function TarjetaObjetivosMes({ mes, objetivos, className }: { mes: string; objetivos: ObjetivoAnalisis[]; className?: string }) {
+export function TarjetaObjetivosMes({
+  mes,
+  objetivos,
+  completos = false,
+  className,
+}: {
+  mes: string;
+  objetivos: ObjetivoAnalisis[];
+  /** En columnas (desde 1024 px): todos, sin «Ver todos». */
+  completos?: boolean;
+  className?: string;
+}) {
   const t = useT('analisis');
   const locale = useLocale();
   const nombreCategoria = useNombreCategoriaCatalogo();
@@ -26,7 +37,7 @@ export function TarjetaObjetivosMes({ mes, objetivos, className }: { mes: string
   if (filas.length === 0) return null;
   const cumplidos = filas.filter((f) => f.estado === 'cumplido').length;
   // Si todos se cumplieron, no hay nada que esconder.
-  const plegables = cumplidos < filas.length ? cumplidos : 0;
+  const plegables = !completos && cumplidos < filas.length ? cumplidos : 0;
 
   return (
     <Card
@@ -39,7 +50,7 @@ export function TarjetaObjetivosMes({ mes, objetivos, className }: { mes: string
         </span>
       }
     >
-      <ul className="flex flex-1 flex-col justify-between">
+      <ul className="flex flex-col">
         {filas.map(({ o, estado }) => {
           const ok = estado === 'cumplido';
           const Icono = ok ? Check : X;

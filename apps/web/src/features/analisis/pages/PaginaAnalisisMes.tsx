@@ -2,7 +2,7 @@ import { Fragment, useSyncExternalStore, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { skipToken } from '@reduxjs/toolkit/query/react';
 import { AlertTriangle, Clock } from 'lucide-react';
-import { useListarCuentasQuery, useListarObjetivosQuery } from '@/shared/api/catalogos';
+import { useListarCategoriasQuery, useListarCuentasQuery, useListarObjetivosQuery } from '@/shared/api/catalogos';
 import { useHoyUsuario } from '@/shared/hooks/useHoyUsuario';
 import { useIdioma, useT } from '@/shared/i18n';
 import { CabeceraPagina } from '@/shared/layout';
@@ -15,7 +15,7 @@ import { useAnalisisObtenerQuery, type AnalisisDetalle } from '../api/analisisAp
 import { BotonGenerar } from '../components/BotonGenerar';
 import { LineaPatrimonio } from '../components/LineaPatrimonio';
 import { TarjetaCambios } from '../components/TarjetaCambios';
-import { TarjetaMayoresGastos } from '../components/TarjetaMayoresGastos';
+import { TarjetaMayoresMovimientos } from '../components/TarjetaMayoresMovimientos';
 import { TarjetaObjetivosMes } from '../components/TarjetaObjetivosMes';
 import { TarjetaPlan } from '../components/TarjetaPlan';
 import { TarjetaResultado } from '../components/TarjetaResultado';
@@ -24,7 +24,7 @@ import { useAhora } from '../hooks/useAhora';
 import { useLocale } from '../hooks/useLocale';
 import { useSondeoAnalisis } from '../hooks/useSondeoAnalisis';
 import { accionAnalisis } from '../lib/acciones';
-import { estadoPlan, gastoCambiado, mesDelPlanActual, vecinosMes } from '../lib/analisisMes';
+import { estadoPlan, gastoCambiado, itemsPlan, mesDelPlanActual, vecinosMes } from '../lib/analisisMes';
 import { diaMes, diaMesLargo, mesEnFrase } from '../lib/formato';
 import { esGenerable, inicioDeDatos, mesDeRuta, rutaDeMes } from '../lib/meses';
 import type { ContenidoAnalisis, DatosAnalisis } from '../schemas/esquemas';
@@ -258,21 +258,25 @@ function useDisposicion(): Disposicion {
 
 /**
  * Columnas independientes (cada una, flex vertical con separación fija): ninguna fila se comparte
- * entre columnas. Las tarjetas de cada columna crecen a partes iguales, así la diferencia con la
- * columna más alta se reparte entre las de la más corta y todas acaban a la vez. Cada tarjeta está
- * una sola vez en el DOM y su orden es el visual (teclado incluido).
- * - Menos de 1024 px: una columna: resultado, objetivos, qué cambió, plan, mayores gastos, patrimonio.
- * - 1024–1699 px: qué cambió, objetivos y patrimonio (desplegado) | plan y mayores gastos.
- * - Desde 1700 px: qué cambió y patrimonio (desplegado) | mayores gastos y objetivos | plan.
+ * entre columnas y todas las tarjetas tienen su alto natural, salvo Mayores movimientos, que es la
+ * única que absorbe el sobrante (pinta tantas filas como caben). Cada tarjeta está una sola vez en el
+ * DOM y su orden es el visual (teclado incluido).
+ * - Menos de 1024 px: resultado, objetivos, qué cambió, plan, movimientos, patrimonio.
+ * - 1024–1699 px: qué cambió, objetivos y patrimonio | plan y movimientos.
+ * - Desde 1700 px, plan en curso con 3 o más objetivos: qué cambió y patrimonio | movimientos y
+ *   objetivos | plan. Si el plan terminó o tiene menos de 3: qué cambió y patrimonio | objetivos y
+ *   plan | movimientos.
  */
 function columnasDe(
   disposicion: Exclude<Disposicion, 'una'>,
-  t: { cambios: ReactNode; objetivos: ReactNode; plan: ReactNode | null; mayores: ReactNode; patrimonio: ReactNode },
+  planLargo: boolean,
+  t: { cambios: ReactNode; objetivos: ReactNode; plan: ReactNode | null; movimientos: ReactNode; patrimonio: ReactNode },
 ): ReactNode[][] {
   if (disposicion === 'dos') {
-    return [[t.cambios, t.objetivos, t.patrimonio], t.plan === null ? [t.mayores] : [t.plan, t.mayores]];
+    return [[t.cambios, t.objetivos, t.patrimonio], t.plan === null ? [t.movimientos] : [t.plan, t.movimientos]];
   }
-  return [[t.cambios, t.patrimonio], [t.mayores, t.objetivos], ...(t.plan === null ? [] : [[t.plan]])];
+  if (t.plan !== null && planLargo) return [[t.cambios, t.patrimonio], [t.movimientos, t.objetivos], [t.plan]];
+  return [[t.cambios, t.patrimonio], t.plan === null ? [t.objetivos] : [t.objetivos, t.plan], [t.movimientos]];
 }
 
 function AnalisisListo({
@@ -314,17 +318,26 @@ function AnalisisListo({
   const conPlan = plan === 'editable' || contenido.plan.length > 0 || (objetivos.data ?? []).some((o) => o.mes_plan === mesPlan);
   const disposicion = useDisposicion();
   const cambios = <TarjetaCambios datos={datos} frases={contenido.cambios[idioma]} />;
-  const objetivosMes = <TarjetaObjetivosMes mes={mes} objetivos={datos.objetivos} />;
+  const objetivosMes = <TarjetaObjetivosMes mes={mes} objetivos={datos.objetivos} completos={disposicion !== 'una'} />;
   const tarjetaPlan = conPlan ? (
     <TarjetaPlan mes={mes} propuestas={contenido.plan} categoriasMes={datos.categorias} balance={datos.resumen.balance} estado={plan} hoy={hoy} />
   ) : null;
-  const mayores = <TarjetaMayoresGastos mes={mes} />;
-  // No crece: el sobrante de su columna lo absorben las tarjetas con filas que repartir.
-  const patrimonio = <LineaPatrimonio variacion={datos.variacion} abierta={disposicion !== 'una'} className="grow-0!" />;
+  const movimientos = <TarjetaMayoresMovimientos mes={mes} ajustar={disposicion !== 'una'} />;
+  const patrimonio = <LineaPatrimonio variacion={datos.variacion} abierta={disposicion !== 'una'} />;
+  // Objetivos del plan en curso (propuestas, aceptados y el ahorro activo), como los pinta TarjetaPlan.
+  const categorias = useListarCategoriasQuery();
+  const objetivosPlan = itemsPlan(
+    contenido.plan,
+    objetivos.data ?? [],
+    mesPlan,
+    (nombre) => (categorias.data ?? []).find((c) => c.tipo === 'gasto' && c.nombre === nombre)?.id ?? null,
+    (id) => (categorias.data ?? []).find((c) => c.id === id)?.nombre ?? null,
+    { conAhorroActivo: plan === 'editable' },
+  ).length;
   const columnas =
     disposicion === 'una'
       ? []
-      : columnasDe(disposicion, { cambios, objetivos: objetivosMes, plan: tarjetaPlan, mayores, patrimonio });
+      : columnasDe(disposicion, plan === 'editable' && objetivosPlan >= 3, { cambios, objetivos: objetivosMes, plan: tarjetaPlan, movimientos, patrimonio });
   const regenerar = (discreto: boolean) => (
     <BotonGenerar mes={mes} modo="regenerar" regeneraciones={analisis.regeneraciones} discreto={discreto} />
   );
@@ -368,7 +381,7 @@ function AnalisisListo({
             {objetivosMes}
             {cambios}
             {tarjetaPlan}
-            {mayores}
+            {movimientos}
             {patrimonio}
           </>
         ) : (
@@ -377,7 +390,7 @@ function AnalisisListo({
             style={{ gridTemplateColumns: `repeat(${columnas.length}, minmax(0, 1fr))` }}
           >
             {columnas.map((col, n) => (
-              <div key={n} data-testid="columna-analisis" className="flex min-w-0 flex-col gap-5 [&>*]:grow">
+              <div key={n} data-testid="columna-analisis" className="flex min-w-0 flex-col gap-5">
                 {col.map((tarjeta, i) => (
                   <Fragment key={i}>{tarjeta}</Fragment>
                 ))}

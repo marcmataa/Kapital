@@ -132,7 +132,7 @@ function servir({
     if (ll.nombre === 'resumen_periodo' && gastoHoy !== null) {
       return { data: [{ ingresos: '1508.00', gastos_netos: gastoHoy, balance: '0.00', ahorro_pct: null }], error: null };
     }
-    if (ll.nombre === 'movimientos' && ll.cadena.some(([m]) => m === 'in')) return { data: movimientos, error: null };
+    if (ll.nombre === 'movimientos' && ll.cadena.some(([m, a]) => m === 'in' && a[0] === 'categoria_id')) return { data: movimientos, error: null };
     if (ll.nombre === 'gasto_por_categoria') return { data: gastoPlan, error: null };
     if (ll.nombre === 'analisis_mensuales') {
       const esDetalle = ll.cadena.some(([m]) => m === 'maybeSingle');
@@ -446,13 +446,14 @@ describe('Detalle del análisis', () => {
     expect(estado.llamadas.some((l) => l.nombre === 'objetivos' && l.cadena.some(([m]) => m === 'insert'))).toBe(false);
   });
 
-  it('plan de un análisis antiguo: solo lectura', async () => {
+  it('plan de un análisis antiguo sin nada aceptado: tarjeta compacta de solo lectura', async () => {
     const datos = { ...DATOS, mes: '2026-08-01' };
     servir({ detalle: { ...FILA, mes: '2026-08-01', datos, contenido: CONTENIDO } });
     montarDetalle('2026-08');
     const plan = await screen.findByTestId('plan-mes');
     expect(within(plan).getByRole('heading', { name: 'Tu plan para septiembre' })).toBeInTheDocument();
-    expect(within(plan).getByText('Este plan ya terminó.')).toBeInTheDocument();
+    expect(within(plan).getByText('No aceptaste ningún objetivo.')).toBeInTheDocument();
+    expect(within(plan).queryAllByTestId('objetivo-plan')).toHaveLength(0);
     expect(within(plan).queryByRole('button')).not.toBeInTheDocument();
     expect(within(plan).getByRole('link', { name: 'Ir al plan actual' })).toHaveAttribute('href', '/analisis/2026-09');
   });

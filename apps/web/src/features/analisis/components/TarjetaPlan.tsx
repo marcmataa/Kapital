@@ -79,8 +79,8 @@ export function TarjetaPlan({ mes, propuestas, categoriasMes, balance, estado, h
     (nombre) => deGasto.find((c) => c.nombre === nombre)?.id ?? null,
     (id) => (categorias.data ?? []).find((c) => c.id === id)?.nombre ?? null,
     { conAhorroActivo: editable },
-  ).filter((i) => !editable || i.aceptado || !descartados.includes(claveItem(i)));
-  if (!editable && items.length === 0) return null;
+  // Plan terminado: solo lo aceptado, con su resultado. Si no se aceptó nada, tarjeta compacta.
+  ).filter((i) => (editable ? i.aceptado || !descartados.includes(claveItem(i)) : i.aceptado));
 
   const descartar = (item: ItemPlan) => {
     const nuevos = [...descartados, claveItem(item)];
@@ -110,15 +110,13 @@ export function TarjetaPlan({ mes, propuestas, categoriasMes, balance, estado, h
             {t('plan.titulo', { mes: mesEnFrase(mesPlan, locale) })}
           </h2>
           <p className="text-sm text-apagado">
-            {!editable ? t('plan.terminado') : propuestas.length > 0 ? t('plan.subtitulo') : t('plan.subtituloPropio')}
+            {!editable ? t(items.length === 0 ? 'plan.ningunoAceptado' : 'plan.terminado') : propuestas.length > 0 ? t('plan.subtitulo') : t('plan.subtituloPropio')}
           </p>
         </div>
       </header>
 
       {items.length > 0 && (
-        // Crece con la tarjeta: el espacio sobrante se reparte entre la cabecera y los objetivos (el
-        // ::before vacío es la primera fila), nunca antes de «Añadir objetivo propio».
-        <ul className="flex flex-1 flex-col justify-between gap-3 before:-mb-3 before:content-['']">
+        <ul className="flex flex-col gap-3">
           {items.map((item) => (
             <ObjetivoPlan
               key={claveItem(item)}
@@ -369,12 +367,10 @@ function ObjetivoPlan({ item, mes, mesPlan, categoriasMes, balance, gastadoPlan,
           data-testid="estado-plan-final"
           className={cx(
             'text-sm font-semibold',
-            !item.aceptado ? 'text-apagado' : estadoFinal === 'cumplido' ? 'text-positivo' : estadoFinal === null ? 'text-apagado' : 'text-negativo',
+            estadoFinal === 'cumplido' ? 'text-positivo' : estadoFinal === null ? 'text-apagado' : 'text-negativo',
           )}
         >
-          {!item.aceptado
-            ? t('plan.noAceptado')
-            : estadoFinal === 'cumplido'
+          {estadoFinal === 'cumplido'
               ? t('plan.cumplido')
               : estadoFinal === 'superado'
                 ? t('plan.superado')
