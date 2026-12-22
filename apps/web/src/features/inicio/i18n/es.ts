@@ -50,9 +50,10 @@ export default {
   'grafico.lectura.comparacion': '{diferencia} ({porcentaje}) frente a {mes}',
   'grafico.lectura.comparacionSinPorcentaje': '{diferencia} frente a {mes}',
   'grafico.lectura.sinAnterior': 'Sin datos del mes anterior',
-  'grafico.lectura.futuro': 'sin datos todavía',
+  'grafico.lectura.futuro': 'Sin datos todavía',
+  'grafico.lectura.frente': 'frente a {mes}',
   'grafico.lectura.futuroAnterior': '{mes}: {valor}',
-  'grafico.lectura.sinDatos': 'sin datos',
+  'grafico.lectura.sinDatos': 'Sin datos',
 
   'movimientos.titulo': 'Últimos movimientos',
   'movimientos.verTodos': 'Ver todos →',
