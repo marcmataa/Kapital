@@ -226,7 +226,15 @@ describe('validarContenido: frases y plan contra los datos reales', () => {
   it('normalizarImporte', () => {
     expect(normalizarImporte('250')).toBe('250.00');
     expect(normalizarImporte('0250,5')).toBe('250.50');
-    expect(normalizarImporte('1.258,00')).toBeNull();
+    expect(normalizarImporte('1.258,00')).toBe('1258.00');
+    expect(normalizarImporte('150,00 €')).toBe('150.00');
+    expect(normalizarImporte('1,234.5')).toBe('1234.50');
+    expect(normalizarImporte('1.250')).toBe('1250.00');
+    expect(normalizarImporte('2.50')).toBe('2.50');
+    expect(normalizarImporte('12.34.5')).toBeNull();
+    expect(normalizarImporte('1,2,3')).toBeNull();
+    expect(normalizarImporte('250.')).toBeNull();
+    expect(normalizarImporte('12345678901')).toBeNull();
     expect(normalizarImporte('0.00')).toBeNull();
     expect(normalizarImporte('abc')).toBeNull();
   });

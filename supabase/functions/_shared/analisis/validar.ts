@@ -35,12 +35,22 @@ function centimos(valor: string): bigint {
   return valor.startsWith('-') ? -c : c;
 }
 
-/** '250' | '250,5' | '250.00' → '250.00'; null si no es un importe positivo válido. */
+/**
+ * '250' | '250,5' | '250.00' | '1.250,00 €' | '1,250.5' → '1250.50' (con 2 decimales);
+ * null si no es un importe positivo válido. La IA a veces copia el formato de los datos.
+ */
 export function normalizarImporte(valor: string): string | null {
-  const m = /^(\d{1,10})(?:[.,](\d{1,2}))?$/.exec(valor.trim());
+  const limpio = valor.replace(/[\s\u00a0\u202f]|€|eur/giu, '');
+  const m = /^(\d[\d.,]*?)(?:([.,])(\d{1,2}))?$/.exec(limpio);
   if (!m) return null;
-  const enteros = (m[1] ?? '').replace(/^0+(?=\d)/, '');
-  const decimales = (m[2] ?? '').padEnd(2, '0');
+  const decimal = m[2];
+  // Separador de miles: el otro signo (o cualquiera si no hay decimales), en grupos de 3.
+  const grupos = /^\d{1,3}(?:([.,])\d{3})?(?:\1\d{3})*$/.exec(m[1] ?? '');
+  const sinMiles = /^\d+$/.test(m[1] ?? '');
+  if (!sinMiles && (!grupos || grupos[1] === decimal)) return null;
+  const enteros = (m[1] ?? '').replace(/[.,]/g, '').replace(/^0+(?=\d)/, '');
+  if (enteros.length > 10) return null;
+  const decimales = (m[3] ?? '').padEnd(2, '0');
   const c = BigInt(enteros + decimales);
   if (c <= 0n || c > MAX_IMPORTE_CENTIMOS) return null;
   return `${enteros}.${decimales}`;
@@ -54,7 +64,14 @@ export function categoriasACambiar(datos: DatosAnalisis) {
   return datos.comparativa_categorias.slice(0, LIMITES_CONTENIDO.cambios);
 }
 
-export function validarContenido(respuesta: RespuestaIA, datos: DatosAnalisis): ContenidoAnalisis | null {
+/** Propuestas del plan descartadas por motivo (solo para el log de diagnóstico). */
+export type DescartesPlan = Record<'importe' | 'categoria' | 'repetida' | 'no_menor', number>;
+
+export function validarContenido(
+  respuesta: RespuestaIA,
+  datos: DatosAnalisis,
+  descartes: DescartesPlan = { importe: 0, categoria: 0, repetida: 0, no_menor: 0 },
+): ContenidoAnalisis | null {
   const etiquetasConLimite = datos.objetivos
     .filter((o) => o.tipo === 'limite_categoria' && o.categoria !== null)
     .map((o) => o.etiqueta ?? o.categoria ?? '');
@@ -90,17 +107,33 @@ export function validarContenido(respuesta: RespuestaIA, datos: DatosAnalisis): 
   const plan: ObjetivoPropuesto[] = [];
   for (const p of respuesta.plan) {
     const importe = normalizarImporte(p.importe);
-    if (importe === null) continue;
+    if (importe === null) {
+      descartes.importe++;
+      continue;
+    }
     if (p.tipo === 'ahorro_mensual') {
-      if (usados.has('ahorro')) continue;
+      if (usados.has('ahorro')) {
+        descartes.repetida++;
+        continue;
+      }
       usados.add('ahorro');
       plan.push({ tipo: 'ahorro_mensual', categoria: null, clave: null, importe });
       continue;
     }
     const c = p.categoria === null ? undefined : porEtiqueta.get(normal(p.categoria));
-    if (c === undefined || c === 'ambigua' || usados.has(c.nombre)) continue;
+    if (c === undefined || c === 'ambigua') {
+      descartes.categoria++;
+      continue;
+    }
+    if (usados.has(c.nombre)) {
+      descartes.repetida++;
+      continue;
+    }
     // Un límite propuesto debe ser menor que lo gastado en esa categoría.
-    if (centimos(importe) >= centimos(c.gasto)) continue;
+    if (centimos(importe) >= centimos(c.gasto)) {
+      descartes.no_menor++;
+      continue;
+    }
     usados.add(c.nombre);
     plan.push({ tipo: 'limite_categoria', categoria: c.nombre, clave: c.clave, importe });
   }

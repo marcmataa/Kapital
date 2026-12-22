@@ -134,8 +134,12 @@ export async function generarAnalisis(
       throw new AnalisisError('respuesta_invalida', undefined, `esquema ${rutas.join(' ')}`);
     }
     // Acciones y menciones de límites contra los datos reales del mes.
-    const contenido = validarContenido(validado.data, validos);
-    if (contenido === null) throw new AnalisisError('respuesta_invalida', undefined, 'plan_vacio');
+    const descartes = { importe: 0, categoria: 0, repetida: 0, no_menor: 0 };
+    const contenido = validarContenido(validado.data, validos, descartes);
+    if (contenido === null) {
+      const motivos = Object.entries(descartes).map(([k, n]) => `${k}=${n}`);
+      throw new AnalisisError('respuesta_invalida', undefined, `plan_vacio ${motivos.join(' ')}`);
+    }
     return { contenido, modelo };
   } finally {
     clearTimeout(temporizador);
