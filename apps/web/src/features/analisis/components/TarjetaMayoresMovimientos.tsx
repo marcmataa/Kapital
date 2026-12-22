@@ -20,7 +20,7 @@ interface Props {
   /**
    * En columnas (desde 1024 px): la tarjeta es la única que absorbe el espacio sobrante. Su celda
    * crece hasta el final de la columna y aquí caben tantas filas completas como quepan (entre 3 y
-   * 10, con la medición de Últimos movimientos de Inicio). Con menos movimientos, acaba en el último.
+   * 12, con la medición de Últimos movimientos de Inicio). Con menos movimientos, acaba en el último.
    */
   ajustar: boolean;
 }

@@ -44,8 +44,8 @@ export interface MovimientoDestacado {
   categoria: { nombre: string; clave: string | null; color: string } | null;
 }
 
-/** Como mucho, los 10 mayores: la tarjeta pinta los que caben (mínimo 3; en móvil, 5). */
-export const MAX_MAYORES_MOVIMIENTOS = 10;
+/** Como mucho, los 12 mayores: la tarjeta pinta los que caben (mínimo 3; en móvil, 5). */
+export const MAX_MAYORES_MOVIMIENTOS = 12;
 
 /** Aceptar un objetivo del plan: actualiza el activo del mismo tipo (y categoría) o crea uno. */
 export interface AceptarObjetivo {
@@ -110,7 +110,7 @@ export const analisisApi = api.injectEndpoints({
 
     /**
      * Mayores movimientos del mes: gastos e ingresos (sin traspasos, ajustes ni devoluciones) por
-     * importe (siempre positivo: el tipo da el signo), hasta 10.
+     * importe (siempre positivo: el tipo da el signo), hasta 12.
      */
     analisisMayoresMovimientos: b.query<MovimientoDestacado[], string>({
       queryFn: (mes) =>
