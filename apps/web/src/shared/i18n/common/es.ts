@@ -79,6 +79,7 @@ export default {
   'categoria.deporte': 'Deporte',
   'categoria.ropa': 'Ropa',
   'cuenta.efectivo': 'Efectivo',
+  'cuenta.cerrada': '{nombre} (cerrado {fecha})',
   'ahorro.sinIngresos': 'Sin ingresos este mes: el ahorro no se puede calcular.',
   'ahorro.fueraDeRango': 'Aún no hay ingresos suficientes este mes para calcular el ahorro.',
   'ahorro.fueraDeRangoCerrado': 'Los ingresos del mes no fueron suficientes para calcular el ahorro.',

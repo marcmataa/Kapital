@@ -27,6 +27,12 @@ export const NOMBRE_ENTIDAD: Record<Entidad, string> = {
   trade_republic: 'Trade Republic',
 };
 
+/**
+ * «Populares» del alta de bancos, en este orden. La lista completa (con N26 e imagin) llega
+ * cuando esos bancos entren en el catálogo; aquí solo los que ya existen.
+ */
+export const POPULARES: readonly Entidad[] = ['santander', 'bbva', 'caixabank', 'sabadell', 'ing', 'bankinter', 'revolut'];
+
 export const MAX_BANCOS = 5;
 
 export function esEntidad(valor: string | null | undefined): valor is Entidad {

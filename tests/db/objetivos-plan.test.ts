@@ -27,8 +27,8 @@ async function conObjetivosPrevios() {
 }
 
 describe('mes_plan', () => {
-  it('es la última migración', () => {
-    expect(MIGRACIONES.at(-1)).toBe(MIGRACION_OBJETIVOS_PLAN);
+  it('está registrada en orden (justo antes de 20261222000000_bancos_reabrir)', () => {
+    expect(MIGRACIONES.at(-2)).toBe(MIGRACION_OBJETIVOS_PLAN);
   });
 
   it('los objetivos existentes no cambian y quedan con mes_plan null', async () => {

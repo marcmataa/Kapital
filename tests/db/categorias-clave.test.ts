@@ -7,7 +7,7 @@ import type { PGlite } from '@electric-sql/pglite';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
-  CATEGORIAS_POR_DEFECTO, MIGRACION_CATEGORIAS_CLAVE, ROLLBACK_CATEGORIAS_CLAVE, actuarComo, conRol, crearCategoria, crearDb, crearUsuario,
+  CATEGORIAS_POR_DEFECTO, MIGRACIONES, MIGRACION_BANCOS_REABRIR, MIGRACION_CATEGORIAS_CLAVE, ROLLBACK_CATEGORIAS_CLAVE, actuarComo, conRol, crearCategoria, crearDb, crearUsuario,
   todas, una,
 } from './helpers.js';
 
@@ -184,7 +184,8 @@ describe('RLS y permisos', () => {
 
 describe('rollback', () => {
   it('quita la columna, el trigger y la función; el onboarding sigue funcionando y se puede volver a aplicar', async () => {
-    const limpia = await crearDb();
+    // Antes de 20261222000000_bancos_reabrir: el preparar_usuario que restaura este down usa la restricción de nombre completa.
+    const limpia = await crearDb({ hasta: MIGRACIONES.indexOf(MIGRACION_BANCOS_REABRIR) });
     try {
       await limpia.exec(ROLLBACK_CATEGORIAS_CLAVE);
       expect(await todas(

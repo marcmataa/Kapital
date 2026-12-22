@@ -218,7 +218,7 @@ function Seccion({ seccion, catalogos }: { seccion: SeccionConfig; catalogos: Re
     case 'bancos':
       return (
         <ConCatalogos catalogos={catalogos}>
-          <SeccionBancos cuentas={cuentas} />
+          <SeccionBancos cuentas={cuentas} enSubpagina />
         </ConCatalogos>
       );
     case 'efectivo':

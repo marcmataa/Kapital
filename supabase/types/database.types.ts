@@ -246,6 +246,9 @@ isOneToOne: false
               "diferencia": number,"saldo_app": number,"saldo_real": number,"sentido": Database["public"]['Enums']["sentido_ajuste"] | null
             }[]
                            },
+"cerrar_banco":
+{ Args: { "p_concepto"?: string,"p_cuenta": string,"p_destino"?: string }; Returns: string | null
+                           },
 "categorias_mas_usadas":
 { Args: { "p_tipo": Database["public"]['Enums']["tipo_categoria"] }; Returns: {
               "categoria_id": string,"usos": number

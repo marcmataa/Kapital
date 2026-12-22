@@ -123,6 +123,26 @@ export const configuracionApi = api.injectEndpoints({
       invalidatesTags: ['Cuentas', 'Resumen'],
     }),
 
+    /**
+     * Cierra hoy un banco con saldo: traspasa su valor a `destino` y lo cierra en una sola
+     * transacción (`cerrar_banco`; si algo falla, no se aplica nada). 22023: destino no válido;
+     * 23514: es el principal y hay otros bancos abiertos.
+     */
+    configCerrarBancoConTraspaso: b.mutation<null, { id: string; destino: string; concepto: string }>({
+      queryFn: ({ id, destino, concepto }) =>
+        sinDatos(supabase.rpc('cerrar_banco', { p_cuenta: id, p_destino: destino, p_concepto: concepto })),
+      invalidatesTags: ['Cuentas', 'Resumen', 'Movimientos'],
+    }),
+
+    /**
+     * Reabre un banco cerrado (la misma cuenta, con su historial). 23514: ya hay 5 bancos
+     * abiertos; 23505: hay otra cuenta abierta con el mismo nombre.
+     */
+    configReabrirBanco: b.mutation<null, string>({
+      queryFn: (id) => sinDatos(supabase.from('cuentas').update({ fecha_cierre: null }).eq('id', id)),
+      invalidatesTags: ['Cuentas', 'Resumen'],
+    }),
+
     /** 23505 si ya existe una categoría con ese nombre. */
     configCrearCategoria: b.mutation<null, NuevaCategoria>({
       queryFn: (c) =>
@@ -184,6 +204,8 @@ export const {
   useConfigCrearBancoMutation,
   useConfigHacerPrincipalMutation,
   useConfigCerrarBancoMutation,
+  useConfigCerrarBancoConTraspasoMutation,
+  useConfigReabrirBancoMutation,
   useConfigCrearCategoriaMutation,
   useConfigActualizarCategoriaMutation,
   useConfigReordenarCategoriasMutation,

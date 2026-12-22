@@ -79,16 +79,6 @@ vi.mock('@/shared/lib/supabase', () => {
 });
 
 // Componentes de otras features: se sustituyen por dobles mínimos con la misma interfaz.
-vi.mock('@/features/onboarding/components/SelectorBanco', () => ({
-  SelectorBanco: (p: { excluir?: readonly string[]; onCambio: (b: unknown) => void }) => (
-    <div>
-      <span data-testid="excluidos">{(p.excluir ?? []).join(',')}</span>
-      <button type="button" onClick={() => p.onCambio({ entidad: 'ing', nombre: 'ING', color: null })}>
-        Elegir ING
-      </button>
-    </div>
-  ),
-}));
 vi.mock('@/features/inicio/components/FormObjetivo', () => ({
   // El formulario (alta y edición, con sus validaciones) tiene sus tests en Inicio.
   FormObjetivo: (p: {
@@ -132,6 +122,7 @@ const { default: PaginaConfiguracion } = await import('./pages/PaginaConfiguraci
 const { cambiarPrincipal, COLUMNAS_TOKENS } = await import('./api/configuracionApi');
 const { reordenar } = await import('./components/categorias');
 const { leerSaldo, leerFechaInicial } = await import('./components/SheetAnadirBanco');
+const { totalBancos } = await import('./components/SeccionBancos');
 const { celdaCsv, COLUMNAS_EXPORTAR, generarCsv } = await import('./api/exportar');
 const { confirmacionValida } = await import('./api/eliminarCuenta');
 
@@ -257,93 +248,141 @@ describe('Idioma', () => {
 /* ------------------------------------------------------------------ Bancos */
 
 describe('Mis bancos', () => {
-  it('lista los bancos abiertos con su valor de hoy y el principal', async () => {
+  const abrirAlta = async () => {
+    await userEvent.click(await screen.findByRole('button', { name: 'Añadir' }));
+    return screen.getByRole('dialog', { name: /Añadir banco/ });
+  };
+  /** Paso 1: elige ING (primera coincidencia: «Populares»). */
+  const elegirIng = async (hoja: HTMLElement) => {
+    await userEvent.click(within(hoja).getAllByRole('button', { name: 'ING' })[0] as HTMLElement);
+    return screen.getByRole('dialog', { name: /Paso 2 de 2/ });
+  };
+  const ingCerrado = (extra: Record<string, unknown> = {}) =>
+    cuenta('ing-viejo', { nombre: 'ING', entidad: 'ing', fecha_cierre: '2026-10-28', ...extra });
+
+  it('lista: total en bancos, contador de abiertos y filas sin estrella ni «¿No cuadra?»', async () => {
     renderPagina();
     const lista = await screen.findByRole('heading', { name: 'Mis bancos' });
-    const tarjeta = lista.closest('section');
-    expect(tarjeta).not.toBeNull();
-    const t = within(tarjeta as HTMLElement);
-    expect(t.getByText('2 de 5 bancos. El efectivo no cuenta en el límite.')).toBeInTheDocument();
-    expect(t.getByText('1.842,10 €')).toBeInTheDocument();
+    const t = within(lista.closest('section') as HTMLElement);
+    expect(t.getByText('Total en bancos')).toBeInTheDocument();
+    expect(t.getAllByText('1.842,10 €')).toHaveLength(2);
+    expect(t.getByText('2 de 5 bancos abiertos')).toBeInTheDocument();
     expect(t.getByText('Principal')).toBeInTheDocument();
     expect(t.getAllByText('Desde 01/10/2026')).toHaveLength(2);
+    expect(t.queryByRole('button', { name: /Hacer principal/ })).not.toBeInTheDocument();
+    expect(t.queryByRole('button', { name: /No cuadra/ })).not.toBeInTheDocument();
   });
 
-  it('el límite de 5 bancos se explica siempre, no solo al llegar a él', async () => {
-    renderPagina();
-    expect(await screen.findByText(/Puedes tener hasta 5 bancos abiertos a la vez/)).toBeInTheDocument();
-    expect(screen.getByText(/El efectivo y los bancos cerrados no cuentan/)).toBeInTheDocument();
+  it('totalBancos suma en céntimos, sin float', () => {
+    expect(totalBancos([{ valor: '0.10' }, { valor: '0.20' }, { valor: null }])).toBe('0.30');
+    expect(totalBancos([{ valor: null }])).toBeNull();
   });
 
-  it('cambia el banco principal desde la lista con la RPC atómica', async () => {
-    db.rpc.mockResolvedValue({ data: null, error: null });
-    renderPagina();
-    expect(await screen.findByRole('button', { name: 'Hacer principal Banco Prueba' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Hacer principal CaixaBank' })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Hacer principal Banco Prueba' }));
-    await waitFor(() => expect(db.rpc).toHaveBeenCalledWith('hacer_principal', { p_cuenta: 'otro' }));
-    expect(db.rpc).toHaveBeenCalledTimes(1);
-    expect(escrituras('cuentas')).toHaveLength(0);
-  });
-
-  it('añadir banco llama a crear_banco con el saldo normalizado', async () => {
+  it('añadir banco: paso 1 elige ING, paso 2 llama a crear_banco con el saldo normalizado', async () => {
     db.rpc.mockResolvedValue({ data: 'nuevo-id', error: null });
     renderPagina();
-    await userEvent.click(await screen.findByRole('button', { name: '+ Añadir banco' }));
-    const hoja = screen.getByRole('dialog', { name: 'Añadir banco' });
-    expect(within(hoja).getByTestId('excluidos')).toHaveTextContent('caixabank');
-    await userEvent.click(within(hoja).getByRole('button', { name: 'Elegir ING' }));
-    await userEvent.type(within(hoja).getByLabelText('Saldo de hoy'), '1.258,5');
-    await userEvent.click(within(hoja).getByRole('button', { name: 'Añadir banco' }));
+    const paso2 = await elegirIng(await abrirAlta());
+    await userEvent.type(within(paso2).getByLabelText('Saldo de hoy'), '1.258,5');
+    await userEvent.click(within(paso2).getByRole('button', { name: 'Añadir banco' }));
     await waitFor(() =>
-      expect(db.rpc).toHaveBeenCalledWith('crear_banco', {
-        p_entidad: 'ing',
-        p_nombre: 'ING',
-        p_color: null,
-        p_saldo: '1258.50',
-      }),
+      expect(db.rpc).toHaveBeenCalledWith('crear_banco', { p_entidad: 'ing', p_nombre: 'ING', p_color: null, p_saldo: '1258.50' }),
     );
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('paso 1: los abiertos salen desactivados («Ya añadido») y el buscador ignora tildes y mayúsculas', async () => {
+    renderPagina();
+    const hoja = await abrirAlta();
+    expect(within(hoja).getByRole('button', { name: /CaixaBank.*Ya añadido/ })).toBeDisabled();
+    await userEvent.type(within(hoja).getByRole('searchbox'), 'SABADÉLL');
+    expect(within(hoja).getByRole('button', { name: 'Banco Sabadell' })).toBeEnabled();
+    expect(within(hoja).getByRole('button', { name: 'Otro banco' })).toBeInTheDocument();
+    await userEvent.clear(within(hoja).getByRole('searchbox'));
+    await userEvent.type(within(hoja).getByRole('searchbox'), 'prueba');
+    expect(within(hoja).getByRole('button', { name: /Banco Prueba.*Ya añadido/ })).toBeDisabled();
   });
 
   it('el límite de la base (23514) se explica sin mostrar el mensaje técnico', async () => {
     db.rpc.mockResolvedValue({ data: null, error: { code: '23514', message: 'Ya tienes 5 bancos abiertos…' } });
     renderPagina();
-    await userEvent.click(await screen.findByRole('button', { name: '+ Añadir banco' }));
-    const hoja = screen.getByRole('dialog', { name: 'Añadir banco' });
-    await userEvent.click(within(hoja).getByRole('button', { name: 'Elegir ING' }));
-    await userEvent.type(within(hoja).getByLabelText('Saldo de hoy'), '0');
-    await userEvent.click(within(hoja).getByRole('button', { name: 'Añadir banco' }));
-    expect(await within(hoja).findByRole('alert')).toHaveTextContent(
+    const paso2 = await elegirIng(await abrirAlta());
+    await userEvent.type(within(paso2).getByLabelText('Saldo de hoy'), '0');
+    await userEvent.click(within(paso2).getByRole('button', { name: 'Añadir banco' }));
+    expect(await within(paso2).findByRole('alert')).toHaveTextContent(
       'Ya tienes 5 bancos abiertos, que es el máximo. Cierra uno para añadir otro.',
     );
   });
 
-  it('no envía sin banco ni con un saldo no válido', async () => {
+  it('no envía con un saldo no válido', async () => {
     renderPagina();
-    await userEvent.click(await screen.findByRole('button', { name: '+ Añadir banco' }));
-    const hoja = screen.getByRole('dialog', { name: 'Añadir banco' });
-    await userEvent.type(within(hoja).getByLabelText('Saldo de hoy'), 'abc');
-    await userEvent.click(within(hoja).getByRole('button', { name: 'Añadir banco' }));
-    expect(within(hoja).getByText('Elige un banco.')).toBeInTheDocument();
-    expect(within(hoja).getByText('Escribe un importe válido, por ejemplo 1.258,50 (puede ser 0).')).toBeInTheDocument();
+    const paso2 = await elegirIng(await abrirAlta());
+    await userEvent.type(within(paso2).getByLabelText('Saldo de hoy'), 'abc');
+    await userEvent.click(within(paso2).getByRole('button', { name: 'Añadir banco' }));
+    expect(within(paso2).getByText('Escribe un importe válido, por ejemplo 1.258,50 (puede ser 0).')).toBeInTheDocument();
     expect(db.rpc).not.toHaveBeenCalled();
   });
 
-  it('con 5 bancos abiertos el alta está desactivada y se explica', async () => {
+  it('con 5 bancos abiertos no deja añadir ni reabrir, y explica por qué', async () => {
     preparar({
-      cuentas: ['a', 'b', 'c', 'd', 'e'].map((id) => cuenta(id)),
+      cuentas: [...['a', 'b', 'c', 'd', 'e'].map((id) => cuenta(id)), ingCerrado()],
       saldos: ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, valor: '10.00' })),
     });
     renderPagina();
-    const boton = await screen.findByRole('button', { name: '+ Añadir banco' });
+    const limite = 'Ya tienes 5 bancos abiertos, que es el máximo. Cierra uno para añadir otro.';
+    const boton = await screen.findByRole('button', { name: 'Añadir' });
     expect(boton).toBeDisabled();
-    expect(boton).toHaveAccessibleDescription(
-      'Ya tienes 5 bancos abiertos, que es el máximo. Cierra uno para añadir otro.',
-    );
+    expect(boton).toHaveAccessibleDescription(limite);
+    expect(screen.getByRole('button', { name: 'Reabrir ING' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Reabrir ING' })).toHaveAccessibleDescription(limite);
   });
 
-  it('solo se cierra con valor exactamente 0', async () => {
+  it('«Reabrir» desde Cerrados pide confirmación y quita la fecha de cierre de la misma cuenta', async () => {
+    preparar({ cuentas: [cuenta('caixa', { nombre: 'CaixaBank', es_principal: true }), ingCerrado()] });
+    renderPagina();
+    expect(await screen.findByText('Cerrado el 28/10/2026')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Reabrir ING' }));
+    expect(escrituras('cuentas')).toHaveLength(0);
+    const hoja = screen.getByRole('dialog', { name: '¿Reabrir ING?' });
+    await userEvent.click(within(hoja).getByRole('button', { name: 'Sí, reabrir' }));
+    await waitFor(() => expect(escrituras('cuentas')).toHaveLength(1));
+    expect(escrituras('cuentas')[0]).toMatchObject({ op: 'update', valores: { fecha_cierre: null }, filtros: [['id', 'ing-viejo']] });
+  });
+
+  it('«Ya lo tuviste»: «Empezar de cero» (por defecto) crea un ING nuevo con crear_banco', async () => {
+    preparar({ cuentas: [cuenta('caixa', { nombre: 'CaixaBank', es_principal: true }), ingCerrado()] });
+    db.rpc.mockResolvedValue({ data: 'nuevo-id', error: null });
+    renderPagina();
+    const hoja = await abrirAlta();
+    expect(within(hoja).getByRole('heading', { name: 'Ya lo tuviste' })).toBeInTheDocument();
+    // En «Populares» no sale: ya lo tuviste.
+    expect(within(hoja).getAllByRole('button', { name: /^ING/ })).toHaveLength(2);
+    await userEvent.click(within(hoja).getAllByRole('button', { name: /^ING/ })[0] as HTMLElement);
+    const eleccion = screen.getByRole('dialog', { name: /Ya tuviste ING/ });
+    expect(within(eleccion).getByRole('radio', { name: /Empezar de cero/ })).toHaveAttribute('aria-checked', 'true');
+    await userEvent.click(within(eleccion).getByRole('button', { name: 'Continuar' }));
+    const paso2 = screen.getByRole('dialog', { name: /Paso 2 de 2/ });
+    await userEvent.type(within(paso2).getByLabelText('Saldo de hoy'), '20');
+    await userEvent.click(within(paso2).getByRole('button', { name: 'Añadir banco' }));
+    await waitFor(() =>
+      expect(db.rpc).toHaveBeenCalledWith('crear_banco', { p_entidad: 'ing', p_nombre: 'ING', p_color: null, p_saldo: '20.00' }),
+    );
+    expect(escrituras('cuentas')).toHaveLength(0);
+  });
+
+  it('«Ya lo tuviste»: «Reabrir el anterior» recupera la misma cuenta', async () => {
+    preparar({ cuentas: [cuenta('caixa', { nombre: 'CaixaBank', es_principal: true }), ingCerrado()] });
+    renderPagina();
+    const hoja = await abrirAlta();
+    await userEvent.click(within(hoja).getAllByRole('button', { name: /^ING/ })[0] as HTMLElement);
+    const eleccion = screen.getByRole('dialog', { name: /Ya tuviste ING/ });
+    await userEvent.click(within(eleccion).getByRole('radio', { name: /Reabrir el anterior/ }));
+    await userEvent.click(within(eleccion).getByRole('button', { name: 'Continuar' }));
+    await waitFor(() => expect(escrituras('cuentas')).toHaveLength(1));
+    expect(escrituras('cuentas')[0]).toMatchObject({ op: 'update', valores: { fecha_cierre: null }, filtros: [['id', 'ing-viejo']] });
+    expect(db.rpc).not.toHaveBeenCalled();
+  });
+
+  it('cerrar con saldo: elige la cuenta destino y traspasa y cierra en una sola llamada', async () => {
     preparar({
       cuentas: [cuenta('caixa', { nombre: 'CaixaBank', es_principal: true }), cuenta('otro', { nombre: 'Banco Prueba' })],
       saldos: [
@@ -351,24 +390,27 @@ describe('Mis bancos', () => {
         { id: 'otro', valor: '12.00' },
       ],
     });
+    db.rpc.mockResolvedValue({ data: 'mov-id', error: null });
     renderPagina();
     await userEvent.click(await screen.findByRole('button', { name: 'Gestionar Banco Prueba' }));
     const hoja = screen.getByRole('dialog', { name: 'Banco Prueba' });
-    expect(within(hoja).getByRole('button', { name: 'Cerrar banco' })).toBeDisabled();
-    expect(
-      within(hoja).getByText('Para cerrarlo, su saldo debe ser 0: haz un traspaso o un ajuste.'),
-    ).toBeInTheDocument();
-    expect(within(hoja).getByRole('link', { name: 'Hacer un ajuste →' })).toHaveAttribute(
-      'href',
-      '/movimientos/nuevo?tipo=ajuste&cuenta=otro',
+    const cerrar = within(hoja).getByRole('button', { name: /Cerrar banco/ });
+    expect(cerrar).toHaveAccessibleDescription(/^Quedan 12,00\s€\. Te ayudamos a traspasarlos antes de cerrar\.$/);
+    await userEvent.click(cerrar);
+    expect(within(hoja).getByLabelText('Traspasar el saldo a')).toHaveValue('caixa');
+    expect(within(hoja).getByText(/Se traspasarán 12,00\s€ a CaixaBank y se cerrará Banco Prueba/)).toBeInTheDocument();
+    await userEvent.click(within(hoja).getByRole('button', { name: 'Traspasar y cerrar' }));
+    await waitFor(() =>
+      expect(db.rpc).toHaveBeenCalledWith('cerrar_banco', { p_cuenta: 'otro', p_destino: 'caixa', p_concepto: 'Cierre de Banco Prueba' }),
     );
+    expect(escrituras('cuentas')).toHaveLength(0);
   });
 
   it('con valor 0.00 se cierra con fecha de hoy y deja de ser principal', async () => {
     renderPagina();
     await userEvent.click(await screen.findByRole('button', { name: 'Gestionar Banco Prueba' }));
     const hoja = screen.getByRole('dialog', { name: 'Banco Prueba' });
-    await userEvent.click(within(hoja).getByRole('button', { name: 'Cerrar banco' }));
+    await userEvent.click(within(hoja).getByRole('button', { name: /Cerrar banco/ }));
     await userEvent.click(within(hoja).getByRole('button', { name: 'Sí, cerrar' }));
     await waitFor(() => expect(escrituras('cuentas')).toHaveLength(1));
     expect(escrituras('cuentas')[0]).toMatchObject({
@@ -389,19 +431,18 @@ describe('Mis bancos', () => {
     renderPagina();
     await userEvent.click(await screen.findByRole('button', { name: 'Gestionar CaixaBank' }));
     const hoja = screen.getByRole('dialog', { name: 'CaixaBank' });
-    expect(within(hoja).getByRole('button', { name: 'Cerrar banco' })).toBeDisabled();
+    expect(within(hoja).getByRole('button', { name: /Cerrar banco/ })).toBeDisabled();
     expect(within(hoja).getByText(/haz principal otro banco antes de cerrarlo/)).toBeInTheDocument();
   });
 
-  it('hacer principal: una sola llamada atómica a hacer_principal, sin updates sueltos', async () => {
+  it('hacer principal (desde el detalle): una sola llamada atómica a hacer_principal, sin updates sueltos', async () => {
     db.rpc.mockResolvedValue({ data: null, error: null });
     renderPagina();
     await userEvent.click(await screen.findByRole('button', { name: 'Gestionar Banco Prueba' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Hacer principal' }));
+    await userEvent.click(screen.getByRole('button', { name: /Hacer principal/ }));
     await waitFor(() => expect(db.rpc).toHaveBeenCalledWith('hacer_principal', { p_cuenta: 'otro' }));
     expect(db.rpc).toHaveBeenCalledTimes(1);
     expect(escrituras('cuentas')).toHaveLength(0);
-    expect(await screen.findByText(/Banco Prueba/)).toBeInTheDocument();
   });
 
   it('si la base rechaza el cambio (22023), muestra el error y no hace nada más', async () => {
@@ -422,17 +463,18 @@ describe('Mis bancos', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('cada banco abierto tiene su «¿No cuadra? Hacer un ajuste» (no solo el efectivo)', async () => {
+  it('«Ajustar saldo» del detalle abre el ajuste por saldo real de ese banco', async () => {
     renderPagina();
-    expect(await screen.findByRole('button', { name: '¿No cuadra CaixaBank? Hacer un ajuste' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: '¿No cuadra Banco Prueba? Hacer un ajuste' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Gestionar Banco Prueba' }));
+    await userEvent.click(screen.getByRole('button', { name: /Ajustar saldo/ }));
     const hoja = screen.getByRole('dialog', { name: 'Ajustar Banco Prueba' });
     expect(within(hoja).getByText('Ajuste por saldo real de otro')).toBeInTheDocument();
   });
 
   it('B-01: el título de la hoja de ajuste sigue a la cuenta elegida en el formulario', async () => {
     renderPagina();
-    await userEvent.click(await screen.findByRole('button', { name: '¿No cuadra Banco Prueba? Hacer un ajuste' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Gestionar Banco Prueba' }));
+    await userEvent.click(screen.getByRole('button', { name: /Ajustar saldo/ }));
     const hoja = screen.getByRole('dialog', { name: 'Ajustar Banco Prueba' });
     await userEvent.click(within(hoja).getByRole('button', { name: 'Cambiar a efectivo' }));
     expect(screen.getByRole('dialog', { name: 'Ajustar Efectivo' })).toBeInTheDocument();
@@ -441,13 +483,10 @@ describe('Mis bancos', () => {
   it('añadir banco con fecha de inicio anterior a hoy la envía como p_fecha_inicial', async () => {
     db.rpc.mockResolvedValue({ data: 'nuevo-id', error: null });
     renderPagina();
-    await userEvent.click(await screen.findByRole('button', { name: '+ Añadir banco' }));
-    const hoja = screen.getByRole('dialog', { name: 'Añadir banco' });
-    await userEvent.click(within(hoja).getByRole('button', { name: 'Elegir ING' }));
-    await userEvent.type(within(hoja).getByLabelText(/Fecha de inicio/), '2026-09-01');
-    const saldo = within(hoja).getByLabelText('Saldo al empezar el 01/09/2026');
-    await userEvent.type(saldo, '300');
-    await userEvent.click(within(hoja).getByRole('button', { name: 'Añadir banco' }));
+    const paso2 = await elegirIng(await abrirAlta());
+    await userEvent.type(within(paso2).getByLabelText(/Fecha de inicio/), '2026-09-01');
+    await userEvent.type(within(paso2).getByLabelText('Saldo al empezar el 01/09/2026'), '300');
+    await userEvent.click(within(paso2).getByRole('button', { name: 'Añadir banco' }));
     await waitFor(() =>
       expect(db.rpc).toHaveBeenCalledWith('crear_banco', {
         p_entidad: 'ing',
@@ -461,13 +500,11 @@ describe('Mis bancos', () => {
 
   it('una fecha de inicio futura no se envía', async () => {
     renderPagina();
-    await userEvent.click(await screen.findByRole('button', { name: '+ Añadir banco' }));
-    const hoja = screen.getByRole('dialog', { name: 'Añadir banco' });
-    await userEvent.click(within(hoja).getByRole('button', { name: 'Elegir ING' }));
-    await userEvent.type(within(hoja).getByLabelText(/Fecha de inicio/), '2999-01-01');
-    await userEvent.type(within(hoja).getByLabelText(/Saldo/), '0');
-    await userEvent.click(within(hoja).getByRole('button', { name: 'Añadir banco' }));
-    expect(within(hoja).getByText('La fecha de inicio no puede ser posterior a hoy.')).toBeInTheDocument();
+    const paso2 = await elegirIng(await abrirAlta());
+    await userEvent.type(within(paso2).getByLabelText(/Fecha de inicio/), '2999-01-01');
+    await userEvent.type(within(paso2).getByLabelText(/Saldo/), '0');
+    await userEvent.click(within(paso2).getByRole('button', { name: 'Añadir banco' }));
+    expect(within(paso2).getByText('La fecha de inicio no puede ser posterior a hoy.')).toBeInTheDocument();
     expect(db.rpc).not.toHaveBeenCalled();
   });
 

@@ -80,6 +80,7 @@ export default {
   'categoria.deporte': 'Sport',
   'categoria.ropa': 'Clothing',
   'cuenta.efectivo': 'Cash',
+  'cuenta.cerrada': '{nombre} (closed {fecha})',
   'ahorro.sinIngresos': 'No income this month: savings can\'t be calculated.',
   'ahorro.fueraDeRango': 'There isn\'t enough income yet this month to calculate savings.',
   'ahorro.fueraDeRangoCerrado': 'There wasn\'t enough income this month to calculate savings.',
