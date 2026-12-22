@@ -4,7 +4,6 @@ import type es from './es';
 export default {
   'titulo': 'Hola',
   'tituloConNombre': 'Hola, {nombre}',
-  'datosHasta': 'Dades fins al {fecha}',
 
   'error.cargar': "No s'han pogut carregar aquestes dades.",
 

@@ -5,6 +5,7 @@ import { useT } from '@/shared/i18n';
 import { finDeMes, sumarMeses } from '@/shared/lib/fechas';
 import { inicioDeDatos, periodosComparacion } from '@/shared/lib/periodos';
 import { useTituloDocumento } from '@/shared/layout';
+import { cx } from '@/shared/lib/cx';
 import { Card } from '@/shared/ui';
 import {
   useInicioProgresoObjetivosQuery,
@@ -23,6 +24,7 @@ import { ID_OBJETIVOS, TarjetaObjetivos } from '../components/TarjetaObjetivos';
 import { TarjetaPatrimonio } from '../components/TarjetaPatrimonio';
 import { UltimosMovimientos } from '../components/UltimosMovimientos';
 import { useMesSeleccionado } from '../hooks/useMesSeleccionado';
+import { useResumenEnCabecera } from '../hooks/useResumenEnCabecera';
 import { useVueltaAObjetivos } from '../hooks/useVueltaAObjetivos';
 import type { CuentaDesglose } from '../lib/desglose';
 import { compararPatrimonio } from '../lib/patrimonio';
@@ -111,28 +113,46 @@ export default function PaginaInicio() {
     for (const q of qs) if (!q.isUninitialized) void q.refetch();
   };
 
+  const cabecera = useResumenEnCabecera();
+
   return (
-    <div className="flex flex-col gap-4 sm:gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
-      {/* Solo escritorio: saludo y hasta qué día son los datos (la fecha de «Patrimonio a …»). */}
-      <SaludoInicio fecha={referencia} className="hidden lg:col-start-1 lg:row-start-1 lg:block" />
+    <div
+      ref={cabecera.refRejilla}
+      className="flex flex-col gap-4 sm:gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:items-center"
+    >
+      {/*
+        Escritorio: la cabecera mide y se coloca como la de Estadísticas (rejilla 1fr · auto · 1fr):
+        saludo a la izquierda, resumen en el centro y mes a la derecha, en la misma fila y con el
+        mismo hueco hasta la primera tarjeta. Solo escritorio: el saludo.
+      */}
+      <SaludoInicio className="hidden lg:col-start-1 lg:row-start-1 lg:block" />
 
       {/*
         Móvil: «Inicio» a la izquierda (como el título de Movimientos y Estadísticas) y el mes a la
         derecha. Escritorio: el saludo hace de título (el h1 queda solo para lectores de pantalla) y
         el mes va a la derecha de la cabecera.
       */}
-      <header className="flex min-h-11 items-center justify-between gap-3 lg:col-start-2 lg:row-start-1 lg:justify-end xl:col-start-3">
+      <header className="flex items-center justify-between gap-3 lg:col-start-3 lg:row-start-1 lg:justify-end">
         <h1 className="min-w-0 truncate text-2xl font-semibold tracking-tight text-texto sm:text-3xl lg:sr-only">
           {tc('nav.inicio')}
         </h1>
-        <SelectorMes
-          fino
-          mes={mes}
-          hoy={hoy}
-          anterior={seleccion.anterior}
-          siguiente={seleccion.siguiente}
-          onElegir={seleccion.elegir}
-        />
+        {/*
+          Alto de la fila = el del selector Gastos/Ingresos/Balance (y el del resumen): mismas clases que
+          SegmentedControl, invisible. Así la fila no cambia de alto si el resumen baja a otra fila.
+        */}
+        <span aria-hidden="true" className="invisible hidden w-0 overflow-hidden rounded-xl border border-borde p-1 lg:block">
+          <span className="block py-1.5 text-sm">&nbsp;</span>
+        </span>
+        <div ref={cabecera.refMes} className="flex">
+          <SelectorMes
+            fino
+            mes={mes}
+            hoy={hoy}
+            anterior={seleccion.anterior}
+            siguiente={seleccion.siguiente}
+            onElegir={seleccion.elegir}
+          />
+        </div>
       </header>
 
       {/*
@@ -157,10 +177,13 @@ export default function PaginaInicio() {
       </div>
 
       {/*
-        Resumen del mes. Móvil: justo bajo el patrimonio. Escritorio: en la cabecera (centro desde xl;
-        entre lg y xl, en su propia fila bajo la cabecera, centrado).
+        Resumen del mes. Móvil: justo bajo el patrimonio. Escritorio: en la cabecera, en el centro, si
+        cabe; si no, en su propia fila bajo la cabecera, centrado (useResumenEnCabecera).
       */}
-      <div className="lg:col-span-full lg:row-start-2 lg:w-full lg:max-w-md lg:justify-self-center xl:col-span-1 xl:col-start-2 xl:row-start-1 xl:w-[24rem]">
+      <div
+        ref={cabecera.refResumen}
+        className={cx('lg:justify-self-center', cabecera.cabe ? 'lg:col-start-2 lg:row-start-1' : 'lg:col-span-full lg:row-start-2')}
+      >
         {resumenCargando ? (
           <Esqueleto className="h-28 lg:h-16" />
         ) : resumenError || !datosResumen ? (

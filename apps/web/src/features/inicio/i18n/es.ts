@@ -3,7 +3,6 @@ import type { Mensajes } from '@/shared/i18n/tipos';
 export default {
   'titulo': 'Hola',
   'tituloConNombre': 'Hola, {nombre}',
-  'datosHasta': 'Datos hasta el {fecha}',
 
   'error.cargar': 'No se han podido cargar estos datos.',
 
