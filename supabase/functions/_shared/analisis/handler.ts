@@ -101,6 +101,7 @@ export function crearHandler(deps: DependenciasHandler): (req: Request) => Promi
     if (fila.intentos >= MAX_INTENTOS) return 'agotado';
     if (!(await servicio.reclamar(fila))) return 'ocupado';
     let codigo = 'error_interno';
+    let estadoHttp: number | undefined;
     try {
       let crudo: unknown;
       try {
@@ -125,12 +126,18 @@ export function crearHandler(deps: DependenciasHandler): (req: Request) => Promi
         });
       } catch (e) {
         codigo = e instanceof AnalisisError ? e.codigo : 'error_interno';
+        if (e instanceof AnalisisError) estadoHttp = e.estadoHttp;
         throw e;
       }
       log({ evento: 'analisis_listo', analisis_id: fila.id });
       return 'listo';
     } catch {
-      log({ evento: 'analisis_error', analisis_id: fila.id, codigo });
+      log({
+        evento: 'analisis_error',
+        analisis_id: fila.id,
+        codigo,
+        ...(estadoHttp === undefined ? {} : { estado_http: estadoHttp }),
+      });
       try {
         await servicio.guardarError(fila.id, codigo);
       } catch {

@@ -17,10 +17,13 @@ export type CodigoErrorAnalisis = 'openai_http' | 'openai_timeout' | 'respuesta_
 
 export class AnalisisError extends Error {
   readonly codigo: CodigoErrorAnalisis;
-  constructor(codigo: CodigoErrorAnalisis) {
+  /** Código HTTP del proveedor (solo el número, nunca su texto), para diagnosticar. */
+  readonly estadoHttp: number | undefined;
+  constructor(codigo: CodigoErrorAnalisis, estadoHttp?: number) {
     super(codigo);
     this.name = 'AnalisisError';
     this.codigo = codigo;
+    this.estadoHttp = estadoHttp;
   }
 }
 
@@ -103,7 +106,7 @@ export async function generarAnalisis(
     if (!respuesta.ok) {
       // No se lee el cuerpo: puede contener texto del proveedor.
       await respuesta.body?.cancel().catch(() => undefined);
-      throw new AnalisisError('openai_http');
+      throw new AnalisisError('openai_http', respuesta.status);
     }
 
     let cuerpo: unknown;
