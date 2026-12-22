@@ -172,3 +172,23 @@ export function maximoAbsoluto(valores: readonly (string | null)[]): bigint {
   }
   return max;
 }
+
+/**
+ * Índice del día que se corta en el gráfico diario: el mayor, si supera el doble del segundo
+ * (comparado en céntimos). null si no hay al menos dos días con importe positivo o no lo supera.
+ */
+export function diaDesbordado(valores: readonly (string | null)[]): number | null {
+  let mayor: { i: number; c: bigint } | null = null;
+  let segundo = 0n;
+  valores.forEach((v, i) => {
+    if (v === null) return;
+    const c = aCentimos(v);
+    if (c <= 0n) return;
+    if (mayor === null || c > mayor.c) {
+      if (mayor !== null) segundo = mayor.c;
+      mayor = { i, c };
+    } else if (c > segundo) segundo = c;
+  });
+  const m = mayor as { i: number; c: bigint } | null;
+  return m !== null && segundo > 0n && m.c > 2n * segundo ? m.i : null;
+}
