@@ -13,6 +13,8 @@ import {
 } from '../_shared/analisis/handler.ts';
 import { parsearOrigenes } from '../_shared/analisis/http.ts';
 import { esMesValido } from '../_shared/analisis/mes.ts';
+import { LIMITES_CONTENIDO } from '../_shared/analisis/esquemas.ts';
+import { causasCambios, rangoMeses } from '../_shared/analisis/movimientos.ts';
 
 const env = (nombre: string): string | undefined => Deno.env.get(nombre) || undefined;
 
@@ -43,6 +45,69 @@ const filaSchema = z.object({
 function comprobar<T>(r: { data: T; error: unknown }, codigo: string): T {
   if (r.error) throw new Error(codigo);
   return r.data;
+}
+
+const comparativaSchema = z.object({
+  comparativa_categorias: z.array(z.object({ nombre: z.string(), diferencia: z.string() })).default([]),
+});
+
+/** Causas de «Qué cambió» (en código): todos los gastos de esas categorías en los dos meses. */
+async function causas(db: SupabaseClient, userId: string, mes: string, datos: unknown) {
+  const comparativa = comparativaSchema.parse(datos).comparativa_categorias.slice(0, LIMITES_CONTENIDO.cambios);
+  if (comparativa.length === 0) return [];
+  const categorias = z.array(z.object({ id: z.string(), nombre: z.string() })).parse(
+    comprobar(
+      await db
+        .from('categorias')
+        .select('id, nombre')
+        .eq('user_id', userId)
+        .eq('tipo', 'gasto')
+        .in('nombre', comparativa.map((c) => c.nombre)),
+      'categorias',
+    ),
+  );
+  if (categorias.length === 0) return [];
+  const { desde, hasta } = rangoMeses(mes);
+  const filas = z
+    .array(
+      z.object({
+        categoria_id: z.string().nullable(),
+        concepto: z.string(),
+        comercio: z.string().nullable(),
+        importe: z.string(),
+        fecha: z.string(),
+      }),
+    )
+    .parse(
+      comprobar(
+        await db
+          .from('movimientos')
+          .select('categoria_id, concepto, comercio, importe:importe::text, fecha')
+          .eq('user_id', userId)
+          .eq('tipo', 'gasto')
+          .in('categoria_id', categorias.map((c) => c.id))
+          .gte('fecha', desde)
+          .lt('fecha', hasta)
+          .limit(2000),
+        'movimientos',
+      ),
+    );
+  const conDiferencia = categorias.flatMap((c) => {
+    const d = comparativa.find((x) => x.nombre === c.nombre);
+    return d ? [{ id: c.id, nombre: c.nombre, diferencia: d.diferencia }] : [];
+  });
+  return causasCambios(filas, conDiferencia, mes);
+}
+
+/** Gasto neto por categoría del mes en curso (el del plan), con la misma función SQL. */
+async function gastoEnCurso(db: SupabaseClient, userId: string, mes: string) {
+  const datos: unknown = comprobar(
+    await db.rpc('datos_analisis_usuario', { p_user: userId, p_mes: rangoMeses(mes).hasta }),
+    'datos_en_curso',
+  );
+  return z
+    .object({ categorias: z.array(z.object({ nombre: z.string(), gasto: z.string() })).default([]) })
+    .parse(datos).categorias;
 }
 
 function repositorioServicio(db: SupabaseClient): RepositorioServicio {
@@ -142,10 +207,24 @@ function repositorioServicio(db: SupabaseClient): RepositorioServicio {
       return Array.isArray(filas) && filas.length === 1;
     },
     async datosAnalisis(userId, mes) {
-      return comprobar(
+      const datos: unknown = comprobar(
         await db.rpc('datos_analisis_usuario', { p_user: userId, p_mes: mes }),
         'datos_analisis_usuario',
       );
+      if (typeof datos !== 'object' || datos === null) return datos;
+      // Extras calculados aquí: si fallan, el análisis sigue sin ellos.
+      const extra: Record<string, unknown> = {};
+      try {
+        extra['causas_cambios'] = await causas(db, userId, mes, datos);
+      } catch {
+        // sin causas: la web muestra «De X € a Y €».
+      }
+      try {
+        extra['gasto_en_curso'] = await gastoEnCurso(db, userId, mes);
+      } catch {
+        // sin gasto en curso: los límites solo se ajustan al rango del mes analizado.
+      }
+      return { ...datos, ...extra };
     },
     async guardarListo(id, campos) {
       comprobar(

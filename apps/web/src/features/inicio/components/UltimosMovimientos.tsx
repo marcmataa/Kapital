@@ -1,34 +1,16 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useNombreCategoria } from '@/shared/hooks/useNombreCategoria';
 import { useNombreCuenta } from '@/shared/hooks/useNombreCuenta';
 import { useIdioma, useT } from '@/shared/i18n';
 import { cx } from '@/shared/lib/cx';
-import { formatearEuros } from '@/shared/lib/dinero';
+import { useFilasQueCaben } from '@/shared/hooks/useFilasQueCaben';
+import { importeMovimiento } from '@/shared/lib/importeMovimiento';
 import { Badge, Card, EmptyState, clasesBoton } from '@/shared/ui';
 import { CuentasTraspaso } from '@/shared/ui/CuentasTraspaso';
 import { useInicioUltimosMovimientosQuery, type MovimientoReciente } from '../api/inicioApi';
 import { formatearDiaMes } from '../lib/calculos';
 import { ErrorCarga, Esqueleto } from './Estados';
-
-/** Importe con el signo y el color de su tipo (reglas, sección 2). Traspasos y ajustes: neutros. */
-function importeDe(m: MovimientoReciente, locale: string): { texto: string; clase: string } {
-  switch (m.tipo) {
-    case 'gasto':
-      // Color normal del texto: el rojo queda para balance negativo, límites superados y errores.
-      return { texto: formatearEuros(m.importe, locale, { signo: 'negativo' }), clase: 'text-texto' };
-    case 'ingreso':
-    case 'devolucion':
-      return { texto: formatearEuros(m.importe, locale, { signo: 'siempre' }), clase: 'text-positivo' };
-    case 'ajuste':
-      return {
-        texto: formatearEuros(m.sentido === 'resta' ? `-${m.importe}` : m.importe, locale, { signo: 'siempre' }),
-        clase: 'text-apagado',
-      };
-    case 'traspaso':
-      return { texto: formatearEuros(m.importe, locale), clase: 'text-apagado' };
-  }
-}
 
 /** Desde md la tarjeta se ajusta al alto de la columna derecha; por debajo, una columna con 4. */
 const CONSULTA_MD = '(min-width: 48rem)';
@@ -45,13 +27,6 @@ function useEsMd(): boolean {
     return () => mq.removeEventListener('change', cambio);
   }, []);
   return md;
-}
-
-interface Ajuste {
-  /** Filas que caben. */
-  n: number;
-  /** Alto de cada fila (px) para que la última acabe justo abajo; null = alto natural. */
-  alto: number | null;
 }
 
 interface Props {
@@ -76,49 +51,15 @@ export function UltimosMovimientos({ ajustarAlto = false }: Props) {
   const raiz = useRef<HTMLDivElement>(null);
   const lista = useRef<HTMLUListElement>(null);
   const muestra = useRef<HTMLLIElement>(null);
-  const [ajuste, setAjuste] = useState<Ajuste | null>(null);
   const total = data?.length ?? 0;
-
-  useLayoutEffect(() => {
-    const el = raiz.current;
-    const celda = el?.parentElement;
-    if (!ajustar || !el || !celda) {
-      setAjuste(null);
-      return;
-    }
-    const medir = () => {
-      const fila = muestra.current;
-      const ul = lista.current;
-      const tarjeta = el.firstElementChild;
-      if (!fila || !ul || !(tarjeta instanceof HTMLElement)) return;
-      // disponible = H − inicio de la lista (cabecera y margen superior) − margen inferior de la tarjeta.
-      // Se mide la posición de la lista, no su alto: así no depende de las filas ya pintadas.
-      const inicioLista = ul.getBoundingClientRect().top - tarjeta.getBoundingClientRect().top;
-      const estilo = getComputedStyle(tarjeta);
-      // Píxeles de CSS ('20px'), no importes.
-      const px = (v: string) => Number(v.replace('px', '')) || 0;
-      const margenInferior = px(estilo.paddingBottom) + px(estilo.borderBottomWidth);
-      const disponible = celda.getBoundingClientRect().height - inicioLista - margenInferior;
-      const natural = fila.getBoundingClientRect().height;
-      if (natural <= 0 || disponible <= 0) return;
-      const n = Math.max(1, Math.floor(disponible / natural));
-      const siguiente: Ajuste = total >= n ? { n, alto: disponible / n } : { n: total, alto: null };
-      setAjuste((a) => (a && a.n === siguiente.n && Math.abs((a.alto ?? 0) - (siguiente.alto ?? 0)) < 0.5 ? a : siguiente));
-    };
-    medir();
-    if (typeof ResizeObserver === 'undefined') return;
-    // Recalcula al cambiar el ancho, las cuentas o los objetivos (cambia el alto de la celda).
-    const observador = new ResizeObserver(medir);
-    observador.observe(celda);
-    if (muestra.current) observador.observe(muestra.current);
-    return () => observador.disconnect();
-  }, [ajustar, total]);
+  // Misma medición que Mayores movimientos de Análisis (shared/hooks/useFilasQueCaben).
+  const ajuste = useFilasQueCaben({ activo: ajustar, total, raiz, lista, muestra });
 
   const visibles = data === undefined ? [] : ajustar ? (ajuste === null ? data.slice(0, 1) : data.slice(0, ajuste.n)) : data.slice(0, EN_MOVIL);
   const llena = ajustar && ajuste !== null && ajuste.alto !== null;
 
   const fila = (m: MovimientoReciente) => {
-    const importe = importeDe(m, locale);
+    const importe = importeMovimiento(m, locale);
     const traspaso = m.tipo === 'traspaso' && m.cuenta && m.destino ? { origen: nombreCuenta(m.cuenta), destino: nombreCuenta(m.destino) } : null;
     const cuenta = traspaso === null && m.cuenta ? nombreCuenta(m.cuenta) : '';
     return (

@@ -38,6 +38,8 @@ export interface Objetivo {
   tipo: Enums['tipo_objetivo'];
   categoria_id: string | null;
   importe: string;
+  /** Mes (día 1) para el que se aceptó desde el plan de un análisis; null si se creó a mano. */
+  mes_plan: string | null;
 }
 
 export interface NuevoObjetivo {
@@ -90,7 +92,7 @@ export const catalogosApi = api.injectEndpoints({
     listarObjetivos: b.query<Objetivo[], void>({
       queryFn: () =>
         ejecutar(
-          supabase.from('objetivos').select('id, tipo, categoria_id, importe::text').eq('activo', true).order('created_at'),
+          supabase.from('objetivos').select('id, tipo, categoria_id, importe::text, mes_plan').eq('activo', true).order('created_at'),
         ),
       providesTags: ['Objetivos'],
     }),

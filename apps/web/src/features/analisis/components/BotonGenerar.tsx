@@ -16,6 +16,8 @@ interface Props {
   regeneraciones?: number;
   /** Desactivado mientras el análisis se está generando. */
   ocupado?: boolean;
+  /** Sin cambios en los movimientos: «Regenerar» discreto, al final de la página. */
+  discreto?: boolean;
 }
 
 function codigoDe(error: unknown): string {
@@ -35,7 +37,7 @@ const ETIQUETA = {
  * decide según el estado de la fila) y traduce sus códigos de error a mensajes amables (nunca el
  * texto del proveedor ni de la base).
  */
-export function BotonGenerar({ mes, modo, regeneraciones = 0, ocupado = false }: Props) {
+export function BotonGenerar({ mes, modo, regeneraciones = 0, ocupado = false, discreto = false }: Props) {
   const t = useT('analisis');
   const [generar, { isLoading, error, reset }] = useAnalisisGenerarMutation({ fixedCacheKey: `analisis-${mes}` });
   const agotado = modo === 'regenerar' && regeneraciones >= 1;
@@ -53,7 +55,9 @@ export function BotonGenerar({ mes, modo, regeneraciones = 0, ocupado = false }:
   return (
     <div className="flex flex-col items-start gap-2 sm:items-end">
       <Button
-        variante={modo === 'primera' ? 'primario' : 'secundario'}
+        variante={modo === 'primera' ? 'primario' : discreto ? 'fantasma' : 'secundario'}
+        tamano={discreto ? 'sm' : 'md'}
+        className={discreto ? 'text-apagado' : undefined}
         cargando={isLoading}
         disabled={ocupado}
         icono={

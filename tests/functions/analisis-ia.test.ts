@@ -1,13 +1,13 @@
 /**
  * analisis-mensual: insights calculados en SQL y nombres traducidos en el prompt, y
- * validación de la salida de la IA contra los datos reales (acciones «crear_limite» y
- * menciones de límites que no existen). Datos inventados.
+ * validación de la salida de la IA contra los datos reales (frases de «Qué cambió» y plan del
+ * mes siguiente). Datos inventados.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { datosAnalisisSchema, type RespuestaIA } from '../../supabase/functions/_shared/analisis/esquemas.ts';
+import { datosAnalisisSchema, respuestaIASchema, type RespuestaIA } from '../../supabase/functions/_shared/analisis/esquemas.ts';
 import { generarAnalisis } from '../../supabase/functions/_shared/analisis/generar.ts';
 import { construirMensajes, estadoObjetivo } from '../../supabase/functions/_shared/analisis/prompt.ts';
-import { normalizarImporte, validarContenido } from '../../supabase/functions/_shared/analisis/validar.ts';
+import { esGastoFijo, normalizarImporte, rangoLimite, validarContenido } from '../../supabase/functions/_shared/analisis/validar.ts';
 
 function datosBase(): Record<string, unknown> {
   const resumen = {
@@ -105,16 +105,25 @@ describe('prompt: nombres traducidos e insights calculados en SQL', () => {
     expect(p['categorias_sin_limite']).toEqual(['Viajes']);
   });
 
-  it('las instrucciones prohíben hablar de límites que no existen y piden insights, en los tres idiomas', () => {
+  it('pasa las categorías de «Qué cambió»: las 4 de mayor variación absoluta', () => {
+    const d = datosBase();
+    const fila = (nombre: string, diferencia: string) => ({
+      nombre, clave: null, etiqueta: nombre, gasto: '0.00', gasto_anterior: '0.00', diferencia, variacion_pct: null,
+    });
+    d['comparativa_categorias'] = [fila('A', '90.00'), fila('B', '-80.00'), fila('C', '70.00'), fila('D', '-60.00'), fila('E', '5.00')];
+    expect(datosDelPrompt(d)['cambios_a_comentar']).toEqual(['A', 'B', 'C', 'D']);
+  });
+
+  it('las instrucciones piden causas concretas y límites de un 10 % a un 25 % menos, en los tres idiomas', () => {
     const textos = {
-      es: ['categorias_con_limite', 'crear_limite', 'comparativa_categorias', 'patrimonio de partida'],
-      en: ['categorias_con_limite', 'crear_limite', 'comparativa_categorias', 'starting net worth'],
-      ca: ['categorias_con_limite', 'crear_limite', 'comparativa_categorias', 'patrimoni de partida'],
+      es: ['cambios_a_comentar', 'causas_cambios', 'limites_posibles', 'un 10 % a un 25 % menos', 'alquiler', 'patrimonio de partida'],
+      en: ['cambios_a_comentar', 'causas_cambios', 'limites_posibles', '10 % to 25 % less', 'rent', 'starting net worth'],
+      ca: ['cambios_a_comentar', 'causas_cambios', 'limites_posibles', "d'un 10 % a un 25 % menys", 'lloguer', 'patrimoni de partida'],
     } as const;
     for (const idioma of ['es', 'en', 'ca'] as const) {
       const system = construirMensajes({ ...datosBase(), idioma })[0]?.content ?? '';
       for (const t of textos[idioma]) expect(system, `${idioma}: ${t}`).toContain(t);
-      expect(system).not.toContain('destacados');
+      expect(system).not.toContain('recomendaciones');
     }
   });
 
@@ -129,94 +138,115 @@ describe('prompt: nombres traducidos e insights calculados en SQL', () => {
   });
 });
 
-describe('validarContenido: acciones y límites contra los datos reales', () => {
+describe('validarContenido: frases y plan contra los datos reales', () => {
   const datos = () => datosAnalisisSchema.parse(datosBase());
-  const respuesta = (
-    recomendaciones: RespuestaIA['recomendaciones'],
-    observaciones = ['Viajes fue lo que más subió.'],
-  ): RespuestaIA => ({ resumen: 'Buen mes.', observaciones, recomendaciones });
-  const crear = (categoria: string, importe = '250') => ({ tipo: 'crear_limite' as const, categoria, importe });
+  const respuesta = (plan: RespuestaIA['plan'], cambios: RespuestaIA['cambios'] = []): RespuestaIA => ({ cambios, plan });
+  const limite = (categoria: string, importe: string) => ({ tipo: 'limite_categoria' as const, categoria, importe });
+  const ahorro = (importe: string) => ({ tipo: 'ahorro_mensual' as const, categoria: null, importe });
 
-  it('normaliza la acción: nombre de la base, clave e importe con dos decimales', () => {
-    const c = validarContenido(respuesta([{ texto: 'Pon un límite a Viajes.', accion: crear('viajes', '199,5') }]), datos());
+  it('normaliza el plan: nombre de la base, clave e importe con dos decimales', () => {
+    const c = validarContenido(respuesta([limite('viajes', '249,5'), ahorro('600')]), datos());
     expect(c).toEqual({
-      version: 2,
-      resumen: 'Buen mes.',
-      observaciones: ['Viajes fue lo que más subió.'],
-      recomendaciones: [
-        {
-          texto: 'Pon un límite a Viajes.',
-          accion: { tipo: 'crear_limite', categoria: 'Viajes', clave: null, etiqueta: 'Viajes', importe: '199.50' },
-        },
+      version: 4,
+      cambios: [],
+      plan: [
+        { tipo: 'limite_categoria', categoria: 'Viajes', clave: null, importe: '250.00' },
+        { tipo: 'ahorro_mensual', categoria: null, clave: null, importe: '600.00' },
       ],
     });
   });
 
-  it('la acción usa el nombre traducido que vio la IA y guarda el de la base', () => {
+  it('rangoLimite: de un 10 % a un 25 % menos que lo gastado, en múltiplos de 5 €', () => {
+    expect(rangoLimite('512.04')).toEqual({ min: '385.00', max: '460.00' });
+    expect(rangoLimite('300.00')).toEqual({ min: '225.00', max: '270.00' });
+    expect(rangoLimite('20.00')).toEqual({ min: '15.00', max: '15.00' });
+    expect(rangoLimite('10.00')).toBeNull();
+    expect(rangoLimite('0.00')).toBeNull();
+  });
+
+  it('un límite de la IA se lleva al rango y al múltiplo de 5 € más cercano; nunca en gastos fijos', () => {
+    const d = datosBase();
+    d['categorias'] = [
+      { nombre: 'Ocio', clave: 'ocio', etiqueta: 'Ocio', color: null, gasto: '40.00' },
+      { nombre: 'Viajes', clave: null, etiqueta: 'Viajes', color: null, gasto: '300.00' },
+      { nombre: 'Restaurantes', clave: 'restaurantes', etiqueta: 'Restaurantes', color: null, gasto: '257.18' },
+      { nombre: 'Alquiler', clave: null, etiqueta: 'Alquiler', color: null, gasto: '800.00' },
+      { nombre: 'Suscripciones', clave: 'suscripciones', etiqueta: 'Suscripciones', color: null, gasto: '60.00' },
+    ];
+    const descartes = { importe: 0, categoria: 0, repetida: 0, no_menor: 0, fijo: 0 };
+    const c = validarContenido(
+      respuesta([limite('Viajes', '300'), limite('Ocio', '10'), limite('Restaurantes', '212'), limite('Alquiler', '700'), limite('Suscripciones', '50')]),
+      datosAnalisisSchema.parse(d),
+      descartes,
+    );
+    expect(c?.plan.map((p) => [p.categoria, p.importe])).toEqual([
+      ['Viajes', '270.00'],
+      ['Ocio', '30.00'],
+      ['Restaurantes', '210.00'],
+    ]);
+    expect(descartes.fijo).toBe(2);
+    expect(esGastoFijo({ nombre: 'Hipoteca', clave: null, etiqueta: null })).toBe(true);
+    expect(esGastoFijo({ nombre: 'Ocio', clave: 'ocio', etiqueta: 'Leisure' })).toBe(false);
+  });
+
+  it('usa el nombre traducido que vio la IA y guarda el de la base', () => {
     const d = datosBase();
     d['idioma'] = 'en';
     d['categorias'] = [{ nombre: 'Restaurantes', clave: 'restaurantes', etiqueta: 'Restaurants', color: null, gasto: '90.00' }];
-    const c = validarContenido(
-      respuesta([{ texto: 'Set a limit for Restaurants.', accion: crear('Restaurants', '80') }], ['Restaurants rose.']),
-      datosAnalisisSchema.parse(d),
-    );
-    expect(c?.recomendaciones[0]?.accion).toEqual({
-      tipo: 'crear_limite', categoria: 'Restaurantes', clave: 'restaurantes', etiqueta: 'Restaurants', importe: '80.00',
-    });
+    const c = validarContenido(respuesta([limite('Restaurants', '75')]), datosAnalisisSchema.parse(d));
+    expect(c?.plan).toEqual([{ tipo: 'limite_categoria', categoria: 'Restaurantes', clave: 'restaurantes', importe: '75.00' }]);
   });
 
-  it('descarta crear un límite que ya existe, de una categoría desconocida, repetido o con importe no válido', () => {
+  it('descarta categorías desconocidas, repetidas, un segundo ahorro e importes no válidos', () => {
     const c = validarContenido(
-      respuesta([
-        { texto: 'Crea un límite para Ocio.', accion: crear('Ocio') },
-        { texto: 'Crea un límite para Coches.', accion: crear('Coches') },
-        { texto: 'Crea un límite para Viajes.', accion: crear('Viajes', '0') },
-        { texto: 'Crea un límite para Viajes.', accion: crear('Viajes', '-20') },
-        { texto: 'Revisa tus suscripciones.', accion: null },
-      ]),
+      respuesta([limite('Coches', '10'), limite('Viajes', '0'), limite('Viajes', '-20'), ahorro('100'), ahorro('200')]),
       datos(),
     );
-    expect(c?.recomendaciones).toEqual([{ texto: 'Revisa tus suscripciones.', accion: null }]);
+    expect(c?.plan).toEqual([{ tipo: 'ahorro_mensual', categoria: null, clave: null, importe: '100.00' }]);
   });
 
-  it('descarta textos que hablan de un límite o presupuesto que no existe', () => {
+  it('frases solo de las categorías a comentar, una vez, con causa concreta y sin palabras vacías', () => {
+    const d = datosBase();
+    d['causas_cambios'] = [{ categoria: 'Viajes', sentido: 'sube', descripcion: 'Vueling', importe: '300.00' }];
     const c = validarContenido(
       respuesta(
+        [ahorro('100')],
         [
-          { texto: 'Ajusta tu presupuesto de Viajes.', accion: null },
-          { texto: 'Revisa tu presupuesto mensual.', accion: null },
-          { texto: 'Mantente por debajo de tu límite de Ocio.', accion: null },
+          { categoria: 'viajes', texto: 'El vuelo de Vueling (300 €).' },
+          { categoria: 'Viajes', texto: 'Repetida con Vueling.' },
+          { categoria: 'Coches', texto: 'No está en la comparativa.' },
+          // Ocio no tiene causa decidida en código: la IA no puede inventarle una.
+          { categoria: 'Ocio', texto: 'Por las entradas de Cines Verdi.' },
         ],
-        ['Superaste el límite de Viajes.', 'Ocio quedó dentro de su límite.'],
       ),
-      datos(),
-    );
-    expect(c?.recomendaciones).toEqual([{ texto: 'Mantente por debajo de tu límite de Ocio.', accion: null }]);
-    expect(c?.observaciones).toEqual(['Ocio quedó dentro de su límite.']);
-  });
-
-  it('sin límites, «Ocio» no casa dentro de otra palabra («negocio»)', () => {
-    const d = datosBase();
-    d['objetivos'] = [];
-    const c = validarContenido(
-      respuesta([
-        { texto: 'Crear un límite para Ocio te ayudaría.', accion: crear('Ocio', '30') },
-        { texto: 'Ese negocio tiene un límite propio.', accion: null },
-      ]),
       datosAnalisisSchema.parse(d),
     );
-    expect(c?.recomendaciones.map((r) => r.accion?.categoria ?? null)).toEqual(['Ocio']);
+    expect(c?.cambios).toEqual([{ categoria: 'Viajes', texto: 'El vuelo de Vueling (300 €).' }]);
+    const otraCausa = validarContenido(respuesta([ahorro('100')], [{ categoria: 'Viajes', texto: 'Por un hotel en Roma.' }]), datosAnalisisSchema.parse(d));
+    expect(otraCausa?.cambios).toEqual([]);
+    // Una bajada nunca se redacta con la frase de la IA (la app pone «En {mes} hubo un gasto de…»).
+    const db = datosBase();
+    db['causas_cambios'] = [{ categoria: 'Viajes', sentido: 'baja', descripcion: 'Vueling', importe: '300.00' }];
+    expect(validarContenido(respuesta([ahorro('100')], [{ categoria: 'Viajes', texto: 'Ha bajado por Vueling.' }]), datosAnalisisSchema.parse(db))?.cambios).toEqual([]);
+    const vacia = validarContenido(respuesta([ahorro('100')], [{ categoria: 'Viajes', texto: 'Un aumento notable por Vueling.' }]), datosAnalisisSchema.parse(d));
+    expect(vacia?.cambios).toEqual([]);
   });
 
-  it('sin observaciones o recomendaciones válidas, o con un resumen incoherente → null', () => {
-    expect(validarContenido(respuesta([{ texto: 'x', accion: crear('Ocio') }]), datos())).toBeNull();
-    expect(validarContenido(respuesta([{ texto: 'x', accion: null }], ['Ajusta tu presupuesto.']), datos())).toBeNull();
-    expect(
-      validarContenido({ ...respuesta([{ texto: 'x', accion: null }]), resumen: 'Te pasaste del límite de Viajes.' }, datos()),
-    ).toBeNull();
+  it('punto 3: un límite nunca queda por debajo de lo ya gastado en el mes del plan', () => {
+    expect(rangoLimite('300.00', '242.10')).toEqual({ min: '245.00', max: '270.00' });
+    expect(rangoLimite('300.00', '100.00')).toEqual({ min: '225.00', max: '270.00' });
+    expect(rangoLimite('300.00', '271.00')).toBeNull();
+    const d = datosBase();
+    d['gasto_en_curso'] = [{ nombre: 'Viajes', gasto: '260.00' }];
+    const c = validarContenido(respuesta([limite('Viajes', '230'), ahorro('100')]), datosAnalisisSchema.parse(d));
+    expect(c?.plan[0]).toMatchObject({ categoria: 'Viajes', importe: '260.00' });
   });
 
-  it('generarAnalisis: si solo propone límites que ya existen → respuesta_invalida', async () => {
+  it('sin ningún objetivo válido → null', () => {
+    expect(validarContenido(respuesta([limite('Coches', '500')]), datos())).toBeNull();
+  });
+
+  it('generarAnalisis: si ningún objetivo es válido → respuesta_invalida', async () => {
     const fetchMock = vi.fn<typeof fetch>(
       async () =>
         new Response(
@@ -224,16 +254,7 @@ describe('validarContenido: acciones y límites contra los datos reales', () => 
             choices: [
               {
                 finish_reason: 'stop',
-                message: {
-                  content: JSON.stringify({
-                    resumen: 'Mes normal.',
-                    observaciones: ['Uno', 'Dos'],
-                    recomendaciones: [
-                      { texto: 'Crea un límite para Ocio.', accion: crear('Ocio') },
-                      { texto: 'Sube tu límite de Viajes.', accion: null },
-                    ],
-                  }),
-                },
+                message: { content: JSON.stringify({ cambios: [], plan: [limite('Coches', '400'), limite('Motos', '41')] }) },
               },
             ],
           }),
@@ -245,10 +266,24 @@ describe('validarContenido: acciones y límites contra los datos reales', () => 
     });
   });
 
+  it('el JSON de la IA con claves de más o un tipo desconocido no pasa el esquema', () => {
+    expect(respuestaIASchema.safeParse({ cambios: [], plan: [ahorro('1')], resumen: 'x' }).success).toBe(false);
+    expect(respuestaIASchema.safeParse({ cambios: [], plan: [{ tipo: 'otro', categoria: null, importe: '1' }] }).success).toBe(false);
+    expect(respuestaIASchema.safeParse({ cambios: [], plan: [] }).success).toBe(false);
+  });
+
   it('normalizarImporte', () => {
     expect(normalizarImporte('250')).toBe('250.00');
     expect(normalizarImporte('0250,5')).toBe('250.50');
-    expect(normalizarImporte('1.258,00')).toBeNull();
+    expect(normalizarImporte('1.258,00')).toBe('1258.00');
+    expect(normalizarImporte('150,00 €')).toBe('150.00');
+    expect(normalizarImporte('1,234.5')).toBe('1234.50');
+    expect(normalizarImporte('1.250')).toBe('1250.00');
+    expect(normalizarImporte('2.50')).toBe('2.50');
+    expect(normalizarImporte('12.34.5')).toBeNull();
+    expect(normalizarImporte('1,2,3')).toBeNull();
+    expect(normalizarImporte('250.')).toBeNull();
+    expect(normalizarImporte('12345678901')).toBeNull();
     expect(normalizarImporte('0.00')).toBeNull();
     expect(normalizarImporte('abc')).toBeNull();
   });
