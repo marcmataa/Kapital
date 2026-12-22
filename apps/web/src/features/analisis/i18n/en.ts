@@ -35,8 +35,6 @@ export default {
   'variacion.desplazadasDelMes':
     'A refund reduces spending in the month of its purchase, but the money reaches your account on the day it arrives. Shifted refunds reconcile that difference when the purchase and the refund fall in different months: they are neither income nor spending.',
   'titulo': 'Analysis',
-  'cabecera.generado': 'Generated on {fecha}.',
-  'cabecera.proximo': '{mes}’s will be ready on {fecha}.',
   'aviso.titulo': 'Your {mes} transactions have changed.',
   'aviso.detalle': 'Spending was {antes} and is now {ahora}.',
   'resultado.quedaron': 'Left over in {mes}',

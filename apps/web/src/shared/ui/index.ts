@@ -11,6 +11,7 @@ export { ErrorBoundary, FallbackError } from './ErrorBoundary';
 export { Field, clasesControl, type FieldProps, type PropsControl } from './Field';
 export { IconoCategoria } from './IconoCategoria';
 export { Input, type InputProps } from './Input';
+export { FranjaDia } from './FranjaDia';
 export { LecturaGrafico } from './LecturaGrafico';
 export { MoneyInput, importeParaEditar, separadorDecimal, type MoneyInputProps } from './MoneyInput';
 export { SegmentedControl, type OpcionSegmento } from './SegmentedControl';

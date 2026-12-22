@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { api, aErrorApi, type ErrorApi } from '@/app/api';
 import { supabase } from '@/shared/lib/supabase';
 import type { FilaDia, FilaIngresoCategoria } from '../lib/agregaciones';
+import type { MovimientoRango } from '../lib/prevision';
 import type { Rango } from '../lib/periodos';
 
 /*
@@ -101,6 +102,15 @@ const COLUMNAS_COMPARATIVA =
   'gastos_netos::text, gastos_netos_anterior::text, variacion_gastos::text, ingresos::text, ingresos_anterior::text, ' +
   'variacion_ingresos::text, balance::text, balance_anterior::text, variacion_balance::text, dias, ' +
   'gasto_medio_diario::text, mayor_concepto, mayor_importe::text';
+
+const esquemaMovimientoRango = z.object({
+  fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  tipo: z.enum(['gasto', 'ingreso']),
+  concepto: z.string(),
+  comercio: z.string().nullable(),
+  categoria_id: z.string().nullable(),
+  importe,
+}) satisfies z.ZodType<MovimientoRango>;
 
 type Resultado<T> = { data: T } | { error: ErrorApi };
 
@@ -216,6 +226,25 @@ export const estadisticasApi = api.injectEndpoints({
         ),
       providesTags: ['Resumen', 'Movimientos'],
     }),
+
+    /**
+     * Gastos e ingresos de un rango (sin traspasos ni ajustes): gastos fijos de la previsión y
+     * nómina pendiente. RLS: solo los del usuario.
+     */
+    estadisticasMovimientosRango: b.query<MovimientoRango[], Rango>({
+      queryFn: (r) =>
+        validar(
+          supabase
+            .from('movimientos')
+            .select('fecha, tipo, concepto, comercio, categoria_id, importe::text')
+            .in('tipo', ['gasto', 'ingreso'])
+            .gte('fecha', r.desde)
+            .lte('fecha', r.hasta)
+            .order('fecha'),
+          z.array(esquemaMovimientoRango),
+        ),
+      providesTags: ['Movimientos', 'Categorias'],
+    }),
   }),
 });
 
@@ -228,4 +257,5 @@ export const {
   useEstadisticasIngresosPorCategoriaQuery,
   useEstadisticasComparativaQuery,
   useEstadisticasRitmoQuery,
+  useEstadisticasMovimientosRangoQuery,
 } = estadisticasApi;

@@ -35,8 +35,6 @@ export default {
   'variacion.desplazadasDelMes':
     'Una devolució resta de la despesa al mes de la compra, però els diners entren al teu compte el dia que arriben. Les devolucions desplaçades quadren aquesta diferència quan la compra i el reemborsament cauen en mesos diferents: no són ingressos ni despeses.',
   'titulo': 'Anàlisi',
-  'cabecera.generado': 'Generada el dia {fecha}.',
-  'cabecera.proximo': 'La de {mes} estarà llesta el dia {fecha}.',
   'aviso.titulo': 'Els teus moviments de {mes} han canviat.',
   'aviso.detalle': 'La despesa era de {antes} i ara és de {ahora}.',
   'resultado.quedaron': 'Et van quedar el {mes}',

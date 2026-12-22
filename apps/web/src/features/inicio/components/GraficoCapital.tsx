@@ -4,7 +4,7 @@ import { aCentimos, formatearEuros, formatearPorcentaje, variacionPorcentual } f
 import { componerFecha, diasDelMes, finDeMes, inicioDeMes, mismoDiaMesAnterior, partesDe, sumarMeses } from '@/shared/lib/fechas';
 import { cx } from '@/shared/lib/cx';
 import { escalaRedonda, formatearEurosEje, posicionEnEje } from '@/shared/lib/ejes';
-import { AyudaGrafico } from '@/shared/ui';
+import { AyudaGrafico, FranjaDia } from '@/shared/ui';
 import type { PuntoPatrimonio } from '../api/inicioApi';
 import { capitalizar, formatearDiaMes, mesLargo, restarImportes } from '../lib/calculos';
 
@@ -88,8 +88,11 @@ export interface LecturaDia {
   titulo: string;
   /** Importe formateado o «sin datos todavía». */
   valor: string;
-  /** Comparación con d' (sección 7) o vacío. */
+  /** Comparación con d' (sección 7) o vacío: el texto completo (lectores de pantalla). */
   comparacion: string;
+  /** La misma comparación en dos partes para la franja: «-1.315,72 € (-18,8 %)» y «frente a noviembre». */
+  diferencia?: { texto: string; signo: -1 | 0 | 1 };
+  resto?: string;
 }
 
 /**
@@ -127,8 +130,6 @@ export function GraficoCapital({ hoy, mes, actual, anterior, className, leyendaF
   const valoresAnterior = porDia(anterior, inicioAnterior);
 
   const [diaSel, setDiaSel] = useState(refP.dia);
-  // El recuadro de lectura solo se ve con ratón, toque o teclado (reserva su alto: sin saltos).
-  const [activo, setActivo] = useState(false);
   const nombreActual = capitalizar(mesLargo(inicioActual, locale), locale);
   const nombreAnterior = capitalizar(mesLargo(inicioAnterior, locale), locale);
 
@@ -170,10 +171,25 @@ export function GraficoCapital({ hoy, mes, actual, anterior, className, leyendaF
             porcentaje: formatearPorcentaje(variacionPorcentual(valor, valorAnt), locale, { signo: 'siempre' }),
           })
         : t('grafico.lectura.comparacionSinPorcentaje', base);
-    return { titulo, valor: formatearEuros(valor, locale), comparacion };
+    const dif = aCentimos(restarImportes(valor, valorAnt));
+    return {
+      titulo,
+      valor: formatearEuros(valor, locale),
+      comparacion,
+      diferencia: {
+        texto: aCentimos(valorAnt) > 0n
+          ? `${diferencia} (${formatearPorcentaje(variacionPorcentual(valor, valorAnt), locale, { signo: 'siempre' })})`
+          : diferencia,
+        signo: dif > 0n ? 1 : dif < 0n ? -1 : 0,
+      },
+      resto: t('grafico.lectura.frente', { mes: mesLargo(inicioAnterior, locale) }),
+    };
   };
 
   const sel = lectura(diaSel);
+  const fechaFranja = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(
+    new Date(`${fechaDe(diaSel)}T00:00:00Z`),
+  );
   const textoSel = [`${sel.titulo} · ${sel.valor}`, sel.comparacion].filter(Boolean).join('. ');
 
   // ---------------------------------------------------------------- Escalas (solo píxeles)
@@ -277,52 +293,18 @@ export function GraficoCapital({ hoy, mes, actual, anterior, className, leyendaF
             aria-valuemax={diasActual}
             aria-valuenow={diaSel}
             aria-valuetext={textoSel}
-            onKeyDown={(e) => {
-              setActivo(true);
-              alTeclado(e);
-            }}
-            onFocus={(e) => {
-              if (e.currentTarget.matches(':focus-visible')) setActivo(true);
-            }}
-            onBlur={() => setActivo(false)}
+            onKeyDown={alTeclado}
             className="relative h-60 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento sm:h-70"
           >
-            {/*
-              Lectura del día: flota sobre la gráfica, arriba y siguiendo al día elegido (sin salirse por
-              los lados), solo con ratón, toque o teclado. No reserva sitio ni recibe el puntero.
-            */}
-            <div
-              data-testid="lectura-grafico"
-              data-activo={activo}
-              style={{ left: `${Math.min(Math.max((x(diaSel) / ancho) * 100, 20), 80)}%` }}
-              className={cx(
-                'pointer-events-none absolute top-0 z-10 flex max-w-[calc(100%-0.5rem)] -translate-x-1/2 flex-col gap-0.5 rounded-xl border border-borde bg-superficie px-3 py-2 whitespace-nowrap shadow-tarjeta',
-                !activo && 'hidden',
-              )}
-            >
-              <span className="text-sm font-semibold text-texto">
-                {sel.titulo} · <span className="cifras">{sel.valor}</span>
-              </span>
-              {sel.comparacion !== '' && <span className="cifras text-xs text-apagado">{sel.comparacion}</span>}
-            </div>
             <svg
               width={ancho}
               height={alto}
               viewBox={`0 0 ${ancho} ${alto}`}
               aria-hidden="true"
               className="absolute inset-0 block size-full cursor-crosshair touch-pan-y select-none"
-              onPointerMove={(e) => {
-                setActivo(true);
-                elegirDesdePuntero(e);
-              }}
-              onPointerDown={(e) => {
-                setActivo(true);
-                elegirDesdePuntero(e);
-              }}
-              // Con ratón se oculta al salir; con el dedo se queda hasta tocar fuera (blur).
-              onPointerLeave={(e) => {
-                if (e.pointerType === 'mouse') setActivo(false);
-              }}
+              // Al salir, la franja se queda en el último día elegido.
+              onPointerMove={elegirDesdePuntero}
+              onPointerDown={elegirDesdePuntero}
             >
               <defs>
                 {/* Relleno: se desvanece hacia abajo. */}
@@ -434,7 +416,32 @@ export function GraficoCapital({ hoy, mes, actual, anterior, className, leyendaF
               )}
             </svg>
           </div>
-          {enCurso && <p className="text-xs text-apagado sm:text-sm">{t('grafico.ayuda')}</p>}
+          {/*
+            Franja FIJA bajo la gráfica (nunca flota): fecha, capital y diferencia con el mes anterior.
+            Alto constante, también en días futuros o sin mes anterior: nada salta al cambiar de día.
+          */}
+          <FranjaDia
+            testId="lectura-grafico"
+            titulo={fechaFranja}
+            valor={sel.valor}
+            detalle={
+              sel.diferencia !== undefined ? (
+                <>
+                  <span
+                    className={cx(
+                      'cifras font-semibold',
+                      sel.diferencia.signo > 0 ? 'text-positivo' : sel.diferencia.signo < 0 ? 'text-negativo' : 'text-texto',
+                    )}
+                  >
+                    {sel.diferencia.texto}
+                  </span>{' '}
+                  {sel.resto}
+                </>
+              ) : (
+                <span className="cifras">{sel.comparacion || '\u00a0'}</span>
+              )
+            }
+          />
         </>
       )}
     </div>

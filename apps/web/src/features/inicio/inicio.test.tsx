@@ -298,20 +298,19 @@ describe('PaginaInicio · cabecera', () => {
     expect(document.title).toBe('Hola · Kapital');
   });
 
-  it('escritorio: «Hola, {nombre}» y «Datos hasta el …» con la fecha del patrimonio (hoy en curso)', async () => {
+  it('escritorio: «Hola, {nombre}» en una línea (puntos suspensivos si no cabe), sin «Datos hasta el …»', async () => {
     renderConApp(<PaginaInicio />, {
       sesion: sesionFalsa('u1', { user_metadata: { given_name: 'Lucía', full_name: 'Lucía Prueba Gómez' } }),
     });
     const saludo = await screen.findByTestId('saludo-inicio');
-    expect(saludo).toHaveTextContent('Hola, Lucía');
-    expect(saludo).toHaveTextContent('Datos hasta el 19 de octubre');
+    expect(saludo).toHaveTextContent(/^Hola, Lucía$/);
+    expect(saludo.firstElementChild).toHaveClass('truncate', 'sm:text-3xl');
   });
 
-  it('escritorio, mes cerrado: «Datos hasta el 30 de septiembre»; sin nombre, solo «Hola»', async () => {
+  it('escritorio, mes cerrado y sin nombre: solo «Hola»', async () => {
     pintarEn('/?mes=2026-09');
     const saludo = await screen.findByTestId('saludo-inicio');
-    expect(saludo.firstElementChild).toHaveTextContent(/^Hola$/);
-    await waitFor(() => expect(saludo).toHaveTextContent('Datos hasta el 30 de septiembre'));
+    expect(saludo).toHaveTextContent(/^Hola$/);
   });
 
   it('el resumen del mes no se repite: UNA sola tarjeta, que en escritorio se coloca en la cabecera', async () => {
@@ -319,7 +318,7 @@ describe('PaginaInicio · cabecera', () => {
     await screen.findByTestId('kpi-ingresos-valor');
     expect(screen.getAllByRole('region', { name: 'Resumen del mes' })).toHaveLength(1);
     const colocacion = screen.getByRole('region', { name: 'Resumen del mes' }).parentElement;
-    expect(colocacion).toHaveClass('xl:row-start-1', 'xl:col-start-2');
+    expect(colocacion).toHaveClass('lg:row-start-1', 'lg:col-start-2');
   });
 
   it('no hay botón «Recargar» (los datos se actualizan solos); en móvil, título a la izquierda y mes a la derecha', async () => {
@@ -327,7 +326,7 @@ describe('PaginaInicio · cabecera', () => {
     await screen.findByText('Patrimonio a 19/10/2026');
     expect(screen.queryByRole('button', { name: /recargar/i })).not.toBeInTheDocument();
     const grupo = screen.getByRole('group', { name: 'Mes' });
-    const cabecera = grupo.parentElement;
+    const cabecera = grupo.closest('header');
     expect(cabecera).toHaveClass('justify-between');
     expect(cabecera?.firstElementChild).toBe(screen.getByRole('heading', { level: 1 }));
   });

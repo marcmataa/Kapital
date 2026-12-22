@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  compararDia,
   emparejar,
+  escalaDiaria,
   fraccionEntre,
   porcentajeDe,
   repartirIngresos,
@@ -218,3 +220,36 @@ describe('emparejar · orden', () => {
   });
 });
 
+
+describe('Gasto por día', () => {
+  it('escala real desde 0: 3 o 4 tramos redondos y el último por encima de la barra más alta', () => {
+    expect(escalaDiaria(['447.77', '101.61', null]).ticks).toEqual([0n, 15000n, 30000n, 45000n]);
+    expect(escalaDiaria(['90.00']).ticks).toEqual([0n, 2500n, 5000n, 7500n, 10000n]);
+    expect(escalaDiaria(['450.00']).max).toBeGreaterThan(45000n);
+  });
+
+  // Gasto neto de noviembre por día (datos inventados); los días sin movimientos no están (0,00 €).
+  const NOVIEMBRE = new Map([
+    ['2026-11-12', '13.99'],
+    ['2026-11-01', '466.49'],
+  ]);
+
+  it('diferencia con el mismo día del mes anterior, por gasto neto', () => {
+    expect(compararDia('2026-12-12', '101.61', NOVIEMBRE)).toEqual({ tipo: 'diferencia', fechaAnterior: '2026-11-12', diferencia: '87.62' });
+    expect(compararDia('2026-12-01', '447.77', NOVIEMBRE)).toEqual({ tipo: 'diferencia', fechaAnterior: '2026-11-01', diferencia: '-18.72' });
+    // Un día sin movimientos el mes anterior cuenta como 0,00 €.
+    expect(compararDia('2026-12-05', '20.00', NOVIEMBRE)).toEqual({ tipo: 'diferencia', fechaAnterior: '2026-11-05', diferencia: '20.00' });
+    expect(compararDia('2026-12-06', '0.00', NOVIEMBRE)).toEqual({ tipo: 'igual', fechaAnterior: '2026-11-06' });
+  });
+
+  it('el 31 de diciembre no tiene día en noviembre (ni el 30 de marzo en febrero): sin comparación', () => {
+    expect(compararDia('2026-12-31', '12.00', NOVIEMBRE)).toEqual({ tipo: 'ninguna' });
+    expect(compararDia('2027-03-30', '12.00', new Map())).toEqual({ tipo: 'ninguna' });
+    expect(compararDia('2027-03-28', '12.00', new Map())).toEqual({ tipo: 'diferencia', fechaAnterior: '2027-02-28', diferencia: '12.00' });
+  });
+
+  it('día futuro: lo gastado ese día el mes anterior; sin mes anterior, nada', () => {
+    expect(compararDia('2026-12-12', null, NOVIEMBRE)).toEqual({ tipo: 'futuro', fechaAnterior: '2026-11-12', anterior: '13.99' });
+    expect(compararDia('2026-12-12', '101.61', null)).toEqual({ tipo: 'ninguna' });
+  });
+});

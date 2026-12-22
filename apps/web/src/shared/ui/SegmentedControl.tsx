@@ -14,6 +14,8 @@ interface Props<V extends string> {
   onChange: (valor: V) => void;
   tamano?: 'sm' | 'md';
   anchoCompleto?: boolean;
+  /** acento (por defecto): la opción activa en el color de acento. suave: fondo de navegación activa (selectores dentro de una tarjeta). */
+  tono?: 'acento' | 'suave';
   className?: string;
 }
 
@@ -28,6 +30,7 @@ export function SegmentedControl<V extends string>({
   onChange,
   tamano = 'md',
   anchoCompleto = false,
+  tono = 'acento',
   className,
 }: Props<V>) {
   const botones = useRef<(HTMLButtonElement | null)[]>([]);
@@ -71,7 +74,11 @@ export function SegmentedControl<V extends string>({
               'rounded-lg font-medium whitespace-nowrap transition-colors',
               tamano === 'sm' ? 'px-3 py-1 text-xs' : 'px-4 py-1.5 text-sm',
               anchoCompleto && 'flex-1',
-              activa ? 'bg-acento text-sobre-acento shadow-sm' : 'text-apagado hover:text-texto',
+              activa
+                ? tono === 'acento'
+                  ? 'bg-acento text-sobre-acento shadow-sm'
+                  : 'bg-nav-activo text-texto shadow-sm'
+                : 'text-apagado hover:text-texto',
             )}
           >
             {opcion.etiqueta}

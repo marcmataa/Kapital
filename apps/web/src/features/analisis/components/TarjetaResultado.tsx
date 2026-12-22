@@ -126,20 +126,20 @@ export function TarjetaResultado({ datos, meses, className }: Props) {
       )}
     >
       <div className="flex min-w-0 flex-col gap-3 p-4 sm:p-6">
-        <h2 id="resultado-titulo" className="text-sm text-apagado">
+        <h2 id="resultado-titulo" className="text-center text-sm text-apagado">
           {t(balance < 0n ? 'resultado.faltaron' : 'resultado.quedaron', { mes })}
         </h2>
         <p
           data-testid="balance-mes"
           className={cx(
-            'cifras text-4xl font-bold tracking-tight sm:text-5xl',
+            'cifras text-center text-4xl font-bold tracking-tight sm:text-5xl',
             balance > 0n ? 'text-positivo' : balance < 0n ? 'text-negativo' : 'text-texto',
           )}
         >
           {formatearEuros(resumen.balance, locale, { signo: 'siempre' })}
         </p>
         {(frase !== null || comparacion !== null) && (
-          <p data-testid="frase-resultado" className="text-base text-texto sm:text-lg">
+          <p data-testid="frase-resultado" className="text-center text-base text-texto sm:text-lg">
             {frase !== null && <TextoResaltado texto={frase} valores={valores} />}
             {frase !== null && comparacion !== null && ' '}
             {comparacion !== null && <TextoResaltado texto={comparacion} valores={valores} />}
@@ -177,7 +177,7 @@ export function TarjetaResultado({ datos, meses, className }: Props) {
             <div className="px-4 pb-4">{grafico}</div>
           </details>
           <div className="hidden min-w-0 flex-col gap-4 border-l border-borde p-6 sm:flex">
-            <h3 className="font-semibold text-texto">{t('grafico.titulo')}</h3>
+            <h3 className="text-center font-semibold text-texto">{t('grafico.titulo')}</h3>
             {grafico}
           </div>
         </>

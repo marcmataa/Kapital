@@ -42,13 +42,13 @@ function Columna({ titulo, enlace, valor, tono = 'text-texto', testid }: Columna
       <Link
         to={enlace}
         aria-label={t('kpi.enlaceColumna', { titulo, valor })}
-        className="flex min-h-11 flex-col items-center justify-center rounded-xl px-1 py-2.5 text-center lg:py-1.5 hover:bg-superficie-2 focus-visible:outline-2 focus-visible:outline-acento"
+        className="flex min-h-11 flex-col items-center justify-center rounded-xl px-1 py-2.5 text-center hover:bg-superficie-2 focus-visible:outline-2 focus-visible:outline-acento lg:min-h-0 lg:flex-row lg:items-baseline lg:gap-1.5 lg:rounded-lg lg:px-4 lg:py-1.5 lg:text-sm lg:whitespace-nowrap lg:hover:bg-superficie"
       >
-        <h3 className="max-w-full text-[13px] text-apagado">{titulo}</h3>
+        <h3 className="max-w-full text-[13px] text-apagado lg:text-sm">{titulo}</h3>
         <p
           data-testid={`${testid}-valor`}
           className={cx(
-            'cifras text-[clamp(0.8125rem,4.2vw,1.125rem)] font-semibold tracking-tight whitespace-nowrap lg:text-xl',
+            'cifras text-[clamp(0.8125rem,4.2vw,1.125rem)] font-semibold tracking-tight whitespace-nowrap lg:text-sm',
             tono,
           )}
         >
@@ -61,7 +61,9 @@ function Columna({ titulo, enlace, valor, tono = 'text-texto', testid }: Columna
 
 /**
  * Resumen del mes en una tarjeta baja: Ingresos | Gasto neto | Balance (sección 3), tres columnas
- * iguales con divisores. El balance va en verde si es positivo, en rojo si es negativo y en el
+ * iguales con divisores. En escritorio (lg), una sola línea con la forma del selector
+ * Gastos/Ingresos/Balance de Estadísticas (mismo borde, fondo, radio y alto que SegmentedControl):
+ * «Ingresos 16,43 € | Gasto neto … | Balance …», del ancho de su contenido (nunca se corta). El balance va en verde si es positivo, en rojo si es negativo y en el
  * color del texto si es 0. El balance nunca se mezcla con el patrimonio (sección 4).
  */
 export function ResumenMes({ hoy, mes, resumenActual }: Props) {
@@ -72,8 +74,14 @@ export function ResumenMes({ hoy, mes, resumenActual }: Props) {
   const periodo = { desde: inicioDeMes(fecha), hasta: fecha };
 
   return (
-    <Card as="section" sinPadding aria-label={t('kpi.region')} className="p-1">
-      <div className="grid grid-cols-3 divide-x divide-borde">
+    <Card
+      as="section"
+      sinPadding
+      aria-label={t('kpi.region')}
+      className="p-1 lg:w-max lg:rounded-xl lg:bg-superficie-2 lg:shadow-none"
+      data-testid="resumen-mes"
+    >
+      <div className="grid grid-cols-3 divide-x divide-borde lg:flex lg:items-center">
         <Columna
           testid="kpi-ingresos"
           titulo={t('kpi.ingresos')}

@@ -130,44 +130,33 @@ describe('Estadísticas: mes compartido con Inicio (F16)', () => {
 });
 
 describe('Estadísticas: gastos', () => {
-  it('sin fila de tarjetas KPI: primero el gráfico por día; pestañas y selector siguen', async () => {
+  it('primero el hero; pestañas y selector siguen', async () => {
     servir({});
     montar();
-    expect(await screen.findByRole('heading', { name: 'Gasto por día · Octubre de 2026' })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: /Comparativa con el mismo tramo/ })).not.toBeInTheDocument();
-    expect(screen.queryByText(/^Gastos netos ·/)).not.toBeInTheDocument();
+    expect(await screen.findByTestId('hero-gastos')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Gasto por día' })).toBeInTheDocument();
+    expect(screen.queryByText(/^Resumen de/)).not.toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Gastos' })).toBeInTheDocument();
     // El mismo selector ‹ mes › que Inicio (F16), no un desplegable.
     expect(screen.getByRole('group', { name: 'Mes' })).toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Mes' })).not.toBeInTheDocument();
   });
 
-  it('mes en curso: comparativa al día 19 (1–19 oct vs 1–19 sept), solo gastos y gasto medio diario', async () => {
+  it('mes en curso: total, comparación al día 19 (1–19 oct vs 1–19 sept), previsión, al día y devoluciones', async () => {
     servir({});
     montar();
-    expect(await screen.findByText('Resumen de octubre')).toBeInTheDocument();
-    // El periodo comparado se dice una sola vez en la pantalla, no en cada tarjeta.
-    expect(screen.getByTestId('periodo-comparado')).toHaveTextContent('Comparado con el mismo punto del mes pasado (1–19 sept).');
-    const tarjetas = screen.getByTestId('comparativa-gastos');
-    expect(within(tarjetas).queryByText(/al día/)).not.toBeInTheDocument();
-    expect(within(tarjetas).getByText('1.168,28 €')).toBeInTheDocument();
-    // Suben los gastos (+12,5 %, de SQL) → rojo. Una sola comparación: el % frente al importe anterior.
-    const pcts = within(tarjetas).getAllByText('+12,5 %');
-    expect(pcts).toHaveLength(1);
-    expect(pcts[0]?.parentElement).toHaveClass('text-negativo');
-    expect(within(tarjetas).getByTestId('linea-variacion')).toHaveTextContent(/^\+12,5 %\s*frente a 1\.038,47 €$/);
-    expect(within(tarjetas).queryByText(/el mes pasado|antes/)).not.toBeInTheDocument();
-    expect(within(tarjetas).getByText('Gasto medio diario')).toBeInTheDocument();
-    expect(within(tarjetas).getByText('61,49 €')).toBeInTheDocument();
-    // Mismos días en los dos tramos: el gasto diario no se compara (repetiría el % de Gastos).
-    expect(within(tarjetas).queryByText(/54,66/)).not.toBeInTheDocument();
-    // Proyección a fin de mes (SQL), redondeada al mostrar.
-    const proyeccion = within(tarjetas).getByTestId('proyeccion-fin-mes');
-    expect(proyeccion).toHaveTextContent('Proyección a fin de mes');
-    expect(proyeccion).toHaveTextContent('1.906,14 €');
-    expect(proyeccion).toHaveTextContent('los 31 días del mes');
-    // Devoluciones: ahora en Gastos (decisión del usuario).
-    expect(screen.getByTestId('devoluciones-mes')).toHaveTextContent('Devoluciones de compras de este mes: 60,00 €');
+    const hero = await screen.findByTestId('hero-gastos');
+    expect(within(hero).getByTestId('hero-total')).toHaveTextContent('1.168,28 €');
+    // Suben los gastos → rojo; el periodo, en la misma frase.
+    const linea = within(hero).getByTestId('linea-comparacion');
+    expect(normal(linea.textContent)).toBe('129,81 € más que del 1 al 19 de septiembre');
+    expect(within(linea).getByText('129,81 € más')).toHaveClass('text-negativo');
+    // Sin gastos fijos: previsión lineal (1.168,28 / 19 × 31) redondeada al mostrar y gasto al día.
+    await waitFor(() => expect(within(hero).getByTestId('proyeccion-fin-mes')).toHaveTextContent('Previsión 1.906 €'));
+    expect(within(hero).getByTestId('proyeccion-fin-mes')).toHaveTextContent('Día 19 de 31');
+    expect(within(hero).getByTestId('barra-prevision')).toBeInTheDocument();
+    expect(within(hero).getByTestId('al-dia-sin-fijos')).toHaveTextContent('61,49 €');
+    expect(await within(hero).findByTestId('devoluciones-mes')).toHaveTextContent('60,00 €');
     expect(llamadas('ritmo_gasto')).toContainEqual(
       expect.objectContaining({
         args: { p_desde: '2026-10-01', p_hasta: '2026-10-19', p_desde_ant: '2026-09-01', p_hasta_ant: '2026-09-19' },
@@ -176,9 +165,7 @@ describe('Estadísticas: gastos', () => {
     expect(columnas(llamadas('ritmo_gasto')[0] as Llamada)).toBe(
       'devoluciones::text, gasto_medio_diario::text, gasto_medio_diario_anterior::text, variacion_medio_diario::text, dias_mes, proyeccion_fin_mes::text',
     );
-    expect(within(tarjetas).getByText('Mayor gasto individual: Alquiler (700,00 €)')).toBeInTheDocument();
-    expect(within(tarjetas).queryByText('Ingresos')).not.toBeInTheDocument();
-    expect(within(tarjetas).queryByText('Ahorro')).not.toBeInTheDocument();
+    expect(within(hero).queryByText('Ingresos')).not.toBeInTheDocument();
     expect(llamadas('comparativa_estadisticas')).toContainEqual(
       expect.objectContaining({
         args: { p_desde: '2026-10-01', p_hasta: '2026-10-19', p_desde_ant: '2026-09-01', p_hasta_ant: '2026-09-19' },
@@ -186,20 +173,25 @@ describe('Estadísticas: gastos', () => {
     );
   });
 
-  it('mes cerrado: «con agosto completo», mes entero contra mes entero; bajan los gastos → verde', async () => {
+  it('mes cerrado: mes entero contra agosto entero, sin previsión; bajan los gastos → verde', async () => {
     servir({
       comparativa_estadisticas: () => ({ ...COMPARATIVA, variacion_gastos: '-1.8582', gastos_netos_anterior: '1190.40' }),
-      // Mes cerrado: ritmo_gasto no proyecta.
       ritmo_gasto: () => ({ ...RITMO, proyeccion_fin_mes: null, dias_mes: 30 }),
     });
     montar();
     await elegirMes('Septiembre de 2026');
-    expect(await screen.findByText('Resumen de septiembre')).toBeInTheDocument();
-    expect(screen.getByTestId('periodo-comparado')).toHaveTextContent('Comparado con el mes pasado completo (agosto).');
-    const tarjetas = screen.getByTestId('comparativa-gastos');
-    expect(within(tarjetas).getByText('-1,9 %').parentElement).toHaveClass('text-positivo');
-    expect(within(tarjetas).queryByTestId('proyeccion-fin-mes')).not.toBeInTheDocument();
-    expect(await screen.findByTestId('devoluciones-mes')).toHaveTextContent('Devoluciones de compras de septiembre: 60,00 €');
+    const hero = await screen.findByTestId('hero-gastos');
+    await waitFor(() => expect(normal(within(hero).getByTestId('linea-comparacion').textContent)).toBe('22,12 € menos que en agosto'));
+    expect(within(hero).getByText('22,12 € menos')).toHaveClass('text-positivo');
+    // Mes cerrado: media diaria y mayor gasto en lugar de la previsión y el gasto al día.
+    expect(within(hero).getByTestId('media-diaria')).toHaveTextContent('61,49 €');
+    expect(within(hero).getByTestId('mayor-gasto')).toHaveTextContent('Alquiler');
+    expect(within(hero).getByTestId('mayor-gasto')).toHaveTextContent('700,00 €');
+    expect(within(hero).queryByTestId('al-dia-sin-fijos')).not.toBeInTheDocument();
+    expect(within(hero).queryByTestId('proyeccion-fin-mes')).not.toBeInTheDocument();
+    expect(within(hero).queryByTestId('barra-prevision')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('prevision-mes')).not.toBeInTheDocument();
+    expect(await within(hero).findByTestId('devoluciones-mes')).toHaveTextContent('60,00 €');
     expect(llamadas('comparativa_estadisticas')).toContainEqual(
       expect.objectContaining({
         args: { p_desde: '2026-09-01', p_hasta: '2026-09-30', p_desde_ant: '2026-08-01', p_hasta_ant: '2026-08-31' },
@@ -207,7 +199,7 @@ describe('Estadísticas: gastos', () => {
     );
   });
 
-  it('datos desde el 25/09: el 27/10 no hay tramo anterior ni % («Sin datos del mes anterior»)', async () => {
+  it('datos desde el 25/09: el 27/10 no hay tramo anterior («Sin datos del mes anterior»)', async () => {
     vi.setSystemTime(new Date('2026-10-27T10:00:00Z'));
     servir(
       {
@@ -217,19 +209,18 @@ describe('Estadísticas: gastos', () => {
       '2026-09-25',
     );
     montar();
-    const tarjetas = await screen.findByTestId('comparativa-gastos');
-    // Sin tramo anterior: lo dice una vez la pantalla; las tarjetas no lo repiten.
-    expect(screen.getByTestId('periodo-comparado')).toHaveTextContent('Sin datos del mes anterior para comparar.');
-    expect(within(tarjetas).queryByText(/Sin datos del mes anterior|frente a|%/)).not.toBeInTheDocument();
-    // Sin devoluciones no hay línea «Devoluciones de compras…».
-    expect(screen.queryByTestId('devoluciones-mes')).not.toBeInTheDocument();
+    const hero = await screen.findByTestId('hero-gastos');
+    expect(within(hero).getByTestId('linea-comparacion')).toHaveTextContent('Sin datos del mes anterior para comparar.');
+    // Sin devoluciones, la fila dice 0,00 €; sin mes anterior no hay «Comparar con…».
+    expect(await within(hero).findByTestId('devoluciones-mes')).toHaveTextContent('0,00 €');
+    expect(screen.queryByRole('radio', { name: /Comparar con/ })).not.toBeInTheDocument();
     expect(llamadas('comparativa_estadisticas').every((l) => !('p_desde_ant' in (l.args ?? {})))).toBe(true);
   });
 
   it('pide los importes como texto, también en funciones que devuelven tabla', async () => {
     servir({});
     montar();
-    await screen.findByTestId('comparativa-gastos');
+    await screen.findByTestId('hero-gastos');
     await waitFor(() => expect(llamadas('movimientos_por_dia').length).toBeGreaterThan(0));
     await waitFor(() => expect(llamadas('gasto_por_metodo').length).toBeGreaterThan(0));
     const rpc = estado.llamadas.filter((l) => l.origen === 'rpc');
@@ -239,11 +230,12 @@ describe('Estadísticas: gastos', () => {
     expect(columnas(llamadas('movimientos_por_dia')[0] as Llamada)).toBe(
       'fecha, gastos::text, devoluciones::text, gasto_neto::text, ingresos::text, movimientos',
     );
-    expect(columnas(llamadas('comparativa_estadisticas')[0] as Llamada)).toContain('gasto_medio_diario::text');
-    expect(estado.llamadas.some((l) => l.nombre === 'movimientos')).toBe(false);
+    // Gastos fijos de la previsión: este mes y los 2 anteriores, con el importe como texto.
+    await waitFor(() => expect(llamadas('movimientos').length).toBeGreaterThan(0));
+    expect(llamadas('movimientos').map((l) => columnas(l))).toContain('fecha, tipo, concepto, comercio, categoria_id, importe::text');
   });
 
-  it('gasto por día con la lista del día (movimientos_por_dia) y tabla accesible', async () => {
+  it('gasto por día con la franja del día (movimientos_por_dia) y tabla accesible', async () => {
     servir({
       movimientos_por_dia: () => [
         {
@@ -260,18 +252,19 @@ describe('Estadísticas: gastos', () => {
       ],
     });
     montar();
-    const tabla = await screen.findByRole('table', { name: 'Gasto por día · Octubre de 2026' });
+    const tabla = await screen.findByRole('table', { name: 'Gasto por día' });
     expect(within(tabla).getByRole('row', { name: /^3 oct 2026/ })).toHaveTextContent('40,00 €');
     expect(within(tabla).getAllByRole('row')).toHaveLength(20);
     const control = screen.getByRole('slider', { name: 'Día del gráfico' });
     control.focus();
     await userEvent.keyboard('{Home}{ArrowRight}{ArrowRight}');
-    const lectura = normal(screen.getByTestId('lectura-diario').textContent);
-    expect(lectura).toContain('Gastos 50,00 € · Devoluciones -10,00 € · Neto 40,00 €');
-    expect(lectura).not.toContain('Cena');
+    // Franja fija: gasto neto del día frente al mismo día de septiembre (sin movimientos: 0,00 €).
+    await waitFor(() => expect(normal(screen.getByTestId('franja-diario').textContent)).toBe('3 de octubre 40,00 € +40,00 € frente al 3 sept'));
+    // El mes anterior se pide entero (1–30 sept), una sola vez.
+    expect(llamadas('movimientos_por_dia')).toContainEqual(expect.objectContaining({ args: { p_desde: '2026-09-01', p_hasta: '2026-09-30' } }));
   });
 
-  it('categorías este mes vs anterior; la negativa aparte; método de pago en filas; últimos 6 meses', async () => {
+  it('en qué se fue el gasto: reparto y comparación; la negativa aparte; método de pago; últimos 6 meses', async () => {
     servir({
       gasto_por_categoria: (a) =>
         a.p_desde === '2026-10-01'
@@ -290,37 +283,36 @@ describe('Estadísticas: gastos', () => {
       ],
     });
     montar();
-    expect(await screen.findByText('Categorías: Oct vs Sept')).toBeInTheDocument();
-    expect(screen.getByTestId('leyenda-meses')).toHaveTextContent('Este mes · octubreMes anterior · septiembre');
-    expect(screen.queryByRole('radiogroup', { name: 'Ordenar por' })).not.toBeInTheDocument();
-    const lista = await screen.findByRole('list', { name: 'Gasto neto por categoría' });
-    const ocio = within(lista).getByText('Ocio').closest('li') as HTMLElement;
-    expect(normal(ocio.textContent)).toContain('40,00 €');
-    expect(normal(ocio.textContent)).toContain('mes anterior 25,00 €');
-    expect(screen.queryByTestId('diferencia-fila')).not.toBeInTheDocument();
-    // Cada categoría abre sus movimientos del tramo (F08).
-    expect(within(ocio).getByRole('link', { name: /Ocio/ })).toHaveAttribute('href', '/movimientos?categoria=ocio&desde=2026-10-01&hasta=2026-10-19');
+    const lista = await screen.findByRole('list', { name: 'En qué se fue el gasto' });
+    const ocio = within(lista).getByRole('button', { name: /Ocio/ });
+    expect(normal(ocio.textContent)).toBe('Ocio40,00 €100,0 %');
+    // Tocar una fila la destaca y enseña sus movimientos del tramo (F08); otra vez, la suelta.
+    await userEvent.click(ocio);
+    expect(ocio).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('link', { name: /Ver sus movimientos/ })).toHaveAttribute(
+      'href',
+      '/movimientos?categoria=ocio&desde=2026-10-01&hasta=2026-10-19',
+    );
+    await userEvent.click(ocio);
+    expect(screen.queryByRole('link', { name: /Ver sus movimientos/ })).not.toBeInTheDocument();
     expect(within(lista).queryByText('Otros gastos')).not.toBeInTheDocument();
-    const negativas = screen.getByRole('list', { name: 'Categorías en negativo' });
-    expect(within(negativas).getByText('-30,00 €')).toBeInTheDocument();
-    // Métodos: de mayor a menor.
-    const metodos = await screen.findByRole('list', { name: 'Gasto bruto por método de pago' });
-    expect(within(metodos).getAllByRole('listitem').map((li) => normal(li.textContent))).toEqual([
-      'Tarjeta100,00 €',
-      'Efectivo20,00 €',
-    ]);
-    expect(screen.getByText(/sin restar devoluciones: no es el gasto neto/)).toBeInTheDocument();
-    // Mes en curso: lo que llevas, el mes anterior al mismo día y la proyección (comparativa y ritmo, SQL).
-    const lecturaMeses = await screen.findByTestId('lectura-meses');
-    expect(lecturaMeses).toHaveTextContent('Octubre de 2026 · hasta hoy (provisional) · 80,00 €');
-    expect(lecturaMeses).toHaveTextContent('Proyección a fin de mes: 1.906,14 €');
-    expect(lecturaMeses).not.toHaveTextContent('al día 19');
-    expect(screen.getByTestId('marca-referencia')).toHaveAttribute('data-importe', '1038.47');
-    expect(screen.getByTestId('proyeccion-mes')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Gasto neto mensual · desde septiembre' })).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Categorías en negativo' })).getByText('-30,00 €')).toBeInTheDocument();
+    // Comparar con el mismo tramo de septiembre: sube Ocio → rojo, con la marca del mes anterior.
+    await userEvent.click(screen.getAllByRole('radio', { name: 'Comparar con sept' })[0] as HTMLElement);
+    const fila = screen.getAllByTestId('fila-comparar').find((f) => f.textContent?.includes('Ocio')) as HTMLElement;
+    expect(within(fila).getByTestId('cambio-categoria')).toHaveTextContent('+15,00 €');
+    expect(within(fila).getByTestId('cambio-categoria')).toHaveClass('text-negativo');
+    expect(fila).toHaveTextContent('antes 25,00 €');
+    // Métodos: de mayor a menor; «sin restar devoluciones», en el (i).
+    const metodos = screen.getAllByRole('list', { name: 'Por método de pago' })[0] as HTMLElement;
+    expect(within(metodos).getAllByRole('listitem').map((li) => normal(li.textContent))).toEqual(['Tarjeta100,00 €', 'Efectivo20,00 €']);
+    expect(screen.getAllByRole('tooltip').some((tt) => /sin restar devoluciones/.test(tt.textContent ?? ''))).toBe(true);
+    // Mes en curso: la previsión, en contorno sobre la barra de octubre.
+    await waitFor(() => expect(screen.getAllByTestId('barra-seis-meses')).toHaveLength(2));
+    await waitFor(() => expect(screen.getByTestId('prevision-mes')).toBeInTheDocument());
   });
 
-  it('mes cerrado: sin «hoy» ni «provisional» en las notas, sin marca ni proyección', async () => {
+  it('mes cerrado: sin «hoy» ni «provisional» ni previsión', async () => {
     servir({
       resumen_mensual: () => [
         { mes: '2026-08-01', ...AGOSTO },
@@ -329,11 +321,11 @@ describe('Estadísticas: gastos', () => {
     });
     montar();
     await elegirMes('Septiembre de 2026');
-    expect(await screen.findByText('Gasto neto de cada día: gastos menos devoluciones. Cada devolución resta el día de su compra, aunque el dinero llegue más tarde.')).toBeInTheDocument();
-    expect(await screen.findByText('Gasto neto de cada mes.')).toBeInTheDocument();
-    expect(screen.queryByText(/provisional|futuros/)).not.toBeInTheDocument();
-    expect(screen.queryByTestId('marca-referencia')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('proyeccion-mes')).not.toBeInTheDocument();
+    await screen.findByTestId('hero-gastos');
+    await waitFor(() => expect(screen.getAllByTestId('barra-seis-meses')).toHaveLength(2));
+    expect(screen.queryByText(/provisional|hasta hoy/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('prevision-mes')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('proyeccion-fin-mes')).not.toBeInTheDocument();
   });
 });
 
@@ -353,7 +345,7 @@ describe('Estadísticas: ingresos', () => {
     },
   ];
 
-  it('lista de ingresos del mes (no la serie diaria) e histórico mensual de ingresos', async () => {
+  it('lista de ingresos del mes (no la serie diaria), barras del mes y 6 meses de ingresos', async () => {
     servir({
       movimientos_por_dia: POR_DIA,
       resumen_mensual: () => [
@@ -368,13 +360,17 @@ describe('Estadísticas: ingresos', () => {
     expect(within(lista).getByRole('listitem')).toHaveTextContent('Nómina inventada');
     expect(within(lista).getByRole('listitem')).toHaveTextContent('+1.258,00 €');
     expect(screen.queryByRole('heading', { name: /Ingresos por día/ })).not.toBeInTheDocument();
-    expect(await screen.findByRole('heading', { name: 'Ingresos mensuales · desde septiembre' })).toBeInTheDocument();
-    expect(screen.getByTestId('marca-referencia')).toHaveAttribute('data-importe', '1420.00');
-    // Con una sola categoría de ingreso, el reparto repetiría el total: no sale.
-    expect(screen.queryByRole('list', { name: 'Ingresos por categoría' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Ingresos mes a mes' })).toBeInTheDocument();
+    // Este mes (SQL), septiembre completo y la media de los meses anteriores con datos.
+    const hero = screen.getByTestId('hero-ingresos');
+    expect(normal(within(hero).getByTestId('barra-ingresos-actual').textContent)).toBe('Oct, hasta hoy1.508,00 €');
+    expect(normal(within(hero).getByTestId('barra-ingresos-anterior').textContent)).toBe('Septiembre1.508,00 €');
+    expect(normal(within(hero).getByTestId('barra-ingresos-media').textContent)).toBe('Media mensual1.508,00 €');
+    // Sin nóminas los meses anteriores, no hay aviso.
+    expect(screen.queryByTestId('aviso-nomina')).not.toBeInTheDocument();
   });
 
-  it('comparativa solo de ingresos; reparto por categoría con más de una; sin devoluciones', async () => {
+  it('comparación solo de ingresos; con dos categorías, barra segmentada; sin devoluciones', async () => {
     servir({
       movimientos_por_dia: POR_DIA,
       ingresos_por_categoria: () => [
@@ -384,20 +380,22 @@ describe('Estadísticas: ingresos', () => {
     });
     montar();
     await userEvent.click(await screen.findByRole('radio', { name: 'Ingresos' }));
-    const tarjetas = await screen.findByTestId('comparativa-ingresos');
-    expect(within(tarjetas).getByText('1.508,00 €')).toBeInTheDocument();
-    expect(within(tarjetas).getByText('+6,2 %').parentElement).toHaveClass('text-positivo');
-    expect(within(tarjetas).getByTestId('linea-variacion')).toHaveTextContent(/^\+6,2 %\s*frente a 1\.420,00 €$/);
-    expect(within(tarjetas).queryByText('Gasto medio diario')).not.toBeInTheDocument();
-    // Ni la devolución ni notas de devoluciones (fuera de las definiciones de los (i)).
+    const hero = await screen.findByTestId('hero-ingresos');
+    expect(within(hero).getByTestId('hero-total')).toHaveTextContent('1.508,00 €');
+    // Suben los ingresos → verde.
+    expect(normal(within(hero).getByTestId('linea-comparacion').textContent)).toBe('88,00 € más que del 1 al 19 de septiembre');
+    expect(within(hero).getByText('88,00 € más')).toHaveClass('text-positivo');
+    expect(within(hero).queryByText('Al día, sin gastos fijos')).not.toBeInTheDocument();
     expect(screen.queryByText('Devolución inventada')).not.toBeInTheDocument();
     expect(screen.queryByTestId('devoluciones-mes')).not.toBeInTheDocument();
-    const lista = await screen.findByRole('list', { name: 'Ingresos por categoría' });
-    // Las filas, como en gastos y sin %; el % del total sigue en la lectura de arriba.
-    expect(normal(lista.textContent)).not.toContain('%');
-    expect(within(lista).getAllByTestId('importe-actual').map((e) => normal(e.textContent))).toEqual(['1.258,00 €', '250,00 €']);
-    expect(normal(screen.getByTestId('lectura-barras').textContent)).toBe('Nómina · 1.258,00 €83,4 % del total');
-    // El mes anterior (1–19 sept) se pide para la línea fina.
+    const lista = await screen.findByRole('list', { name: 'De dónde viene' });
+    expect(within(lista).getAllByRole('button').map((b) => normal(b.textContent))).toEqual([
+      'Nómina1.258,00 €83,4 %',
+      'Otros ingresos250,00 €16,6 %',
+    ]);
+    // Menos de 3 categorías: barra única, no rosco.
+    expect(screen.getByTestId('barra-segmentada')).toBeInTheDocument();
+    expect(screen.queryByTestId('porcion-rosco')).not.toBeInTheDocument();
     expect(llamadas('ingresos_por_categoria')).toContainEqual(
       expect.objectContaining({ args: { p_desde: '2026-09-01', p_hasta: '2026-09-19' } }),
     );
@@ -414,21 +412,29 @@ describe('Estadísticas: balance', () => {
     ],
   };
 
-  it('últimos 6 meses con ahorro «—» sin ingresos; sin variación patrimonial ni «Cómo pagas»', async () => {
+  it('lo que entró y lo que salió: últimos meses, del más reciente al más antiguo; sin «Cómo pagas»', async () => {
     servir(BALANCE);
     montar();
     await userEvent.click(await screen.findByRole('radio', { name: 'Balance' }));
-    const lectura = await screen.findByTestId('lectura-balance');
-    expect(normal(lectura.textContent)).toContain('Octubre de 2026 · hasta hoy (provisional) · balance · -50,00 €');
-    expect(normal(lectura.textContent)).toContain('Tasa de ahorro —');
+    const tabla = within(await screen.findByTestId('tabla-balance')).getByRole('table', { name: 'Lo que entró y lo que salió' });
+    const filas = within(tabla)
+      .getAllByRole('row')
+      .slice(1)
+      .map((f) => Array.from(f.children, (c) => normal(c.textContent)).join(' | '));
+    expect(filas.slice(0, 3)).toEqual([
+      'Oct (hasta hoy) | 0,00 € | 50,00 € | -50,00 €',
+      'Sept | 1.508,00 € | 1.168,28 € | +339,72 €',
+      'Ago | 1.420,00 € | 1.190,40 € | +229,60 €',
+    ]);
     expect(screen.queryByText(/Variación patrimonial/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Cómo pagas|método de pago/)).not.toBeInTheDocument();
     // Menos de 12 meses de datos: no hay interanual.
     expect(screen.queryByText(/Interanual/)).not.toBeInTheDocument();
-    // Seis meses como máximo, desde el primero con datos.
+    // Seis meses como máximo, desde el primero con datos; el total, de SQL con el mismo rango.
     expect(llamadas('resumen_mensual')).toContainEqual(
       expect.objectContaining({ args: { p_desde: '2026-08-01', p_hasta: '2026-10-31' } }),
     );
+    expect(llamadas('resumen_periodo')).toContainEqual(expect.objectContaining({ args: { p_desde: '2026-08-01', p_hasta: '2026-10-31' } }));
   });
 
   it('sin «Desglose del mes» (24/11/2026): ni la tarjeta ni sus consultas', async () => {
@@ -442,20 +448,16 @@ describe('Estadísticas: balance', () => {
     expect(llamadas('ingresos_por_categoria')).toHaveLength(0);
   });
 
-  it('cabecera: balance, diferencia en euros al mismo día del mes anterior y tasa de ahorro de SQL', async () => {
+  it('cabecera: balance, diferencia en euros al mismo punto del mes anterior y tasa de ahorro de SQL', async () => {
     servir({ ...BALANCE, resumen_periodo: () => SEPTIEMBRE });
     montar();
     await userEvent.click(await screen.findByRole('radio', { name: 'Balance' }));
     const cabecera = await screen.findByTestId('cabecera-balance');
-    expect(within(cabecera).getByRole('heading')).toHaveTextContent('Balance · 1–19 oct');
+    expect(within(cabecera).getAllByRole('heading')[0]).toHaveTextContent('Te sobran en octubre');
     expect(within(cabecera).getByTestId('cabecera-balance-valor')).toHaveTextContent(/^\+339,72\s€$/);
-    // 229,60 → 339,72: las dos bases > 0, así que diferencia y % (sección 8).
-    const linea = within(cabecera).getByTestId('linea-variacion');
-    expect(linea).toHaveTextContent('+110,12 €');
-    expect(linea).toHaveTextContent('(+48,0 %)');
-    // Una sola comparación; el periodo («mismo punto del mes pasado») lo dice la pantalla una vez.
-    expect(linea).toHaveTextContent('frente a +229,60 €');
-    expect(linea).not.toHaveTextContent(/al día|mes pasado/);
+    const linea = within(cabecera).getByTestId('linea-comparacion');
+    expect(normal(linea.textContent)).toBe('Tu balance mejora 110,12 € frente al mismo punto de septiembre');
+    expect(within(linea).getByText('110,12 €')).toHaveClass('text-positivo');
     expect(normal(within(cabecera).getByTestId('tasa-ahorro').textContent)).toBe('Tasa de ahorro: 22,5 % de tus ingresos');
     expect(llamadas('resumen_periodo')).toContainEqual(expect.objectContaining({ args: { p_desde: '2026-10-01', p_hasta: '2026-10-19' } }));
   });
@@ -464,9 +466,8 @@ describe('Estadísticas: balance', () => {
     servir({ ...BALANCE, comparativa_estadisticas: () => ({ ...COMPARATIVA, balance: '-204.13', variacion_balance: '-188.9068' }) });
     montar();
     await userEvent.click(await screen.findByRole('radio', { name: 'Balance' }));
-    const linea = within(await screen.findByTestId('cabecera-balance')).getByTestId('linea-variacion');
-    expect(linea).toHaveTextContent('-433,73 €');
-    expect(linea).toHaveTextContent('frente a +229,60 €');
+    const linea = within(await screen.findByTestId('cabecera-balance')).getByTestId('linea-comparacion');
+    expect(normal(linea.textContent)).toBe('Tu balance empeora 433,73 € frente al mismo punto de septiembre');
     expect(linea).not.toHaveTextContent('%');
     expect(linea.querySelector('.text-negativo')).not.toBeNull();
   });
@@ -490,71 +491,32 @@ describe('Estadísticas: balance', () => {
     expect(normal(tasa.textContent)).toBe('Tasa de ahorro: — · Sin ingresos este mes: el ahorro no se puede calcular.');
   });
 
-  it('de tus ingresos a tu balance: frase, tres barras con importes visibles y categorías de mayor a menor', async () => {
-    const seis = [
-      ['a', 'Supermercado', '400.28'],
-      ['b', 'Hogar', '300.00'],
-      ['c', 'Ocio', '200.00'],
-      ['d', 'Transporte', '150.00'],
-      ['e', 'Salud', '80.00'],
-      ['f', 'Ropa', '38.00'],
-      ['g', 'Otros gastos', '-10.00'],
-    ] as const;
-    servir({
-      ...BALANCE,
-      gasto_por_categoria: () => seis.map(([id, nombre, gasto]) => ({ categoria_id: id, nombre, color: '#9b6bff', gasto })),
-    });
+  it('ingresos y gastos en la misma escala, sin «De tus ingresos a tu balance»; el enlace abre Gastos', async () => {
+    servir(BALANCE);
     montar();
     await userEvent.click(await screen.findByRole('radio', { name: 'Balance' }));
-    const resultado = await screen.findByTestId('resultado-mes');
-    expect(within(resultado).getByRole('heading', { name: 'De tus ingresos a tu balance' })).toBeInTheDocument();
-    // Mes en curso: «hasta hoy» (sección 3). Las cifras son las de SQL (comparativa).
-    expect(normal(within(resultado).getByTestId('frase-resultado').textContent)).toBe(
-      'Este mes, hasta hoy, has ingresado 1.508,00 € y gastado 1.168,28 €: te quedan 339,72 €.',
-    );
-    const cuenta = within(resultado).getByRole('list', { name: 'Ingresos, gastos y balance' });
-    expect(normal(cuenta.textContent)).toBe('Ingresos1.508,00 €Gastos1.168,28 €Balance+339,72 €');
-    expect(within(resultado).getAllByTestId('barra-resultado').map((b) => b.getAttribute('data-tipo'))).toEqual(['ingresos', 'gastos', 'balance']);
-    // Cinco categorías como mucho, de mayor a menor; el resto en «Resto de categorías», no en «Otros gastos».
-    const filas = within(resultado).getAllByTestId('fila-categoria-resultado').map((f) => normal(f.textContent));
-    expect(filas).toEqual([
-      'Supermercado400,28 €34,3 % de tus gastos',
-      'Hogar300,00 €25,7 % de tus gastos',
-      'Ocio200,00 €17,1 % de tus gastos',
-      'Transporte150,00 €12,8 % de tus gastos',
-      'Salud80,00 €6,8 % de tus gastos',
-      'Resto de categorías (1)38,00 €3,3 % de tus gastosRopa',
-    ]);
-    // La categoría en negativo, aparte y sin %.
-    const negativas = within(resultado).getByRole('list', { name: 'Categorías en negativo' });
-    expect(within(negativas).getByText('-10,00 €')).toBeInTheDocument();
-    // Las mismas cifras en una tabla.
-    const tabla = within(resultado).getByTestId('tabla-resultado');
-    const filasTabla = within(tabla)
-      .getAllByRole('row')
-      .slice(1)
-      .map((f) => Array.from(f.children, (c) => normal(c.textContent)).join(' | '));
-    expect(filasTabla[0]).toBe('Ingresos | 1.508,00 € | ');
-    expect(filasTabla).toContain('Supermercado | 400,28 € | 34,3 %');
-    expect(filasTabla).toContain('Otros gastos | -10,00 € | ');
-    expect(filasTabla.at(-1)).toBe('Resto de categorías (1) | 38,00 € | 3,3 %');
-    // La cascada de barras flotantes ya no está.
-    expect(screen.queryByText('Por qué cambia tu balance')).not.toBeInTheDocument();
+    const cabecera = await screen.findByTestId('cabecera-balance');
+    expect(within(cabecera).getAllByTestId('barra-resultado').map((b) => b.getAttribute('data-tipo'))).toEqual(['ingresos', 'gastos']);
+    expect(normal(within(cabecera).getByRole('list', { name: 'Ingresos y gastos' }).textContent)).toBe('Ingresos1.508,00 €Gastos1.168,28 €');
+    expect(screen.queryByTestId('resultado-mes')).not.toBeInTheDocument();
+    expect(screen.queryByText('En qué se fue el gasto')).not.toBeInTheDocument();
+    await userEvent.click(within(cabecera).getByRole('button', { name: 'Ver en qué se fue el gasto' }));
+    expect(screen.getByRole('radio', { name: 'Gastos' })).toBeChecked();
+    expect(await screen.findByTestId('hero-gastos')).toBeInTheDocument();
   });
 
-  it('resultado negativo de un mes cerrado: «te faltaron» en rojo', async () => {
+  it('resultado negativo de un mes cerrado: «Te faltan» en rojo', async () => {
     servir({ ...BALANCE, comparativa_estadisticas: () => ({ ...COMPARATIVA, ingresos: '400.00', gastos_netos: '604.13', balance: '-204.13' }) });
     montar();
     await elegirMes('Septiembre de 2026');
     await userEvent.click(screen.getByRole('radio', { name: 'Balance' }));
-    const resultado = await screen.findByTestId('resultado-mes');
-    expect(normal(within(resultado).getByTestId('frase-resultado').textContent)).toBe(
-      'En septiembre de 2026 ingresaste 400,00 € y gastaste 604,13 €: te faltaron 204,13 €.',
-    );
-    expect(within(within(resultado).getByRole('list', { name: 'Ingresos, gastos y balance' })).getByText('-204,13 €')).toHaveClass('text-negativo');
+    const cabecera = await screen.findByTestId('cabecera-balance');
+    expect(within(cabecera).getAllByRole('heading')[0]).toHaveTextContent('Te faltan en septiembre');
+    expect(within(cabecera).getByTestId('cabecera-balance-valor')).toHaveClass('text-negativo');
+    expect(within(cabecera).getByTestId('cabecera-balance-valor')).toHaveTextContent('-204,13 €');
   });
 
-  it('primer mes con datos: sin «vs agosto» y «Sin datos del mes anterior» una sola vez', async () => {
+  it('primer mes con datos: sin «agosto» y «Sin datos del mes anterior» una sola vez', async () => {
     servir({ ...BALANCE, comparativa_estadisticas: () => SIN_ANTERIOR }, '2026-09-01');
     montar();
     await elegirMes('Septiembre de 2026');
@@ -562,19 +524,16 @@ describe('Estadísticas: balance', () => {
     expect(await screen.findByTestId('cabecera-balance')).toBeInTheDocument();
     expect(screen.queryByText(/agosto/)).not.toBeInTheDocument();
     expect(screen.getAllByText(/Sin datos del mes anterior/)).toHaveLength(1);
-    expect(screen.getByTestId('periodo-comparado')).toHaveTextContent('Sin datos del mes anterior para comparar.');
-    expect(within(screen.getByTestId('cabecera-balance')).queryByTestId('linea-variacion')).not.toBeInTheDocument();
   });
 
   it('el histórico arranca en el mes elegido aunque las cuentas lleguen después (F04)', async () => {
     servir(BALANCE);
     montar();
     await userEvent.click(await screen.findByRole('radio', { name: 'Balance' }));
-    const lectura = await screen.findByTestId('lectura-balance');
-    await waitFor(() => expect(screen.getByTestId('superficie-balance').querySelectorAll('[data-balance]').length).toBeGreaterThan(1));
-    expect(normal(lectura.textContent)).toContain('Octubre de 2026 · hasta hoy (provisional)');
-    // El mes en curso lleva la marca del mes anterior al mismo día.
-    expect(screen.getByTestId('marca-referencia')).toHaveAttribute('data-balance', '229.60');
+    const cabecera = await screen.findByTestId('cabecera-balance');
+    await waitFor(() => expect(within(cabecera).getAllByTestId('barra-seis-meses')).toHaveLength(3));
+    expect(within(cabecera).getAllByTestId('barra-seis-meses').at(-1)).toHaveAttribute('data-mes', '2026-10-01');
+    expect(within(cabecera).getByText('Octubre, hasta hoy.')).toBeInTheDocument();
   });
 
   it('mes cerrado: comparado con agosto completo, dicho una vez', async () => {
@@ -582,7 +541,7 @@ describe('Estadísticas: balance', () => {
     montar();
     await elegirMes('Septiembre de 2026');
     await userEvent.click(screen.getByRole('radio', { name: 'Balance' }));
-    expect(await screen.findByTestId('cabecera-balance')).toBeInTheDocument();
-    expect(screen.getByTestId('periodo-comparado')).toHaveTextContent('Comparado con el mes pasado completo (agosto).');
+    const cabecera = await screen.findByTestId('cabecera-balance');
+    expect(normal(within(cabecera).getByTestId('linea-comparacion').textContent)).toBe('Tu balance mejora 110,12 € frente a agosto');
   });
 });

@@ -2,7 +2,8 @@ import { aCentimos, compararImportes, desdeCentimos, porcentajeDe } from '@/shar
 
 // Compartido con el resultado del mes (shared/ui/graficos/ResultadoMes): vive en shared/lib/dinero.
 export { porcentajeDe } from '@/shared/lib/dinero';
-import { componerFecha, diasDelMes, inicioDeMes, partesDe } from '@/shared/lib/fechas';
+import { componerFecha, diasDelMes, inicioDeMes, partesDe, sumarMeses } from '@/shared/lib/fechas';
+import type { EscalaEje } from '@/shared/lib/ejes';
 
 /*
  * Presentación de agregados en el cliente. Las sumas, medias y variaciones las hace SQL
@@ -171,4 +172,58 @@ export function maximoAbsoluto(valores: readonly (string | null)[]): bigint {
     if (abs > max) max = abs;
   }
   return max;
+}
+
+/** Bases de los pasos del eje diario (× 10^k €): 0/150/300/450, 0/25/50/75/100… */
+const BASES_PASO = [10n, 15n, 20n, 25n, 30n, 40n, 50n];
+
+/**
+ * Eje del gráfico diario: escala real desde 0, 3 o 4 tramos iguales con números redondos, y el
+ * último valor siempre POR ENCIMA de la barra más alta (447,77 € → 0 / 150 / 300 / 450 €). Si
+ * algún día queda en negativo, el eje baja con el mismo paso. Céntimos bigint.
+ */
+export function escalaDiaria(valores: readonly (string | null)[]): EscalaEje {
+  const c = valores.filter((v): v is string => v !== null).map(aCentimos);
+  const max = c.reduce((m, v) => (v > m ? v : m), 0n);
+  const min = c.reduce((m, v) => (v < m ? v : m), 0n);
+  let mejor: EscalaEje | null = null;
+  for (const tramos of [3n, 4n]) {
+    buscar: for (let potencia = 10n; ; potencia *= 10n) {
+      for (const base of BASES_PASO) {
+        const paso = base * potencia; // céntimos: 10n × 10n = 1 €
+        const arriba = max / paso + 1n; // estrictamente por encima del máximo
+        const abajo = min < 0n ? (-min + paso - 1n) / paso : 0n;
+        if (arriba + abajo > tramos) continue;
+        const escala = { min: -abajo * paso, max: (tramos - abajo) * paso, paso, ticks: [] as bigint[] };
+        for (let v = escala.min; v <= escala.max; v += paso) escala.ticks.push(v);
+        if (mejor === null || escala.max < mejor.max) mejor = escala;
+        break buscar;
+      }
+    }
+  }
+  return mejor as EscalaEje;
+}
+
+/**
+ * Comparación de un día con el mismo día del mes anterior, por gasto neto (gastos − devoluciones,
+ * cada devolución en el día de su compra: lo decide SQL). `anterior`: gasto neto de cada día del
+ * mes anterior (fecha → importe; los días sin movimientos, ausentes = 0,00 €), o null si no hay mes
+ * anterior. Si el mes anterior no tiene ese día (29, 30 o 31), no hay comparación.
+ */
+export type ComparacionDia =
+  | { tipo: 'ninguna' }
+  | { tipo: 'futuro'; fechaAnterior: string; anterior: string }
+  | { tipo: 'igual'; fechaAnterior: string }
+  | { tipo: 'diferencia'; fechaAnterior: string; diferencia: string };
+
+export function compararDia(fecha: string, valor: string | null, anterior: ReadonlyMap<string, string> | null): ComparacionDia {
+  if (anterior === null) return { tipo: 'ninguna' };
+  const { dia } = partesDe(fecha);
+  const previo = partesDe(sumarMeses(inicioDeMes(fecha), -1));
+  if (dia > diasDelMes(previo.anio, previo.mes)) return { tipo: 'ninguna' };
+  const fechaAnterior = componerFecha({ anio: previo.anio, mes: previo.mes, dia });
+  const importeAnterior = anterior.get(fechaAnterior) ?? '0.00';
+  if (valor === null) return { tipo: 'futuro', fechaAnterior, anterior: importeAnterior };
+  const diferencia = aCentimos(valor) - aCentimos(importeAnterior);
+  return diferencia === 0n ? { tipo: 'igual', fechaAnterior } : { tipo: 'diferencia', fechaAnterior, diferencia: desdeCentimos(diferencia) };
 }

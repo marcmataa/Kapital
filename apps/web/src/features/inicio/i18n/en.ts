@@ -4,7 +4,6 @@ import type es from './es';
 export default {
   'titulo': 'Hello',
   'tituloConNombre': 'Hello, {nombre}',
-  'datosHasta': 'Data up to {fecha}',
 
   'error.cargar': "We couldn't load this data.",
 
@@ -51,9 +50,10 @@ export default {
   'grafico.lectura.comparacion': '{diferencia} ({porcentaje}) compared with {mes}',
   'grafico.lectura.comparacionSinPorcentaje': '{diferencia} compared with {mes}',
   'grafico.lectura.sinAnterior': 'No data for the previous month',
-  'grafico.lectura.futuro': 'no data yet',
+  'grafico.lectura.futuro': 'No data yet',
+  'grafico.lectura.frente': 'compared with {mes}',
   'grafico.lectura.futuroAnterior': '{mes}: {valor}',
-  'grafico.lectura.sinDatos': 'no data',
+  'grafico.lectura.sinDatos': 'No data',
 
   'movimientos.titulo': 'Latest transactions',
   'movimientos.verTodos': 'See all →',

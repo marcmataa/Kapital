@@ -222,7 +222,7 @@ describe('Detalle del análisis', () => {
     expect(within(objetivos).getByText('Cumplido')).toBeInTheDocument();
 
     expect(within(screen.getByTestId('linea-patrimonio')).getAllByText('+367,16 €').length).toBeGreaterThan(0);
-    expect(screen.getByText(/^Generado el 1 oct./)).toBeInTheDocument();
+    expect(screen.queryByText(/Generado el/)).not.toBeInTheDocument();
     expect(screen.queryByTestId('aviso-cambios')).not.toBeInTheDocument();
     expect(screen.queryByRole('note')).not.toBeInTheDocument();
   });
