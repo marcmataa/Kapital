@@ -44,20 +44,19 @@ function proporcion(parte: bigint, total: bigint): number {
 }
 
 /**
- * Barra gastos / ingresos del resultado. Si se gastó menos que lo ingresado, la escala son los
- * ingresos: gasto y lo que quedó. Si se gastó más, la escala es el gasto: la parte cubierta por los
- * ingresos (`gastos`, que acaba donde acaban los ingresos) y el exceso (`exceso`, en negativo).
+ * Barras «Ingresos» y «Gastos» del resultado, con la misma escala (el mayor de los dos). `comun`:
+ * la parte que comparten (neutra); `sobrante`: lo que quedó, al final de la de ingresos;
+ * `exceso`: lo gastado de más, al final de la de gastos. Uno de los dos es siempre 0. Un gasto neto
+ * negativo (más devoluciones que gastos) cuenta como 0.
  */
-export function barraResultado(ingresos: string, gastosNetos: string): { gastos: number; balance: number; exceso: number } {
-  const i = aCentimos(ingresos);
-  const g = aCentimos(gastosNetos);
-  if (g > i) {
-    const cubierto = proporcion(i, g);
-    return { gastos: cubierto, balance: 0, exceso: Math.round((100 - cubierto) * 10) / 10 };
-  }
-  if (i <= 0n) return { gastos: 0, balance: 0, exceso: 0 };
-  const gastos = proporcion(g, i);
-  return { gastos, balance: Math.round((100 - gastos) * 10) / 10, exceso: 0 };
+export function barraResultado(ingresos: string, gastosNetos: string): { comun: number; sobrante: number; exceso: number } {
+  const i = aCentimos(ingresos) > 0n ? aCentimos(ingresos) : 0n;
+  const g = aCentimos(gastosNetos) > 0n ? aCentimos(gastosNetos) : 0n;
+  const escala = i > g ? i : g;
+  if (escala === 0n) return { comun: 0, sobrante: 0, exceso: 0 };
+  const comun = proporcion(i < g ? i : g, escala);
+  const resto = Math.round((100 - comun) * 10) / 10;
+  return { comun, sobrante: i > g ? resto : 0, exceso: g > i ? resto : 0 };
 }
 
 /** Diferencia de balance con el mes anterior ('626.00', '-47.10'); null si no hay mes anterior. */
@@ -143,14 +142,18 @@ export interface ItemPlan {
   existente: ObjetivoActivo | null;
   /** true si ese objetivo se aceptó para `mesPlan`. */
   aceptado: boolean;
-  /** 'ia': propuesta del análisis; 'propio': añadido por el usuario a este plan. */
-  origen: 'ia' | 'propio';
+  /**
+   * 'ia': propuesta del análisis; 'propio': añadido por el usuario a este plan; 'existente': el
+   * objetivo de ahorro activo, que entra en el plan del mes en curso aunque no se aceptara aquí.
+   */
+  origen: 'ia' | 'propio' | 'existente';
 }
 
 /**
  * Tarjetas del plan: las propuestas del análisis, cada una con su objetivo activo (si lo hay), y
  * después los objetivos ya aceptados para ese mes que la propuesta actual no incluye (regenerar
- * no cambia lo aceptado).
+ * no cambia lo aceptado). Con `conAhorroActivo` (plan del mes en curso), el objetivo de ahorro
+ * activo entra también si no está ya: nunca dos de ahorro.
  */
 export function itemsPlan(
   propuestas: readonly PropuestaPlan[],
@@ -158,6 +161,7 @@ export function itemsPlan(
   mesPlan: string,
   idCategoria: (nombre: string) => string | null,
   nombreDeId: (id: string) => string | null,
+  { conAhorroActivo = false }: { conAhorroActivo?: boolean } = {},
 ): ItemPlan[] {
   const mismo = (o: ObjetivoActivo, tipo: string, categoriaId: string | null) =>
     o.tipo === tipo && (tipo === 'ahorro_mensual' || o.categoria_id === categoriaId);
@@ -188,6 +192,18 @@ export function itemsPlan(
       existente: o,
       aceptado: true,
       origen: 'propio',
+    });
+  }
+  const ahorro = objetivos.find((o) => o.tipo === 'ahorro_mensual');
+  if (conAhorroActivo && ahorro !== undefined && !items.some((i) => i.tipo === 'ahorro_mensual')) {
+    items.push({
+      tipo: 'ahorro_mensual',
+      categoria: null,
+      categoriaId: null,
+      propuesto: ahorro.importe,
+      existente: ahorro,
+      aceptado: true,
+      origen: 'existente',
     });
   }
   return items;

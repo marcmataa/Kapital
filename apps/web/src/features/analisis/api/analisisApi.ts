@@ -24,6 +24,15 @@ export interface AnalisisDetalle extends FilaAnalisis {
   invalido: boolean;
 }
 
+/** Un gasto de una categoría de «Qué cambió» (importe bruto, antes de devoluciones). */
+export interface GastoCategoriaMes {
+  categoria_id: string | null;
+  concepto: string;
+  comercio: string | null;
+  importe: string;
+  fecha: string;
+}
+
 /** Uno de los mayores gastos del mes: importe antes de devoluciones. */
 export interface GastoDestacado {
   id: string;
@@ -114,6 +123,27 @@ export const analisisApi = api.injectEndpoints({
     }),
 
     /**
+     * Gastos de unas categorías en un rango (mes anterior y analizado): de ellos salen, en código,
+     * la causa de cada cambio de «Qué cambió» y cuántas compras hubo (lib/causas.ts).
+     */
+    analisisGastosCategorias: b.query<GastoCategoriaMes[], { desde: string; hasta: string; categorias: string[] }>({
+      queryFn: ({ desde, hasta, categorias }) =>
+        categorias.length === 0
+          ? { data: [] }
+          : ejecutar(
+              supabase
+                .from('movimientos')
+                .select('categoria_id, concepto, comercio, importe::text, fecha')
+                .eq('tipo', 'gasto')
+                .in('categoria_id', categorias)
+                .gte('fecha', desde)
+                .lte('fecha', hasta)
+                .limit(2000),
+            ),
+      providesTags: ['Movimientos'],
+    }),
+
+    /**
      * Acepta un objetivo del plan sin duplicarlo: si ya hay uno activo del mismo tipo (y categoría)
      * se actualiza su importe; si no, se crea. En los dos casos queda marcado con el mes del plan.
      */
@@ -155,4 +185,5 @@ export const {
   useAnalisisGenerarMutation,
   useAnalisisMayoresGastosQuery,
   useAnalisisAceptarObjetivoMutation,
+  useAnalisisGastosCategoriasQuery,
 } = analisisApi;

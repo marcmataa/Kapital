@@ -1,17 +1,19 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
-import { Check, Minus, Plus, Sparkles } from 'lucide-react';
+import { AlertTriangle, Check, Minus, Plus, Sparkles } from 'lucide-react';
 import { useEliminarObjetivoMutation, useListarCategoriasQuery, useListarObjetivosQuery, type Objetivo } from '@/shared/api/catalogos';
 import { useNombreCategoriaCatalogo } from '@/shared/hooks/useNombreCategoria';
 import { useT } from '@/shared/i18n';
 import { nombreCategoria as nombreDeCategoria } from '@/shared/lib/categorias';
 import { aCentimos, compararImportes, formatearEuros, parsearImporteLocal } from '@/shared/lib/dinero';
 import { cx } from '@/shared/lib/cx';
-import { sumarMeses } from '@/shared/lib/fechas';
+import { finDeMes, sumarMeses } from '@/shared/lib/fechas';
 import { Button, MoneyInput, SegmentedControl, Select, clasesBoton } from '@/shared/ui';
+import { useEstadisticasGastoPorCategoriaQuery } from '@/features/estadisticas/api/estadisticasApi';
+import { useInicioResumenQuery } from '@/features/inicio/api/inicioApi';
 import { useAnalisisAceptarObjetivoMutation } from '../api/analisisApi';
 import { useLocale } from '../hooks/useLocale';
-import { ajustarImporte, itemsPlan, mesDelPlanActual, type ItemPlan } from '../lib/analisisMes';
+import { ajustarImporte, estadoObjetivoMes, itemsPlan, mesDelPlanActual, type ItemPlan } from '../lib/analisisMes';
 import { mesEnFrase } from '../lib/formato';
 import { rutaDeMes } from '../lib/meses';
 import type { PropuestaPlan } from '../schemas/esquemas';
@@ -47,8 +49,10 @@ function leerDescartes(mesPlan: string): string[] {
 /**
  * Plan del mes siguiente al analizado: los objetivos que propone la IA (validados en la Edge
  * Function) y los que añade el usuario. Aceptar crea o actualiza el límite o el ahorro activo sin
- * duplicarlo; «Descartar» oculta la propuesta en este dispositivo. Los planes anteriores al del
- * mes en curso son de solo lectura.
+ * duplicarlo; «Descartar» oculta la propuesta en este dispositivo. En el plan del mes en curso
+ * cada límite muestra lo que ya se lleva gastado (y «Ya superado» si se pasó) y entra el objetivo de
+ * ahorro activo. Los planes anteriores son de solo lectura: el gasto (o el ahorro) final con
+ * «Cumplido» o «Superado», y las propuestas que no se aceptaron, como «No aceptado».
  */
 export function TarjetaPlan({ mes, propuestas, categoriasMes, balance, estado, hoy, className }: Props) {
   const t = useT('analisis');
@@ -60,6 +64,11 @@ export function TarjetaPlan({ mes, propuestas, categoriasMes, balance, estado, h
   const mesPlan = sumarMeses(mes, 1);
   const editable = estado === 'editable';
   const cargando = objetivos.isLoading || categorias.isLoading;
+  // Gasto por categoría del mes del plan: hasta hoy si está en curso; el mes entero si terminó.
+  const gastoPlan = useEstadisticasGastoPorCategoriaQuery({ desde: mesPlan, hasta: editable ? hoy : finDeMes(mesPlan) });
+  const resumenPlan = useInicioResumenQuery({ desde: mesPlan, hasta: finDeMes(mesPlan) }, { skip: editable });
+  const gastadoEnPlan = (categoriaId: string | null) =>
+    categoriaId === null ? null : (gastoPlan.data?.find((g) => g.categoria_id === categoriaId)?.gasto ?? (gastoPlan.data ? '0.00' : null));
 
   const deGasto = (categorias.data ?? []).filter((c) => c.tipo === 'gasto' && !c.archivada);
   const items = itemsPlan(
@@ -68,7 +77,8 @@ export function TarjetaPlan({ mes, propuestas, categoriasMes, balance, estado, h
     mesPlan,
     (nombre) => deGasto.find((c) => c.nombre === nombre)?.id ?? null,
     (id) => (categorias.data ?? []).find((c) => c.id === id)?.nombre ?? null,
-  ).filter((i) => i.aceptado || !descartados.includes(claveItem(i)));
+    { conAhorroActivo: editable },
+  ).filter((i) => !editable || i.aceptado || !descartados.includes(claveItem(i)));
   if (!editable && items.length === 0) return null;
 
   const descartar = (item: ItemPlan) => {
@@ -114,6 +124,9 @@ export function TarjetaPlan({ mes, propuestas, categoriasMes, balance, estado, h
               mesPlan={mesPlan}
               categoriasMes={categoriasMes}
               balance={balance}
+              gastadoPlan={gastadoEnPlan(item.categoriaId)}
+              balancePlan={resumenPlan.data?.balance ?? null}
+              terminado={!editable}
               editable={editable && !cargando}
               onDescartar={() => descartar(item)}
             />
@@ -126,7 +139,9 @@ export function TarjetaPlan({ mes, propuestas, categoriasMes, balance, estado, h
           <FormPropio
             mesPlan={mesPlan}
             objetivos={objetivos.data ?? []}
-            categorias={deGasto}
+            // Sin las categorías que ya están en el plan, ni el ahorro si ya hay uno.
+            categorias={deGasto.filter((c) => !items.some((i) => i.categoriaId === c.id))}
+            conAhorro={!items.some((i) => i.tipo === 'ahorro_mensual') && !(objetivos.data ?? []).some((o) => o.tipo === 'ahorro_mensual')}
             onHecho={() => setAnadiendo(false)}
           />
         ) : (
@@ -182,11 +197,16 @@ interface PropsObjetivo {
   mesPlan: string;
   categoriasMes: readonly { nombre: string; gasto: string }[];
   balance: string | null;
+  /** Límites: gasto de la categoría en el mes del plan (hasta hoy, o final si terminó). */
+  gastadoPlan: string | null;
+  /** Plan terminado: balance final de su mes (para el ahorro). */
+  balancePlan: string | null;
+  terminado: boolean;
   editable: boolean;
   onDescartar: () => void;
 }
 
-function ObjetivoPlan({ item, mes, mesPlan, categoriasMes, balance, editable, onDescartar }: PropsObjetivo) {
+function ObjetivoPlan({ item, mes, mesPlan, categoriasMes, balance, gastadoPlan, balancePlan, terminado, editable, onDescartar }: PropsObjetivo) {
   const t = useT('analisis');
   const locale = useLocale();
   const nombreCategoria = useNombreCategoriaCatalogo();
@@ -209,6 +229,12 @@ function ObjetivoPlan({ item, mes, mesPlan, categoriasMes, balance, editable, on
   const sinCategoria = limite && item.categoriaId === null;
   const pendiente = editable && !sinCategoria && !item.aceptado;
   const conStepper = pendiente || (editable && editando);
+  const vigente = item.aceptado ? (item.existente?.importe ?? importe) : importe;
+  // Mes en curso: lo que ya se lleva gastado; «Ya superado» si pasa del límite.
+  const superado = editable && limite && gastadoPlan !== null && compararImportes(gastadoPlan, vigente) > 0;
+  // Plan terminado: resultado final de lo aceptado.
+  const final = terminado && item.aceptado ? (limite ? gastadoPlan : balancePlan) : null;
+  const estadoFinal = final === null ? null : estadoObjetivoMes({ tipo: item.tipo, importe: vigente, actual: final });
 
   const guardar = async () => {
     if (sinCategoria) return;
@@ -238,7 +264,17 @@ function ObjetivoPlan({ item, mes, mesPlan, categoriasMes, balance, editable, on
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <p className="font-semibold text-texto">{titulo}</p>
-          {contexto !== null && <p className="text-sm text-apagado">{contexto}</p>}
+          {contexto !== null && !terminado && <p className="text-sm text-apagado">{contexto}</p>}
+          {editable && limite && gastadoPlan !== null && (
+            <p data-testid="llevas-plan" className={cx('cifras text-sm font-medium', superado ? 'text-negativo' : 'text-texto')}>
+              {t('plan.llevas', { importe: euros(gastadoPlan) })}
+            </p>
+          )}
+          {final !== null && (
+            <p className="cifras text-sm text-apagado">
+              {t(limite ? 'plan.gastoFinal' : 'plan.ahorroFinal', { importe: euros(final) })}
+            </p>
+          )}
           {sinCategoria && <p className="text-sm text-negativo">{t('plan.sinCategoria')}</p>}
         </div>
         {conStepper ? (
@@ -249,6 +285,15 @@ function ObjetivoPlan({ item, mes, mesPlan, categoriasMes, balance, editable, on
           </span>
         )}
       </div>
+
+      {superado && (
+        <p data-testid="ya-superado" className="flex items-start gap-1.5 text-sm text-negativo">
+          <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          <span>
+            <span className="font-semibold">{t('plan.yaSuperado')}</span> {t('plan.sugerirAjuste')}
+          </span>
+        </p>
+      )}
 
       {pendiente && (
         <div className="flex gap-2">
@@ -261,7 +306,27 @@ function ObjetivoPlan({ item, mes, mesPlan, categoriasMes, balance, editable, on
         </div>
       )}
 
-      {item.aceptado && !editando && (
+      {terminado && (
+        <p
+          data-testid="estado-plan-final"
+          className={cx(
+            'text-sm font-semibold',
+            !item.aceptado ? 'text-apagado' : estadoFinal === 'cumplido' ? 'text-positivo' : estadoFinal === null ? 'text-apagado' : 'text-negativo',
+          )}
+        >
+          {!item.aceptado
+            ? t('plan.noAceptado')
+            : estadoFinal === 'cumplido'
+              ? t('plan.cumplido')
+              : estadoFinal === 'superado'
+                ? t('plan.superado')
+                : estadoFinal === 'no_alcanzado'
+                  ? t('plan.noAlcanzado')
+                  : t('plan.enTuPlan')}
+        </p>
+      )}
+
+      {!terminado && item.aceptado && !editando && (
         <div className="flex items-center justify-between gap-2">
           <span className="flex items-center gap-1.5 font-semibold text-acento">
             <Check aria-hidden="true" className="size-4" />
@@ -315,6 +380,8 @@ interface PropsForm {
   mesPlan: string;
   objetivos: readonly Objetivo[];
   categorias: readonly { id: string; nombre: string; clave: string | null }[];
+  /** false si ya hay un objetivo de ahorro: solo se pueden añadir límites. */
+  conAhorro: boolean;
   onHecho: () => void;
 }
 
@@ -322,7 +389,7 @@ interface PropsForm {
  * Objetivo propio para el plan: límite de una categoría de gasto o ahorro mensual. Si ya hay uno
  * activo del mismo tipo (y categoría), se actualiza y entra en el plan; nunca se duplica.
  */
-function FormPropio({ mesPlan, objetivos, categorias, onHecho }: PropsForm) {
+function FormPropio({ mesPlan, objetivos, categorias, conAhorro, onHecho }: PropsForm) {
   const t = useT('analisis');
   const ti = useT('inicio');
   const tc = useT('common');
@@ -354,17 +421,19 @@ function FormPropio({ mesPlan, objetivos, categorias, onHecho }: PropsForm) {
       onSubmit={(e) => void enviar(e)}
       className="flex flex-col gap-3 rounded-2xl border border-borde bg-superficie p-4"
     >
-      <SegmentedControl<TipoObjetivo>
-        etiqueta={ti('form.tipo')}
-        opciones={[
-          { valor: 'limite_categoria', etiqueta: ti('form.tipo.limite') },
-          { valor: 'ahorro_mensual', etiqueta: ti('form.tipo.ahorro') },
-        ]}
-        valor={tipo}
-        onChange={setTipo}
-        anchoCompleto
-        tamano="sm"
-      />
+      {conAhorro && (
+        <SegmentedControl<TipoObjetivo>
+          etiqueta={ti('form.tipo')}
+          opciones={[
+            { valor: 'limite_categoria', etiqueta: ti('form.tipo.limite') },
+            { valor: 'ahorro_mensual', etiqueta: ti('form.tipo.ahorro') },
+          ]}
+          valor={tipo}
+          onChange={setTipo}
+          anchoCompleto
+          tamano="sm"
+        />
+      )}
       {tipo === 'limite_categoria' && (
         <Select label={ti('form.categoria')} value={categoriaId} onChange={(e) => setCategoriaId(e.target.value)} error={errores.categoria}>
           <option value="">{ti('form.categoriaElegir')}</option>

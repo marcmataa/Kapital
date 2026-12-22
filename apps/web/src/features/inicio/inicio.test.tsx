@@ -526,8 +526,9 @@ describe('PaginaInicio · secciones que ya no están en Inicio', () => {
     pintar();
     await screen.findByRole('heading', { name: 'Últimos movimientos' });
     expect(screen.queryByRole('heading', { name: 'Gastos por categoría' })).not.toBeInTheDocument();
-    expect(screen.queryByText(/análisis/i)).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /análisis/i })).not.toBeInTheDocument();
+    // Del análisis solo queda el enlace «Ver análisis» del plan del mes (sin pedir análisis).
+    expect(screen.queryAllByText(/análisis/i).map((e) => e.textContent)).toEqual(['Ver análisis']);
+    expect(await screen.findByRole('link', { name: 'Ver análisis' })).toHaveAttribute('href', '/analisis/2026-09');
     expect(sb.llamadas.some((l) => l.origen === 'analisis_mensuales')).toBe(false);
   });
 });
@@ -726,7 +727,7 @@ describe('PaginaInicio · selector de mes', () => {
   it('los objetivos siguen siendo del mes en curso aunque se mire un mes cerrado', async () => {
     escenario({ progreso: [PROGRESO_AHORRO] });
     pintarEn('/?mes=2026-09');
-    expect(await screen.findByText('Objetivos de este mes')).toBeInTheDocument();
+    expect(await screen.findByText('Tu plan de octubre')).toBeInTheDocument();
     await screen.findByRole('progressbar', { name: /^Ahorrar 500\s€ al mes$/ });
     // progreso_objetivos se pide con hoy (19/10), no con el mes que se mira.
     const llamadas = sb.llamadas.filter((l) => l.origen === 'rpc:progreso_objetivos');
@@ -838,7 +839,7 @@ describe('PaginaInicio · orden de los bloques', () => {
   it('mes → patrimonio → resumen → evolución → cuentas y efectivo → movimientos → objetivos', async () => {
     escenario({ progreso: [PROGRESO_AHORRO] });
     pintar();
-    const objetivos = await screen.findByRole('heading', { name: 'Objetivos de este mes' });
+    const objetivos = await screen.findByRole('heading', { name: 'Tu plan de octubre' });
     const bloques = [
       screen.getByTestId('mes-seleccionado'),
       await screen.findByRole('heading', { name: 'Patrimonio a 19/10/2026' }),
@@ -950,7 +951,7 @@ describe('PaginaInicio · objetivos en Inicio (hasta 3)', () => {
       ],
     });
     pintar();
-    await screen.findByText('Objetivos de este mes');
+    await screen.findByText('Tu plan de octubre');
     const filas = await screen.findAllByTestId('objetivo');
     expect(filas).toHaveLength(3);
     const texto = (e: HTMLElement) => (e.textContent ?? '').replace(/\s+/g, ' ');
@@ -1005,7 +1006,7 @@ describe('PaginaInicio · objetivos en Inicio (hasta 3)', () => {
     expect(dialogo).toHaveAttribute('aria-modal', 'true');
     expect(within(dialogo).getByLabelText('Ahorro al mes')).toBeInTheDocument();
     // Fuera de la tarjeta de Objetivos y con su icono de etiqueta en el título.
-    expect(document.getElementById('objetivos') ?? screen.getByRole('heading', { name: 'Objetivos de este mes' }).closest('section')).not.toContainElement(dialogo);
+    expect(document.getElementById('objetivos') ?? screen.getByRole('heading', { name: 'Tu plan de octubre' }).closest('section')).not.toContainElement(dialogo);
     expect(within(dialogo).getByRole('heading', { name: 'Nuevo objetivo' }).querySelector('svg')).toHaveClass('text-acento');
     expect(document.body.style.overflow).toBe('hidden');
   });
@@ -1013,7 +1014,7 @@ describe('PaginaInicio · objetivos en Inicio (hasta 3)', () => {
   it('«+ Añadir objetivo» comparte fila con el título y va a la derecha (sin partirse)', async () => {
     escenario({ progreso: [PROGRESO_LIMITE] });
     pintar();
-    const titulo = await screen.findByRole('heading', { name: 'Objetivos de este mes' });
+    const titulo = await screen.findByRole('heading', { name: 'Tu plan de octubre' });
     const boton = screen.getByRole('button', { name: 'Añadir objetivo' });
     const cabecera = titulo.parentElement;
     expect(cabecera).toContainElement(boton);

@@ -61,7 +61,7 @@ const DATOS = {
 const CONTENIDO = {
   version: 4,
   idiomas: {
-    es: { cambios: [{ categoria: 'Restaurantes', texto: 'Más cenas fuera. <script>alert(1)</script>' }] },
+    es: { cambios: [{ categoria: 'Restaurantes', texto: 'Más cenas fuera, como Casa Pepe. <script>alert(1)</script>' }] },
     en: { cambios: [{ categoria: 'Restaurantes', texto: 'More dinners out.' }] },
     ca: { cambios: [] },
   },
@@ -109,6 +109,15 @@ function servir({
   objetivos = [] as unknown[],
   categorias = CATEGORIAS as unknown[],
   gastoHoy = null as string | null,
+  // Gastos de las categorías de «Qué cambió» (inventados): Restaurantes sube por Casa Pepe (80 € de
+  // 100 € de subida); Ocio baja por Cines Verdi de agosto (15 € de 20 €), que no se repite.
+  movimientos = [
+    { categoria_id: 'k1', concepto: 'Cena', comercio: 'Casa Pepe', importe: '80.00', fecha: '2026-09-10' },
+    { categoria_id: 'k1', concepto: 'Cena', comercio: 'Bar Luis', importe: '30.00', fecha: '2026-08-10' },
+    { categoria_id: 'k2', concepto: 'Cine', comercio: 'Cines Verdi', importe: '15.00', fecha: '2026-08-20' },
+    { categoria_id: 'k2', concepto: 'Bolera', comercio: null, importe: '5.00', fecha: '2026-09-03' },
+  ] as unknown[],
+  gastoPlan = [] as unknown[],
 } = {}) {
   estado.responder = (ll: Llamada): Respuesta => {
     if (ll.nombre === 'perfiles') return { data: PERFIL, error: null };
@@ -123,6 +132,8 @@ function servir({
     if (ll.nombre === 'resumen_periodo' && gastoHoy !== null) {
       return { data: [{ ingresos: '1508.00', gastos_netos: gastoHoy, balance: '0.00', ahorro_pct: null }], error: null };
     }
+    if (ll.nombre === 'movimientos' && ll.cadena.some(([m]) => m === 'in')) return { data: movimientos, error: null };
+    if (ll.nombre === 'gasto_por_categoria') return { data: gastoPlan, error: null };
     if (ll.nombre === 'analisis_mensuales') {
       const esDetalle = ll.cadena.some(([m]) => m === 'maybeSingle');
       return { data: esDetalle ? detalle : filas, error: null };
@@ -175,7 +186,7 @@ describe('Entrada a Análisis', () => {
 });
 
 describe('Detalle del análisis', () => {
-  it('qué cambió: frase de la IA o «De X a Y», color de hoy y «Ver todas» a Estadísticas en ese mes', async () => {
+  it('qué cambió: la causa decidida en código (frase de la IA solo si la nombra), color de hoy y «Ver todas»', async () => {
     servir({ categorias: [{ ...CATEGORIAS[0], color: '#c2885a' }, CATEGORIAS[1]] });
     montarDetalle();
     const bloque = await screen.findByTestId('que-cambio');
@@ -184,10 +195,10 @@ describe('Detalle del análisis', () => {
     expect(filas).toHaveLength(2);
     expect(filas[0]).toHaveTextContent('Restaurantes+100,00 €');
     expect(filas[1]).toHaveTextContent('Ocio-20,00 €');
-    // Texto de la IA, sin interpretar HTML; sin frase, la app pone las dos cifras.
-    expect(within(filas[0] as HTMLElement).getByText(/Más cenas fuera. <script>/)).toBeInTheDocument();
+    // Texto de la IA (nombra la causa), sin interpretar HTML; sin frase, la app redacta la causa.
+    expect(await within(filas[0] as HTMLElement).findByText(/Más cenas fuera, como Casa Pepe. <script>/)).toBeInTheDocument();
     expect(document.querySelector('script')).toBeNull();
-    expect(within(filas[1] as HTMLElement).getByText('De 60,00 € a 40,00 €.')).toBeInTheDocument();
+    expect(within(filas[1] as HTMLElement).getByText('En agosto hubo un gasto de 15,00 € en Cines Verdi.')).toBeInTheDocument();
     await waitFor(() => expect(filas[0]?.querySelector('[aria-hidden="true"]')).toHaveStyle({ backgroundColor: '#c2885a' }));
     expect(within(bloque).getByRole('link', { name: 'Ver todas' })).toHaveAttribute('href', '/estadisticas?mes=2026-09');
   });
@@ -338,7 +349,25 @@ describe('Detalle del análisis', () => {
     const plan = screen.getByTestId('plan-mes');
     expect(within(plan).queryAllByTestId('objetivo-plan')).toHaveLength(0);
     expect(within(plan).getByRole('button', { name: 'Añadir objetivo propio' })).toBeInTheDocument();
-    expect(within(screen.getByTestId('que-cambio')).getByText('De 1.058,28 € a 1.158,28 €.')).toBeInTheDocument();
+    // Sin regenerar, también la causa en código: Casa Pepe explica la subida de Restaurantes.
+    expect(await within(screen.getByTestId('que-cambio')).findByText('Este mes hubo un gasto de 80,00 € en Casa Pepe.')).toBeInTheDocument();
+  });
+
+  it('qué cambió sin causa: «De X a Y, con N compras frente a M»; la frase de la IA no vale si no la nombra', async () => {
+    const movimientos = [
+      { categoria_id: 'k1', concepto: 'Cena', comercio: 'Casa Pepe', importe: '40.00', fecha: '2026-09-10' },
+      { categoria_id: 'k1', concepto: 'Cena', comercio: 'Bar Luis', importe: '40.00', fecha: '2026-09-12' },
+      { categoria_id: 'k1', concepto: 'Cena', comercio: 'Bar Luis', importe: '30.00', fecha: '2026-08-12' },
+      // Ocio: el mayor de agosto se repite en septiembre, así que no es la causa.
+      { categoria_id: 'k2', concepto: 'Cine', comercio: 'Cines Verdi', importe: '15.00', fecha: '2026-08-20' },
+      { categoria_id: 'k2', concepto: 'Cine', comercio: 'Cines Verdi', importe: '8.00', fecha: '2026-09-20' },
+    ];
+    servir({ movimientos });
+    montarDetalle();
+    const filas = await screen.findAllByTestId('cambio-categoria');
+    expect(await within(filas[0] as HTMLElement).findByText('De 1.058,28 € a 1.158,28 €, con 2 compras frente a 1.')).toBeInTheDocument();
+    expect(within(filas[1] as HTMLElement).getByText('De 60,00 € a 40,00 €, con 1 compra frente a 1.')).toBeInTheDocument();
+    expect(screen.queryByText(/Más cenas fuera/)).not.toBeInTheDocument();
   });
 
   it('balance negativo: cuánto se gastó de más, sin tasa de ahorro', async () => {
@@ -347,8 +376,22 @@ describe('Detalle del análisis', () => {
     servir({ detalle: { ...FILA, datos: { ...DATOS, resumen }, contenido: CONTENIDO } });
     montarDetalle();
     expect(await screen.findByText('Te faltaron en septiembre')).toBeInTheDocument();
-    expect(screen.getByTestId('frase-resultado')).toHaveTextContent('Gastaste 250,00 € más de lo que ingresaste.');
-    expect(screen.getByTestId('frase-resultado')).not.toHaveTextContent('%');
+    // El exceso va bajo su tramo, en la barra de gastos; ya no hay frase de «gastaste de más».
+    expect(screen.getByTestId('exceso-resultado')).toHaveTextContent('250,00 € de más');
+    expect(screen.queryByTestId('sobrante-resultado')).not.toBeInTheDocument();
+    expect(screen.getByTestId('frase-resultado')).not.toHaveTextContent(/%|más de lo que ingresaste/);
+  });
+
+  it('plan (punto 3): cada límite muestra lo que llevas este mes y «Ya superado» si pasa del límite', async () => {
+    servir({ gastoPlan: [{ categoria_id: 'k1', nombre: 'Restaurantes', color: '#ff8a3d', gasto: '320.00' }] });
+    montarDetalle();
+    const plan = await screen.findByTestId('plan-mes');
+    const [restaurantes] = await within(plan).findAllByTestId('objetivo-plan');
+    expect(await within(restaurantes as HTMLElement).findByTestId('llevas-plan')).toHaveTextContent('Llevas 320,00 €');
+    expect(within(restaurantes as HTMLElement).getByTestId('ya-superado')).toHaveTextContent('Ya superado.');
+    // Al subir el límite por encima de lo gastado, deja de estar superado.
+    for (let i = 0; i < 5; i++) await userEvent.click(within(restaurantes as HTMLElement).getByRole('button', { name: /^Subir 5 €/ }));
+    expect(within(restaurantes as HTMLElement).queryByTestId('ya-superado')).not.toBeInTheDocument();
   });
 
   it('sin mes anterior: sin comparación ni «Qué cambió»', async () => {

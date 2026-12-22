@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { useT } from '@/shared/i18n';
 import { aCentimos, formatearEuros } from '@/shared/lib/dinero';
@@ -9,8 +10,32 @@ import type { DatosAnalisis } from '../schemas/esquemas';
  * «Tu patrimonio cambió»: una línea desplegable con la variación patrimonial (sección 5) y su
  * desglose. Es otra medida: no se mezcla con el balance del mes.
  */
-export function LineaPatrimonio({ variacion, className }: { variacion: DatosAnalisis['variacion']; className?: string }) {
+/** ¿Se cumple la media query? Sin matchMedia (tests), no. */
+function useMedia(consulta: string | undefined): boolean {
+  const mq = () => (consulta !== undefined && typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(consulta) : null);
+  return useSyncExternalStore(
+    (aviso) => {
+      const m = mq();
+      m?.addEventListener('change', aviso);
+      return () => m?.removeEventListener('change', aviso);
+    },
+    () => mq()?.matches ?? false,
+    () => false,
+  );
+}
+
+export function LineaPatrimonio({
+  variacion,
+  abiertaSi,
+  className,
+}: {
+  variacion: DatosAnalisis['variacion'];
+  /** Media query con la que se muestra desplegada (p. ej. en la rejilla de tres columnas). */
+  abiertaSi?: string;
+  className?: string;
+}) {
   const t = useT('analisis');
+  const abierta = useMedia(abiertaSi);
   const locale = useLocale();
   const conSigno = (v: string) => formatearEuros(v, locale, { signo: 'siempre' });
   const total = aCentimos(variacion.variacion);
@@ -25,6 +50,7 @@ export function LineaPatrimonio({ variacion, className }: { variacion: DatosAnal
 
   return (
     <details
+      open={abierta}
       data-testid="linea-patrimonio"
       className={cx('group rounded-2xl border border-borde bg-superficie shadow-tarjeta', className)}
     >

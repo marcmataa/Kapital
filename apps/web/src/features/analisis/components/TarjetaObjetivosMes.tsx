@@ -12,7 +12,7 @@ import type { ObjetivoAnalisis } from '../schemas/esquemas';
 const ETIQUETA = { cumplido: 'objetivos.cumplido', superado: 'objetivos.superado', no_alcanzado: 'objetivos.noAlcanzado' } as const;
 
 /**
- * Objetivos que había en el mes analizado y si se cumplieron (snapshot del análisis). En móvil se
+ * Objetivos que había en el mes analizado y si se cumplieron (snapshot del análisis). Se
  * ven los no cumplidos y el resto tras «Ver todos».
  */
 export function TarjetaObjetivosMes({ mes, objetivos, className }: { mes: string; objetivos: ObjetivoAnalisis[]; className?: string }) {
@@ -47,7 +47,7 @@ export function TarjetaObjetivosMes({ mes, objetivos, className }: { mes: string
             <li
               key={`${o.tipo}-${o.categoria ?? ''}`}
               data-testid="objetivo-mes"
-              className={cx('flex items-center gap-3 border-t border-borde py-2.5 first:border-t-0', ok && plegables > 0 && !todos && 'max-sm:hidden')}
+              className={cx('flex items-center gap-3 border-t border-borde py-2.5 first:border-t-0', ok && plegables > 0 && !todos && 'hidden')}
             >
               <span
                 aria-hidden="true"
@@ -70,7 +70,7 @@ export function TarjetaObjetivosMes({ mes, objetivos, className }: { mes: string
           type="button"
           onClick={() => setTodos((v) => !v)}
           aria-expanded={todos}
-          className="min-h-11 self-start text-sm font-medium text-enlace hover:underline sm:hidden"
+          className="min-h-11 self-start text-sm font-medium text-enlace hover:underline"
         >
           {t(todos ? 'objetivos.verMenos' : 'objetivos.verTodos')}
         </button>

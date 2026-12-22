@@ -15,7 +15,6 @@ import {
 import { AvisoOtrosGastos } from '../components/AvisoOtrosGastos';
 import { ErrorCarga, Esqueleto } from '../components/Estados';
 import { GraficoCapital, LeyendaCapital } from '../components/GraficoCapital';
-import { PlanDelMes } from '../components/PlanDelMes';
 import { SelectorMes } from '../components/SelectorMes';
 import { ResumenMes } from '../components/ResumenMes';
 import { SaludoInicio } from '../components/SaludoInicio';
@@ -216,8 +215,6 @@ export default function PaginaInicio() {
           <TarjetaObjetivos hoy={hoy} limite={3} />
         </div>
       </div>
-
-      {enCurso && <PlanDelMes hoy={hoy} className="lg:col-span-full" />}
 
       <AvisoOtrosGastos periodo={resuelto ? periodos.actual : undefined} className="lg:col-span-full" />
     </div>

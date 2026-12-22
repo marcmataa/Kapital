@@ -34,16 +34,19 @@ describe('gastoCambiado', () => {
 });
 
 describe('barraResultado', () => {
-  it('reparte los ingresos entre gasto neto y lo que quedó', () => {
-    expect(barraResultado('1000.00', '875.00')).toEqual({ gastos: 87.5, balance: 12.5, exceso: 0 });
+  it('ingresos mayores: parte común y lo que sobró en la de ingresos', () => {
+    expect(barraResultado('1000.00', '875.00')).toEqual({ comun: 87.5, sobrante: 12.5, exceso: 0 });
   });
-  it('gasto mayor que los ingresos: la barra acaba donde los ingresos y el resto es exceso', () => {
-    expect(barraResultado('1000.00', '1250.00')).toEqual({ gastos: 80, balance: 0, exceso: 20 });
-    expect(barraResultado('0.00', '50.00')).toEqual({ gastos: 0, balance: 0, exceso: 100 });
-    expect(barraResultado('0.00', '0.00')).toEqual({ gastos: 0, balance: 0, exceso: 0 });
+  it('gastos mayores: la escala es el gasto y el exceso va en la de gastos', () => {
+    expect(barraResultado('1000.00', '1250.00')).toEqual({ comun: 80, sobrante: 0, exceso: 20 });
+    expect(barraResultado('0.00', '50.00')).toEqual({ comun: 0, sobrante: 0, exceso: 100 });
   });
-  it('gasto neto negativo (más devoluciones que gastos): todo queda', () => {
-    expect(barraResultado('100.00', '-20.00')).toEqual({ gastos: 0, balance: 100, exceso: 0 });
+  it('iguales o los dos a 0: sin tramos de más', () => {
+    expect(barraResultado('500.00', '500.00')).toEqual({ comun: 100, sobrante: 0, exceso: 0 });
+    expect(barraResultado('0.00', '0.00')).toEqual({ comun: 0, sobrante: 0, exceso: 0 });
+  });
+  it('gasto neto negativo (más devoluciones que gastos): cuenta como 0', () => {
+    expect(barraResultado('100.00', '-20.00')).toEqual({ comun: 0, sobrante: 100, exceso: 0 });
   });
 });
 

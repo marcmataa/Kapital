@@ -233,36 +233,32 @@ function SinAnalisis({
   );
 }
 
+/** Desde aquí, tres columnas (1700 px; en rem para que gane a `lg` en la cascada). */
+const TRES_COLUMNAS = '(min-width: 106.25rem)';
+
 /**
- * Rejilla por columnas (cada una es una pila de tarjetas: solo la última se estira, así no quedan
- * huecos dentro de las demás y las columnas acaban igualadas).
- * - Menos de 1024 px: una columna; las pilas desaparecen (display: contents) y `order` da el orden
- *   resultado, objetivos, qué cambió, plan, mayores gastos, patrimonio.
- * - 1024–1699 px: dos columnas: qué cambió y plan | mayores gastos y objetivos.
- * - Desde 1700 px: tres: qué cambió | mayores gastos y objetivos | plan.
+ * Rejilla por filas: ninguna tarjeta se estira. En cada columna, la primera tarjeta va arriba de su
+ * fila y la segunda abajo de la suya, así el espacio sobrante queda entre las dos (no dentro de
+ * ninguna) y las columnas acaban a la misma altura.
+ * - Menos de 1024 px: una columna; `order` da el orden resultado, objetivos, qué cambió, plan,
+ *   mayores gastos, patrimonio.
+ * - 1024–1699 px: qué cambió y objetivos | plan y mayores gastos; patrimonio debajo, a lo ancho.
+ * - Desde 1700 px: qué cambió y patrimonio (desplegado) | mayores gastos y objetivos | plan.
  */
 function rejilla(conPlan: boolean): CSSProperties {
   const filas = (cols: string[][]) => cols.map((f) => `'${f.join(' ')}'`).join(' ');
   const ancho = (n: number) => `repeat(${n}, minmax(0, 1fr))`;
-  const n3 = conPlan ? 3 : 2;
   return {
     '--cols-2': ancho(2),
-    '--cols-3': ancho(n3),
+    '--cols-3': ancho(conPlan ? 3 : 2),
     '--areas-2': conPlan
-      ? filas([['re', 're'], ['c1', 'c2'], ['c3', 'c2'], ['pa', 'pa']])
-      : filas([['re', 're'], ['c1', 'c2'], ['pa', 'pa']]),
-    '--filas-2': conPlan ? 'auto auto 1fr auto' : 'auto 1fr auto',
-    '--areas-3': filas([
-      Array<string>(n3).fill('re'),
-      conPlan ? ['c1', 'c2', 'c3'] : ['c1', 'c2'],
-      Array<string>(n3).fill('pa'),
-    ]),
-    '--filas-3': 'auto 1fr auto',
+      ? filas([['re', 're'], ['ca', 'pl'], ['ob', 'mg'], ['pa', 'pa']])
+      : filas([['re', 're'], ['ca', 'mg'], ['ob', 'mg'], ['pa', 'pa']]),
+    '--areas-3': conPlan
+      ? filas([['re', 're', 're'], ['ca', 'mg', 'pl'], ['pa', 'ob', 'pl']])
+      : filas([['re', 're'], ['ca', 'mg'], ['pa', 'ob']]),
   } as CSSProperties;
 }
-
-/** Pila de una columna desde 1024 px; en móvil, sus tarjetas pasan a la columna única. */
-const PILA = 'contents lg:flex lg:flex-col lg:gap-5 lg:[&>*:last-child]:flex-1';
 
 function AnalisisListo({
   analisis,
@@ -340,30 +336,31 @@ function AnalisisListo({
       <div
         data-testid="rejilla-analisis"
         style={rejilla(conPlan)}
-        className="flex flex-col gap-4 sm:gap-5 lg:grid lg:[grid-template-areas:var(--areas-2)] lg:[grid-template-columns:var(--cols-2)] lg:[grid-template-rows:var(--filas-2)] min-[106.25rem]:[grid-template-areas:var(--areas-3)] min-[106.25rem]:[grid-template-columns:var(--cols-3)] min-[106.25rem]:[grid-template-rows:var(--filas-3)] [&>*]:min-w-0"
+        className="flex flex-col gap-4 sm:gap-5 lg:grid lg:[grid-template-areas:var(--areas-2)] lg:[grid-template-columns:var(--cols-2)] min-[106.25rem]:[grid-template-areas:var(--areas-3)] min-[106.25rem]:[grid-template-columns:var(--cols-3)] [&>*]:min-w-0"
       >
         <TarjetaResultado datos={datos} meses={meses} className="max-lg:order-1 lg:[grid-area:re]" />
-        <div className={cx(PILA, 'lg:[grid-area:c1]')}>
-          <TarjetaCambios datos={datos} frases={contenido.cambios[idioma]} className="max-lg:order-3" />
-        </div>
-        <div className={cx(PILA, 'lg:[grid-area:c2]')}>
-          <TarjetaMayoresGastos mes={mes} className="max-lg:order-5" />
-          <TarjetaObjetivosMes mes={mes} objetivos={datos.objetivos} className="max-lg:order-2" />
-        </div>
+        <TarjetaCambios datos={datos} frases={contenido.cambios[idioma]} className="max-lg:order-3 lg:self-start lg:[grid-area:ca]" />
+        <TarjetaObjetivosMes mes={mes} objetivos={datos.objetivos} className="max-lg:order-2 lg:self-end lg:[grid-area:ob]" />
         {conPlan && (
-          <div className={cx(PILA, 'lg:[grid-area:c3]')}>
-            <TarjetaPlan
-              mes={mes}
-              propuestas={contenido.plan}
-              categoriasMes={datos.categorias}
-              balance={datos.resumen.balance}
-              estado={plan}
-              hoy={hoy}
-              className="max-lg:order-4"
-            />
-          </div>
+          <TarjetaPlan
+            mes={mes}
+            propuestas={contenido.plan}
+            categoriasMes={datos.categorias}
+            balance={datos.resumen.balance}
+            estado={plan}
+            hoy={hoy}
+            className="max-lg:order-4 lg:self-start lg:[grid-area:pl]"
+          />
         )}
-        <LineaPatrimonio variacion={datos.variacion} className="max-lg:order-6 lg:[grid-area:pa]" />
+        <TarjetaMayoresGastos
+          mes={mes}
+          className={cx('max-lg:order-5 lg:[grid-area:mg] min-[106.25rem]:self-start', conPlan ? 'lg:self-end' : 'lg:self-start')}
+        />
+        <LineaPatrimonio
+          variacion={datos.variacion}
+          abiertaSi={TRES_COLUMNAS}
+          className="max-lg:order-6 lg:[grid-area:pa] min-[106.25rem]:self-end"
+        />
       </div>
 
       {!cambiado && <div className="flex justify-end">{regenerar(true)}</div>}

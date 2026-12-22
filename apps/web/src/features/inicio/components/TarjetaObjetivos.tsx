@@ -2,9 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import toast from 'react-hot-toast';
 import { Plus, Tag } from 'lucide-react';
-import { useEliminarObjetivoMutation } from '@/shared/api/catalogos';
+import { useEliminarObjetivoMutation, useListarObjetivosQuery } from '@/shared/api/catalogos';
 import { useT } from '@/shared/i18n';
 import { cx } from '@/shared/lib/cx';
+import { inicioDeMes, sumarMeses } from '@/shared/lib/fechas';
+import { aceptadosDelMes } from '@/features/analisis/lib/analisisMes';
+import { mesEnFrase } from '@/features/analisis/lib/formato';
+import { rutaDeMes } from '@/features/analisis/lib/meses';
+import { useLocale } from '@/features/analisis/hooks/useLocale';
 import { Button, Card, Sheet } from '@/shared/ui';
 import { useInicioProgresoObjetivosQuery, type ProgresoObjetivo } from '../api/inicioApi';
 import { useTextosObjetivo } from '../hooks/useTextosObjetivo';
@@ -23,6 +28,16 @@ interface Props {
    * con «Ver todos los objetivos» al pie. Sin límite (página /objetivos): todos, en su orden.
    */
   limite?: number;
+}
+
+/**
+ * Inicio: el plan del mes (los objetivos aceptados desde el análisis del mes anterior) primero y,
+ * hasta `limite`, los demás objetivos en el orden de `objetivosDeInicio`. Nunca repetidos.
+ */
+export function objetivosDelPlan<T extends { objetivo_id: string }>(plan: readonly T[], resto: readonly T[], limite: number): T[] {
+  const unicos = plan.filter((o, i) => plan.findIndex((x) => x.objetivo_id === o.objetivo_id) === i);
+  const ids = new Set(unicos.map((o) => o.objetivo_id));
+  return [...unicos, ...resto.filter((o) => !ids.has(o.objetivo_id))].slice(0, Math.max(limite, unicos.length));
 }
 
 /** Ruta del listado completo de objetivos, con su gestión (añadir, editar y eliminar). */
@@ -96,6 +111,9 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
   const t = useT('inicio');
   const tc = useT('common');
   const progreso = useInicioProgresoObjetivosQuery(hoy);
+  const objetivos = useListarObjetivosQuery();
+  const locale = useLocale();
+  const mesActual = inicioDeMes(hoy);
   // Alta en un diálogo propio (no dentro de la tarjeta). Al cerrarlo, la Sheet devuelve el foco
   // al elemento que lo abrió: «+ Añadir objetivo».
   const [formAbierto, setFormAbierto] = useState(false);
@@ -130,7 +148,15 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const vuelta: EstadoVueltaObjetivos = { volverA: `${pathname}${search}#${ID_OBJETIVOS}` };
-  const visibles = datos === undefined || limite === undefined ? datos : objetivosDeInicio(datos, limite);
+  const visibles =
+    datos === undefined || limite === undefined
+      ? datos
+      : objetivosDelPlan(
+          // El plan del mes: el ahorro activo (también entra en el plan del análisis) y lo aceptado.
+          [...datos.filter((o) => o.tipo === 'ahorro_mensual'), ...aceptadosDelMes(datos, objetivos.data ?? [], mesActual)],
+          objetivosDeInicio(datos, datos.length),
+          limite,
+        );
 
   const pedirEliminar = (o: ProgresoObjetivo) => {
     setErrorEliminar(null);
@@ -156,8 +182,16 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
       */}
       <header className="mb-3 flex items-center justify-between gap-2">
         <h2 className="min-w-0 text-base font-semibold text-texto">
-          {t('objetivos.titulo')}
+          {compacto ? t('plan.titulo', { mes: mesEnFrase(mesActual, locale) }) : t('objetivos.titulo')}
         </h2>
+        {compacto && (
+          <Link
+            to={rutaDeMes(sumarMeses(mesActual, -1))}
+            className="ml-auto inline-flex min-h-11 shrink-0 items-center text-sm font-medium text-enlace hover:underline"
+          >
+            {t('plan.verAnalisis')}
+          </Link>
+        )}
         <Button
           variante="secundario"
           tamano="sm"
