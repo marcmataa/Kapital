@@ -61,12 +61,18 @@ Si no había SVG usable, se probó **un solo intento por banco**: el `apple-touc
 | `renta4.png` | r4.com · `/content/dam/rentabanco/r4/logos/favicon_banco_192_new.png` | 192 px | Baldosa propia (blanco sobre gris oscuro) |
 | `wise.png` | wise.com · `/public-resources/assets/icons/wise-personal/apple_touch_icon.png` | 180 px | Baldosa propia (verde) |
 
-**Sin logo, con iniciales sobre gris neutro** (lista `SIN_LOGO` en `src/shared/lib/bancos.ts`):
+### Logos aportados por el usuario (2026-12-23)
 
-| Banco | Motivo |
-|---|---|
-| Andbank | Su SVG solo envuelve un PNG incrustado, y su `apple-touch-icon` mide 32 px |
-| Arquia, bunq, Caja Rural, Laboral Kutxa | No publican SVG, y `/apple-touch-icon.png` da 404 |
-| Deutsche Bank | El icono de 180 px que enlaza su web da 404 |
-| PayPal | Su web rechazó la descarga (403) y `/apple-touch-icon.png` da 404 |
-| Eurocaja Rural | Su web rechaza la descarga automática (403), también la del icono |
+Los 8 que faltaban. PNG cuadrados de 512 px, ya con su fondo (se muestran como baldosa propia, a sangre). Logos y marcas de sus titulares; solo para identificar cada banco. No se descargaron de las webs oficiales. Se copiaron con el mismo filtro de chunks que los anteriores (no había metadatos que quitar).
+
+| Archivo | Origen | Cambios |
+|---|---|---|
+| `andbank.png`, `arquia.png` | github.com/davidpru/bancos-logos (b0f9930) | centrado sobre blanco |
+| `deutsche_bank.png` | mismo repositorio | centrado sobre blanco |
+| `eurocaja_rural.png` | mismo repositorio | fondo verde ampliado a cuadrado |
+| `laboral_kutxa.png` | mismo repositorio | solo el símbolo, sin el nombre |
+| `caja_rural.png` | mismo repositorio, archivo ruralvia-grupo-caja-rural | centrado; versión en negro |
+| `bunq.png` | npm simple-icons 16.41.0 | versión en negro |
+| `paypal.png` | npm simple-icons 16.41.0 | color de marca #002991 |
+
+El repositorio de origen no incluye archivo de licencia.
