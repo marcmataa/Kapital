@@ -50,6 +50,8 @@ export const MIGRACION_OBJETIVOS_PLAN = leer('supabase/migrations/20261221000000
 export const ROLLBACK_OBJETIVOS_PLAN = leer('supabase/rollback/20261221000000_objetivos_plan.down.sql');
 export const MIGRACION_BANCOS_REABRIR = leer('supabase/migrations/20261222000000_bancos_reabrir.sql');
 export const ROLLBACK_BANCOS_REABRIR = leer('supabase/rollback/20261222000000_bancos_reabrir.down.sql');
+export const MIGRACION_BANCOS_CATALOGO = leer('supabase/migrations/20261223000000_bancos_catalogo.sql');
+export const ROLLBACK_BANCOS_CATALOGO = leer('supabase/rollback/20261223000000_bancos_catalogo.down.sql');
 /** Todas las migraciones, en orden de aplicación. */
 export const MIGRACIONES = [
   MIGRACION,
@@ -74,9 +76,11 @@ export const MIGRACIONES = [
   MIGRACION_FILTRO_VARIOS_TIPOS,
   MIGRACION_OBJETIVOS_PLAN,
   MIGRACION_BANCOS_REABRIR,
+  MIGRACION_BANCOS_CATALOGO,
 ];
 /** Todos los rollbacks, en orden inverso. */
 export const ROLLBACKS = [
+  ROLLBACK_BANCOS_CATALOGO,
   ROLLBACK_BANCOS_REABRIR,
   ROLLBACK_OBJETIVOS_PLAN,
   ROLLBACK_FILTRO_VARIOS_TIPOS,

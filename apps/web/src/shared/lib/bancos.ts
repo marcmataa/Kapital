@@ -10,6 +10,29 @@ export const ENTIDADES = [
   'openbank',
   'revolut',
   'trade_republic',
+  'abanca',
+  'andbank',
+  'arquia',
+  'b100',
+  'banca_march',
+  'mediolanum',
+  'bunq',
+  'caixa_enginyers',
+  'caja_rural',
+  'cajamar',
+  'deutsche_bank',
+  'eurocaja_rural',
+  'ibercaja',
+  'imagin',
+  'kutxabank',
+  'laboral_kutxa',
+  'myinvestor',
+  'n26',
+  'paypal',
+  'pibank',
+  'renta4',
+  'triodos',
+  'wise',
 ] as const;
 
 export type Entidad = (typeof ENTIDADES)[number];
@@ -25,13 +48,42 @@ export const NOMBRE_ENTIDAD: Record<Entidad, string> = {
   openbank: 'Openbank',
   revolut: 'Revolut',
   trade_republic: 'Trade Republic',
+  abanca: 'Abanca',
+  andbank: 'Andbank',
+  arquia: 'Arquia',
+  b100: 'B100',
+  banca_march: 'Banca March',
+  mediolanum: 'Banco Mediolanum',
+  bunq: 'bunq',
+  caixa_enginyers: "Caixa d'Enginyers",
+  caja_rural: 'Caja Rural',
+  cajamar: 'Cajamar',
+  deutsche_bank: 'Deutsche Bank',
+  eurocaja_rural: 'Eurocaja Rural',
+  ibercaja: 'Ibercaja',
+  imagin: 'imagin',
+  kutxabank: 'Kutxabank',
+  laboral_kutxa: 'Laboral Kutxa',
+  myinvestor: 'MyInvestor',
+  n26: 'N26',
+  paypal: 'PayPal',
+  pibank: 'Pibank',
+  renta4: 'Renta 4',
+  triodos: 'Triodos',
+  wise: 'Wise',
 };
 
+/** «Populares» del alta de bancos, en este orden (sin los que tienes o tuviste). */
+export const POPULARES: readonly Entidad[] = ['santander', 'bbva', 'caixabank', 'sabadell', 'ing', 'bankinter', 'revolut', 'n26', 'imagin'];
+
 /**
- * «Populares» del alta de bancos, en este orden. La lista completa (con N26 e imagin) llega
- * cuando esos bancos entren en el catálogo; aquí solo los que ya existen.
+ * Entidades sin logo oficial en SVG (ver public/bancos/FUENTES.md): `BankLogo` muestra directamente
+ * sus iniciales, sin pedir un fichero que no existe.
  */
-export const POPULARES: readonly Entidad[] = ['santander', 'bbva', 'caixabank', 'sabadell', 'ing', 'bankinter', 'revolut'];
+export const SIN_LOGO: ReadonlySet<Entidad> = new Set<Entidad>([
+  'andbank', 'arquia', 'bunq', 'caja_rural', 'deutsche_bank', 'eurocaja_rural', 'kutxabank',
+  'laboral_kutxa', 'n26', 'paypal', 'pibank', 'renta4', 'wise',
+]);
 
 export const MAX_BANCOS = 5;
 

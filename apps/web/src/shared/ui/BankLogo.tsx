@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useT } from '@/shared/i18n';
-import { esEntidad, iniciales } from '@/shared/lib/bancos';
+import { SIN_LOGO, esEntidad, iniciales } from '@/shared/lib/bancos';
 import { cx } from '@/shared/lib/cx';
 
 interface Props {
@@ -50,7 +50,7 @@ export function BankLogo({ entidad, nombre, color, tamano = 'md', className }: P
     className,
   );
 
-  if (esEntidad(entidad) && !fallo) {
+  if (esEntidad(entidad) && !SIN_LOGO.has(entidad) && !fallo) {
     return (
       <img
         src={`/bancos/${entidad}.svg`}

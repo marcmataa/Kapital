@@ -31,3 +31,30 @@ Los logos son **marcas registradas** de sus titulares. Commons los publica como 
 | `trade_republic.svg` | [File:Trade Republic logo 2021.svg](https://commons.wikimedia.org/wiki/File:Trade_Republic_logo_2021.svg) | Dominio público | Logotipo apilado completo |
 
 **Sin logo:** `openbank`. En Commons no hay ningún SVG oficial de Openbank (solo un GIF y fotos), así que la app muestra sus iniciales (respaldo de `BankLogo`).
+
+## Ampliación del catálogo (2026-12-23)
+
+Estos logos vienen de la **web oficial** de cada banco, no de Commons. Se descargaron el 2026-12-23 en una carpeta aparte y se sanearon con la misma lista blanca de arriba. Además se quitaron `<metadata>` (XMP) y las instrucciones `<?…?>`. No se redibujó ni se recoloreó nada.
+
+| Fichero | Origen (web oficial) | Variante |
+|---|---|---|
+| `abanca.svg` | abanca.com · `/img/internas/logo-primary-….svg` | Logotipo de la cabecera |
+| `b100.svg` | b100.es · `/Logo-B100.svg` | Logotipo |
+| `banca_march.svg` | bancamarch.es · SVG en línea de la cabecera | Logotipo |
+| `caixa_enginyers.svg` | caixaenginyers.com · `/o/webpublica-theme/images/favicons/safari-pinned-tab.svg` | Símbolo cuadrado |
+| `cajamar.svg` | cajamar.es · `/frontend/img/cajamar/logo.svg` | Logotipo |
+| `ibercaja.svg` | ibercaja.es · `/public/IBE/img/ibercaja-symbol.svg` | Símbolo, sin el texto |
+| `imagin.svg` | imagin.com · `/content/dam/caixabank-imagin/branding-logos/logo-imagin-color-w.svg` | Símbolo cuadrado |
+| `mediolanum.svg` | bancomediolanum.es · `/documents/20117/0/logo.svg/…` | Logotipo |
+| `myinvestor.svg` | cdn.myinvestor.es · `/public/assets/Logos/myinvestor_imagotipo.svg` | Imagotipo |
+| `triodos.svg` | triodos.es · `/webfiles/…/static/img/svg/logo-triodos-bank.svg` | Logotipo |
+
+**Sin logo, con iniciales** (lista `SIN_LOGO` en `src/shared/lib/bancos.ts`):
+
+| Banco | Motivo |
+|---|---|
+| Andbank | Su SVG solo envuelve un PNG incrustado (`data:`), que el saneo elimina |
+| Arquia, bunq, Caja Rural, Deutsche Bank, Laboral Kutxa, N26 | Su web no publica el logo en SVG (solo PNG o nada reutilizable) |
+| PayPal, Eurocaja Rural | Su web rechaza la descarga automática (403) |
+| Kutxabank, Pibank, Renta 4 | Solo publican el logo en blanco, que no se ve en la baldosa blanca |
+| Wise | Su logo toma el color de una variable CSS de su web; fuera de ella saldría con un color que no es el suyo |

@@ -3,6 +3,7 @@ import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderConApp, sesionFalsa } from '@/test/render';
+import { ENTIDADES } from '@/shared/lib/bancos';
 import { SelectorBanco, type BancoElegido } from './components/SelectorBanco';
 import PaginaBienvenida from './pages/PaginaBienvenida';
 
@@ -269,10 +270,10 @@ describe('SelectorBanco', () => {
     return onCambio;
   }
 
-  it('muestra los 10 bancos del catálogo más «Otro banco» y respeta «excluir»', () => {
+  it('muestra todo el catálogo (menos los excluidos) más «Otro banco» y respeta «excluir»', () => {
     renderSelector({ excluir: ['bbva'] });
     const grupo = screen.getByRole('group', { name: 'Bancos' });
-    expect(within(grupo).getAllByRole('button')).toHaveLength(10);
+    expect(within(grupo).getAllByRole('button')).toHaveLength(ENTIDADES.length); // −1 excluido, +1 «Otro banco»
     expect(within(grupo).queryByRole('button', { name: 'BBVA' })).not.toBeInTheDocument();
     expect(within(grupo).getByRole('button', { name: 'Otro banco' })).toBeInTheDocument();
   });

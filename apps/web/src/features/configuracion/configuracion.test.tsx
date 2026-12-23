@@ -294,6 +294,12 @@ describe('Mis bancos', () => {
     renderPagina();
     const hoja = await abrirAlta();
     expect(within(hoja).getByRole('button', { name: /CaixaBank.*Ya añadido/ })).toBeDisabled();
+    // Populares: la lista del SPEC (con N26 e imagin), sin los que ya tienes (CaixaBank).
+    const populares = within(hoja).getByRole('region', { name: 'Populares' });
+    for (const nombre of ['Santander', 'BBVA', 'Banco Sabadell', 'ING', 'Bankinter', 'Revolut', 'N26', 'imagin', 'Otro banco']) {
+      expect(within(populares).getByRole('button', { name: nombre })).toBeInTheDocument();
+    }
+    expect(within(populares).queryByRole('button', { name: 'CaixaBank' })).not.toBeInTheDocument();
     await userEvent.type(within(hoja).getByRole('searchbox'), 'SABADÉLL');
     expect(within(hoja).getByRole('button', { name: 'Banco Sabadell' })).toBeEnabled();
     expect(within(hoja).getByRole('button', { name: 'Otro banco' })).toBeInTheDocument();

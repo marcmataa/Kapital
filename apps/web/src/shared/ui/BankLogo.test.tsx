@@ -21,6 +21,18 @@ describe('BankLogo', () => {
     expect(logo).toHaveStyle({ backgroundColor: '#111111', color: '#ffffff' });
   });
 
+  it('entidad del catálogo sin logo oficial (SIN_LOGO) → iniciales directamente, sin pedir el SVG', () => {
+    renderConApp(<BankLogo entidad="n26" nombre="N26" />);
+    const logo = screen.getByRole('img', { name: 'Logo de N26' });
+    expect(logo.tagName).toBe('SPAN');
+    expect(logo).toHaveTextContent('N2');
+  });
+
+  it('entidad nueva con logo oficial → su SVG local', () => {
+    renderConApp(<BankLogo entidad="ibercaja" nombre="Ibercaja" />);
+    expect(screen.getByRole('img', { name: 'Logo de Ibercaja' })).toHaveAttribute('src', '/bancos/ibercaja.svg');
+  });
+
   it('banco «Otro» (entidad null) → iniciales con su color', () => {
     renderConApp(<BankLogo entidad={null} nombre="Caja Rural" color="#ffd60a" />);
     const logo = screen.getByRole('img', { name: 'Logo de Caja Rural' });

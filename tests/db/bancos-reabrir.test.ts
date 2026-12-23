@@ -49,7 +49,7 @@ async function conCaixaCerrado() {
 
 describe('orden', () => {
   it('es la última migración', () => {
-    expect(MIGRACIONES.at(-1)).toBe(MIGRACION_BANCOS_REABRIR);
+    expect(MIGRACIONES.at(-2)).toBe(MIGRACION_BANCOS_REABRIR);
   });
 });
 
