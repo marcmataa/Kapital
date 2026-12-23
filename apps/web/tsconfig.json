@@ -24,5 +24,6 @@
       "@db/*": ["../../supabase/types/*"]
     }
   },
-  "include": ["src", "../../supabase/types", "vite.config.ts", "vitest.config.ts", "pwa-assets.config.ts"]
+  "include": ["src", "../../supabase/types", "vite.config.ts", "vitest.config.ts", "pwa-assets.config.ts"],
+  "exclude": ["src/sw.ts"]
 }

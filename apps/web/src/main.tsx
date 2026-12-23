@@ -6,21 +6,14 @@ import { capturarErrorOAuth } from '@/features/auth/api/errorOAuth';
 import { I18nProvider } from '@/shared/i18n';
 import { iniciarTema } from '@/shared/layout/useTema';
 import { configApp } from '@/shared/lib/env';
+import { iniciarServiceWorker } from '@/shared/pwa/serviceWorker';
 import './index.css';
 
 iniciarTema();
 
-// Cuando una versión nueva de la PWA toma el control (skipWaiting + clientsClaim en vite.config),
-// se recarga una vez para usarla. La primera instalación no recarga: no había versión anterior.
-if ('serviceWorker' in navigator) {
-  const habiaVersion = navigator.serviceWorker.controller !== null;
-  let recargando = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!habiaVersion || recargando) return;
-    recargando = true;
-    window.location.reload();
-  });
-}
+// Service worker (solo en el build): versión nueva al abrir y al volver a la app, recarga segura
+// al cambiar de versión y recuperación de chunks caducados. Ver shared/pwa/serviceWorker.ts.
+if (import.meta.env.PROD) iniciarServiceWorker();
 // Antes de renderizar: el router redirige a /login y perdería los parámetros de error OAuth.
 capturarErrorOAuth();
 

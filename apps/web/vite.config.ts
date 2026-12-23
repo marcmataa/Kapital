@@ -109,8 +109,12 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
       cspEnBuild(env.VITE_SUPABASE_URL),
       VitePWA({
-        registerType: 'autoUpdate',
-        injectRegister: 'script-defer',
+        // SW propio (src/sw.ts): navegaciones red primero y copia offline verificada por versión.
+        // El registro lo hace shared/pwa/serviceWorker.ts (updateViaCache 'none', recarga segura).
+        strategies: 'injectManifest',
+        srcDir: 'src',
+        filename: 'sw.ts',
+        injectRegister: false,
         includeAssets: ['favicon.ico', 'apple-touch-icon-v2.png', 'brand/kapital-marca-96.png', 'bancos/*.svg'],
         manifest: {
           name: 'Kapital',
@@ -130,24 +134,13 @@ export default defineConfig(({ mode }) => {
             { src: 'maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
           ],
         },
-        workbox: {
-          globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
+        injectManifest: {
+          // Sin HTML: index.html NUNCA va al precache (un index de otra versión bloqueaba la app).
+          // La copia offline del index la guarda el SW tras comprobar que es de su misma versión.
+          globPatterns: ['**/*.{js,css,svg,png,ico,webmanifest}'],
           // Originales de marca a tamaño completo: no hacen falta offline.
           globIgnores: ['brand/kapital-icono.png', 'brand/kapital-marca.png'],
-          navigateFallback: 'index.html',
-          cleanupOutdatedCaches: true,
-          // La versión nueva toma el control en cuanto se instala: sin esto se queda «esperando»
-          // hasta cerrar todas las pestañas de la PWA (en el iPhone, casi nunca) y se sigue viendo
-          // la versión anterior.
-          skipWaiting: true,
-          clientsClaim: true,
-          runtimeCaching: [
-            {
-              // Datos financieros y auth: nunca se cachean.
-              urlPattern: ({ url }) => url.hostname.endsWith('.supabase.co') || url.pathname.startsWith('/auth/v1') || url.pathname.startsWith('/rest/v1'),
-              handler: 'NetworkOnly',
-            },
-          ],
+          // Supabase (datos y auth) no pasa por ninguna ruta del SW: nunca se cachea.
         },
       }),
     ],
