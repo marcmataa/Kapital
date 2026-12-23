@@ -10,6 +10,8 @@ import { Badge, BankLogo, Button, Card, Sheet } from '@/shared/ui';
 import { useConfigReabrirBancoMutation } from '../api/configuracionApi';
 import { claveError } from '../api/errores';
 import { AlertaError } from './AlertaError';
+import { gruposCerrados } from './anadirBanco';
+import { ElegirCerrada } from './ElegirCerrada';
 import { CLASE_BOTON, CLASE_BOTONES, CLASE_TIRADOR } from './hoja';
 import { SheetAjuste } from './SheetAjuste';
 import { SheetAnadirBanco } from './SheetAnadirBanco';
@@ -66,14 +68,20 @@ export function SeccionBancos({ cuentas, subpagina }: Props) {
   const setAnadiendo = subpagina?.onAnadiendo ?? setAnadiendoPropio;
   const [gestionando, setGestionando] = useState<string | null>(null);
   const [ajustando, setAjustando] = useState<string | null>(null);
-  const [aReabrir, setAReabrir] = useState<Cuenta | null>(null);
+  /** Cuentas cerradas del banco que se va a reabrir y la elegida (la más reciente, por defecto). */
+  const [grupoReabrir, setGrupoReabrir] = useState<Cuenta[] | null>(null);
+  const [reabrirId, setReabrirId] = useState<string | null>(null);
+  const aReabrir = grupoReabrir?.find((c) => c.id === reabrirId) ?? grupoReabrir?.[0] ?? null;
+  const setAReabrir = (grupo: Cuenta[] | null) => {
+    setGrupoReabrir(grupo);
+    setReabrirId(grupo?.[0]?.id ?? null);
+  };
   const [errorReabrir, setErrorReabrir] = useState<string | null>(null);
   const [reabrir, estadoReabrir] = useConfigReabrirBancoMutation();
 
   const abiertos = bancosAbiertos(cuentas);
-  const cerrados = cuentas
-    .filter((c) => c.tipo === 'banco' && c.fecha_cierre !== null)
-    .sort((a, b) => (b.fecha_cierre ?? '').localeCompare(a.fecha_cierre ?? ''));
+  // Una fila por banco; sus cuentas cerradas se eligen al reabrir.
+  const cerrados = gruposCerrados(cuentas);
   const enLimite = abiertos.length >= MAX_BANCOS;
   const seleccionado = abiertos.find((c) => c.id === gestionando) ?? null;
   const aAjustar = abiertos.find((c) => c.id === ajustando) ?? null;
@@ -155,16 +163,20 @@ export function SeccionBancos({ cuentas, subpagina }: Props) {
             {t('bancos.cerradosTitulo')}
           </h3>
           <ul className="divide-y divide-borde overflow-hidden rounded-2xl border border-borde bg-superficie">
-            {cerrados.map((c) => (
+            {cerrados.map((grupo) => {
+              const c = grupo[0] as Cuenta;
+              return (
               <li key={c.id} className="flex min-h-16 items-center gap-3 px-4 py-3">
                 <BankLogo entidad={c.entidad} nombre={c.nombre} color={c.color} className="opacity-70" />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-texto">{c.nombre}</span>
                   <span className="text-sm text-apagado">
-                    {t('bancos.periodo', {
-                      inicio: fechaCorta(c.fecha_inicial),
-                      cierre: fechaCorta(c.fecha_cierre ?? c.fecha_inicial),
-                    })}
+                    {grupo.length > 1
+                      ? t('bancos.cerradasN', { n: grupo.length })
+                      : t('bancos.periodo', {
+                          inicio: fechaCorta(c.fecha_inicial),
+                          cierre: fechaCorta(c.fecha_cierre ?? c.fecha_inicial),
+                        })}
                   </span>
                 </span>
                 <Button
@@ -176,13 +188,14 @@ export function SeccionBancos({ cuentas, subpagina }: Props) {
                   aria-label={t('bancos.reabrirNombre', { nombre: c.nombre })}
                   onClick={() => {
                     setErrorReabrir(null);
-                    setAReabrir(c);
+                    setAReabrir(grupo);
                   }}
                 >
                   {t('bancos.reabrir')}
                 </Button>
               </li>
-            ))}
+              );
+            })}
           </ul>
         </section>
       )}
@@ -224,6 +237,9 @@ export function SeccionBancos({ cuentas, subpagina }: Props) {
         >
           <div className="flex flex-col gap-3">
             <p className="text-sm text-texto">{t('bancos.reabrirTexto')}</p>
+            {grupoReabrir !== null && grupoReabrir.length > 1 && (
+              <ElegirCerrada cuentas={grupoReabrir} valor={aReabrir.id} onElegir={setReabrirId} />
+            )}
             <AlertaError mensaje={errorReabrir} />
           </div>
         </Sheet>

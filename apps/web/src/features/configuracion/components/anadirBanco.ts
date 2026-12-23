@@ -43,6 +43,29 @@ export function cerradasDelBanco<T extends CuentaBanco>(cuenta: T, cuentas: read
     .sort((a, b) => (b.fecha_cierre ?? '').localeCompare(a.fecha_cierre ?? ''));
 }
 
+/**
+ * «Cerrados» de Mis bancos: una entrada por banco (entidad; los de «Otro banco», por nombre) con
+ * todas sus cuentas cerradas, de la última cerrada a la primera; los bancos, por su último cierre.
+ * Solo agrupa para mostrar: cada cuenta sigue siendo la suya.
+ */
+export function gruposCerrados<T extends CuentaBanco>(cuentas: readonly T[]): T[][] {
+  const grupos = new Map<string, T[]>();
+  for (const c of bancos(cuentas)) {
+    if (c.fecha_cierre === null) continue;
+    const g = grupos.get(claveBanco(c));
+    if (g === undefined) grupos.set(claveBanco(c), [c]);
+    else g.push(c);
+  }
+  const porCierre = (a: T, b: T) => (b.fecha_cierre ?? '').localeCompare(a.fecha_cierre ?? '');
+  return [...grupos.values()].map((g) => g.sort(porCierre)).sort((a, b) => porCierre(a[0] as T, b[0] as T));
+}
+
+/** «Todos (A-Z)» sin los que ya salen en «Ya lo tuviste». */
+export function todosSinTuviste(cuentas: readonly CuentaBanco[], locale: string): Entidad[] {
+  const tuviste = new Set(yaLoTuviste(cuentas).map((c) => c.entidad));
+  return entidadesAZ(locale).filter((e) => !tuviste.has(e));
+}
+
 /** Estado de una entidad del catálogo: abierta («Ya añadido»), cerrada (la cuenta) o libre. */
 export function estadoEntidad<T extends CuentaBanco>(
   entidad: Entidad,
@@ -76,10 +99,15 @@ export function buscarBancos<T extends CuentaBanco>(
   const q = normalizarBusqueda(busqueda);
   const casa = (nombre: string) => q === '' || normalizarBusqueda(nombre).includes(q);
   const tuviste = new Set(yaLoTuviste(cuentas).map((c) => c.id));
-  return {
-    entidades: entidadesAZ(locale).filter((e) => casa(NOMBRE_ENTIDAD[e])),
-    propias: bancos(cuentas).filter(
-      (c) => (c.entidad === null || c.entidad === '') && casa(c.nombre) && (c.fecha_cierre === null || tuviste.has(c.id)),
-    ),
-  };
+  // Un banco propio, una sola vez: la cuenta abierta o, si no hay, su cerrada más reciente.
+  const vistos = new Set<string>();
+  const propias = bancos(cuentas)
+    .filter((c) => (c.entidad === null || c.entidad === '') && casa(c.nombre) && (c.fecha_cierre === null || tuviste.has(c.id)))
+    .filter((c) => {
+      const clave = claveBanco(c);
+      if (vistos.has(clave)) return false;
+      vistos.add(clave);
+      return true;
+    });
+  return { entidades: entidadesAZ(locale).filter((e) => casa(NOMBRE_ENTIDAD[e])), propias };
 }

@@ -371,8 +371,8 @@ describe('Mis bancos', () => {
     renderPagina();
     const hoja = await abrirAlta();
     expect(within(hoja).getByRole('heading', { name: 'Ya lo tuviste' })).toBeInTheDocument();
-    // En «Populares» no sale: ya lo tuviste.
-    expect(within(hoja).getAllByRole('button', { name: /^ING/ })).toHaveLength(2);
+    // Ni en «Populares» ni en «Todos (A-Z)»: ya sale en «Ya lo tuviste».
+    expect(within(hoja).getAllByRole('button', { name: /^ING/ })).toHaveLength(1);
     await userEvent.click(within(hoja).getAllByRole('button', { name: /^ING/ })[0] as HTMLElement);
     const eleccion = screen.getByRole('dialog', { name: /Ya tuviste ING/ });
     expect(within(eleccion).getByRole('radio', { name: /Empezar de cero/ })).toHaveAttribute('aria-checked', 'true');
@@ -423,6 +423,67 @@ describe('Mis bancos', () => {
     await userEvent.click(within(eleccion).getByRole('button', { name: 'Continuar' }));
     await waitFor(() => expect(escrituras('cuentas')).toHaveLength(1));
     expect(escrituras('cuentas')[0]).toMatchObject({ op: 'update', valores: { fecha_cierre: null }, filtros: [['id', 'ing-antiguo']] });
+  });
+
+  it('Cerrados: una fila por banco; «Reabrir» deja elegir cuál de sus cuentas, sin fusionar nada', async () => {
+    preparar({
+      cuentas: [
+        cuenta('caixa', { nombre: 'CaixaBank', es_principal: true }),
+        ingCerrado(),
+        cuenta('ing-antiguo', { nombre: 'ING', entidad: 'ing', fecha_inicial: '2025-01-10', fecha_cierre: '2025-06-30' }),
+        // «Otro banco»: se agrupan solo si coincide el nombre.
+        cuenta('local-1', { nombre: 'Caja Local', entidad: null, fecha_inicial: '2025-02-01', fecha_cierre: '2025-03-01' }),
+        cuenta('local-2', { nombre: 'caja local', entidad: null, fecha_inicial: '2025-04-01', fecha_cierre: '2025-05-01' }),
+        cuenta('vecina', { nombre: 'Caja Vecina', entidad: null, fecha_inicial: '2025-02-01', fecha_cierre: '2025-03-01' }),
+      ],
+    });
+    renderPagina();
+    const lista = (await screen.findByRole('heading', { name: 'Cerrados' })).nextElementSibling as HTMLElement;
+    const filas = within(lista).getAllByRole('listitem');
+    expect(filas).toHaveLength(3);
+    expect(filas[0]).toHaveTextContent('ING');
+    expect(filas[0]).toHaveTextContent('2 cuentas cerradas');
+    expect(filas[1]).toHaveTextContent('2 cuentas cerradas');
+    expect(filas[2]).toHaveTextContent('Caja Vecina');
+    expect(filas[2]).toHaveTextContent('Del 01/02/2025 al 01/03/2025');
+
+    await userEvent.click(within(filas[0] as HTMLElement).getByRole('button', { name: 'Reabrir ING' }));
+    const hoja = screen.getByRole('dialog', { name: '¿Reabrir ING?' });
+    const cual = within(hoja).getByRole('group', { name: '¿Cuál quieres reabrir?' });
+    expect(within(cual).getByRole('radio', { name: 'Del 01/10/2026 al 28/10/2026' })).toBeChecked();
+    await userEvent.click(within(cual).getByRole('radio', { name: 'Del 10/01/2025 al 30/06/2025' }));
+    await userEvent.click(within(hoja).getByRole('button', { name: 'Sí, reabrir' }));
+    await waitFor(() => expect(escrituras('cuentas')).toHaveLength(1));
+    expect(escrituras('cuentas')[0]).toMatchObject({ op: 'update', valores: { fecha_cierre: null }, filtros: [['id', 'ing-antiguo']] });
+  });
+
+  it('Cerrados con una sola cuenta del banco: sin selector, como siempre', async () => {
+    preparar({ cuentas: [cuenta('caixa', { nombre: 'CaixaBank', es_principal: true }), ingCerrado()] });
+    renderPagina();
+    await userEvent.click(await screen.findByRole('button', { name: 'Reabrir ING' }));
+    const hoja = screen.getByRole('dialog', { name: '¿Reabrir ING?' });
+    expect(within(hoja).queryByRole('group', { name: '¿Cuál quieres reabrir?' })).not.toBeInTheDocument();
+  });
+
+  it('Añadir banco: con varios ING cerrados, ING sale una sola vez en la lista y en el buscador', async () => {
+    preparar({
+      cuentas: [
+        cuenta('caixa', { nombre: 'CaixaBank', es_principal: true }),
+        ingCerrado(),
+        cuenta('ing-antiguo', { nombre: 'ING', entidad: 'ing', fecha_inicial: '2025-01-10', fecha_cierre: '2025-06-30' }),
+        cuenta('local-1', { nombre: 'Caja Local', entidad: null, fecha_inicial: '2025-02-01', fecha_cierre: '2025-03-01' }),
+        cuenta('local-2', { nombre: 'Caja Local', entidad: null, fecha_inicial: '2025-04-01', fecha_cierre: '2025-05-01' }),
+      ],
+    });
+    renderPagina();
+    const hoja = await abrirAlta();
+    expect(within(hoja).getAllByRole('button', { name: /^ING/ })).toHaveLength(1);
+    expect(within(hoja).getAllByRole('button', { name: /^Caja Local/ })).toHaveLength(1);
+    await userEvent.type(within(hoja).getByRole('searchbox'), 'ing');
+    expect(within(hoja).getAllByRole('button', { name: /^ING/ })).toHaveLength(1);
+    await userEvent.clear(within(hoja).getByRole('searchbox'));
+    await userEvent.type(within(hoja).getByRole('searchbox'), 'caja local');
+    expect(within(hoja).getAllByRole('button', { name: /^Caja Local/ })).toHaveLength(1);
   });
 
   it('«Ya lo tuviste»: «Reabrir el anterior» recupera la misma cuenta', async () => {

@@ -17,7 +17,8 @@ import { BankLogo, Button, Input, MoneyInput, Sheet, importeParaEditar } from '@
 import { useConfigCrearBancoMutation, useConfigReabrirBancoMutation } from '../api/configuracionApi';
 import { claveError } from '../api/errores';
 import { AlertaError } from './AlertaError';
-import { buscarBancos, cerradasDelBanco, entidadesAZ, estadoEntidad, populares, yaLoTuviste } from './anadirBanco';
+import { buscarBancos, cerradasDelBanco, estadoEntidad, populares, todosSinTuviste, yaLoTuviste } from './anadirBanco';
+import { ElegirCerrada } from './ElegirCerrada';
 import { CLASE_BOTON, CLASE_BOTONES, CLASE_TIRADOR } from './hoja';
 
 interface Props {
@@ -117,8 +118,6 @@ export function SheetAnadirBanco({ onCerrar, cuentas }: Props) {
   // Solo las cuentas abiertas ocupan un nombre (la base permite repetir el de una cerrada).
   const nombresOcupados = cuentas.filter((c) => c.fecha_cierre === null).map((c) => c.nombre);
   const fechaCorta = (f: string) => formatearFecha(f, locale, 'corta');
-  const periodo = (c: Cuenta) =>
-    t('bancos.periodo', { inicio: fechaCorta(c.fecha_inicial), cierre: fechaCorta(c.fecha_cierre ?? c.fecha_inicial) });
 
   const irA = (siguiente: Paso) => {
     setErrorEnvio(null);
@@ -275,25 +274,7 @@ export function SheetAnadirBanco({ onCerrar, cuentas }: Props) {
             })}
           </div>
           {modo === 'reabrir' && anteriores.length > 1 && (
-            <fieldset className="flex flex-col gap-2">
-              <legend className="mb-2 text-sm font-medium text-apagado">{t('yaTuviste.cual')}</legend>
-              {anteriores.map((c) => (
-                <label
-                  key={c.id}
-                  className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-borde px-3 py-2 text-sm text-texto has-checked:border-acento has-checked:bg-acento-suave"
-                >
-                  <input
-                    type="radio"
-                    name={`${idForm}-reabrir`}
-                    value={c.id}
-                    checked={aReabrirId === c.id}
-                    onChange={() => setAReabrirId(c.id)}
-                    className="size-4 accent-(--color-acento)"
-                  />
-                  {periodo(c)}
-                </label>
-              ))}
-            </fieldset>
+            <ElegirCerrada cuentas={anteriores} valor={aReabrirId} onElegir={setAReabrirId} />
           )}
           <AlertaError mensaje={errorEnvio} />
         </div>
@@ -535,7 +516,7 @@ export function SheetAnadirBanco({ onCerrar, cuentas }: Props) {
               <h3 id={`${idForm}-todos`} className={CLASE_SECCION}>
                 {t('anadir.todos')}
               </h3>
-              <ul className={CLASE_LISTA}>{entidadesAZ(locale).map(filaEntidad)}</ul>
+              <ul className={CLASE_LISTA}>{todosSinTuviste(cuentas, locale).map(filaEntidad)}</ul>
             </section>
           </>
         )}
