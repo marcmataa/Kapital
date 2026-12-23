@@ -339,7 +339,7 @@ describe('Mis bancos', () => {
   it('«Reabrir» desde Cerrados pide confirmación y quita la fecha de cierre de la misma cuenta', async () => {
     preparar({ cuentas: [cuenta('caixa', { nombre: 'CaixaBank', es_principal: true }), ingCerrado()] });
     renderPagina();
-    expect(await screen.findByText('Cerrado el 28/10/2026')).toBeInTheDocument();
+    expect(await screen.findByText('Del 01/10/2026 al 28/10/2026')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Reabrir ING' }));
     expect(escrituras('cuentas')).toHaveLength(0);
     const hoja = screen.getByRole('dialog', { name: '¿Reabrir ING?' });
@@ -367,6 +367,45 @@ describe('Mis bancos', () => {
       expect(db.rpc).toHaveBeenCalledWith('crear_banco', { p_entidad: 'ing', p_nombre: 'ING', p_color: null, p_saldo: '20.00' }),
     );
     expect(escrituras('cuentas')).toHaveLength(0);
+  });
+
+  it('«Empezar de cero» > «Continuar» abre el paso 2 limpio: no lo envía ni muestra errores', async () => {
+    preparar({ cuentas: [cuenta('caixa', { nombre: 'CaixaBank', es_principal: true }), ingCerrado()] });
+    renderPagina();
+    const hoja = await abrirAlta();
+    await userEvent.click(within(hoja).getAllByRole('button', { name: /^ING/ })[0] as HTMLElement);
+    const eleccion = screen.getByRole('dialog', { name: /Ya tuviste ING/ });
+    const continuar = within(eleccion).getByRole('button', { name: 'Continuar' });
+    await userEvent.click(continuar);
+    const paso2 = screen.getByRole('dialog', { name: /Paso 2 de 2/ });
+    // El botón de guardar es otro elemento (no el «Continuar» reutilizado con type=submit).
+    expect(within(paso2).getByRole('button', { name: 'Añadir banco' })).not.toBe(continuar);
+    expect(within(paso2).queryByText(/Escribe un importe válido/)).not.toBeInTheDocument();
+    expect(within(paso2).getByLabelText('Saldo de hoy')).not.toHaveAttribute('aria-invalid', 'true');
+    expect(db.rpc).not.toHaveBeenCalled();
+  });
+
+  it('«Ya lo tuviste» con varios ING cerrados: deja elegir cuál reabrir', async () => {
+    preparar({
+      cuentas: [
+        cuenta('caixa', { nombre: 'CaixaBank', es_principal: true }),
+        ingCerrado(),
+        cuenta('ing-antiguo', { nombre: 'ING', entidad: 'ing', fecha_inicial: '2025-01-10', fecha_cierre: '2025-06-30' }),
+      ],
+    });
+    renderPagina();
+    const hoja = await abrirAlta();
+    await userEvent.click(within(hoja).getAllByRole('button', { name: /^ING/ })[0] as HTMLElement);
+    const eleccion = screen.getByRole('dialog', { name: /Ya tuviste ING/ });
+    expect(within(eleccion).queryByRole('group', { name: '¿Cuál quieres reabrir?' })).not.toBeInTheDocument();
+    await userEvent.click(within(eleccion).getByRole('radio', { name: /Reabrir el anterior/ }));
+    const cual = within(eleccion).getByRole('group', { name: '¿Cuál quieres reabrir?' });
+    // Por defecto, el cerrado más reciente.
+    expect(within(cual).getByRole('radio', { name: 'Del 01/10/2026 al 28/10/2026' })).toBeChecked();
+    await userEvent.click(within(cual).getByRole('radio', { name: 'Del 10/01/2025 al 30/06/2025' }));
+    await userEvent.click(within(eleccion).getByRole('button', { name: 'Continuar' }));
+    await waitFor(() => expect(escrituras('cuentas')).toHaveLength(1));
+    expect(escrituras('cuentas')[0]).toMatchObject({ op: 'update', valores: { fecha_cierre: null }, filtros: [['id', 'ing-antiguo']] });
   });
 
   it('«Ya lo tuviste»: «Reabrir el anterior» recupera la misma cuenta', async () => {

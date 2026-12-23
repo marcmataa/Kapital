@@ -176,16 +176,17 @@ export function SheetBanco({ cuenta, abiertos, cuentas, onAjustar, onCerrar }: P
                 </p>
               </>
             )}
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-col gap-2">
               <Button
                 variante="peligro"
+                className="w-full"
                 onClick={() => void confirmarCierre()}
                 cargando={estadoCierre.isLoading || estadoTraspaso.isLoading}
                 disabled={!cero && destino === ''}
               >
                 {cero ? t('bancos.cerrarSi') : t('bancos.cerrarTraspasoSi')}
               </Button>
-              <Button variante="secundario" onClick={() => setCerrando(false)}>
+              <Button variante="secundario" className="w-full" onClick={() => setCerrando(false)}>
                 {t('accion.cancelar')}
               </Button>
             </div>

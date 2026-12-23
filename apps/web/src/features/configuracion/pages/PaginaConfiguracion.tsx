@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import {
   ChevronRight,
@@ -28,7 +28,8 @@ import { CabeceraPagina, useTema } from '@/shared/layout';
 import { Button, Card, Spinner } from '@/shared/ui';
 import { SeccionApariencia, SeccionCuenta } from '../components/SeccionAparienciaCuenta';
 import { SeccionAtajo } from '../components/SeccionAtajo';
-import { SeccionBancos } from '../components/SeccionBancos';
+import { BotonAnadirBanco, SeccionBancos, bancosAbiertos } from '../components/SeccionBancos';
+import { MAX_BANCOS } from '@/shared/lib/bancos';
 import { SeccionIdioma } from '../components/SeccionIdioma';
 import { SeccionResumen, TarjetaCategorias, TarjetaEfectivo, TarjetaObjetivos } from '../components/SeccionResumen';
 import { useEsEscritorio } from '../hooks/useEsEscritorio';
@@ -216,9 +217,10 @@ function Seccion({ seccion, catalogos }: { seccion: SeccionConfig; catalogos: Re
     case 'apariencia':
       return <SeccionApariencia />;
     case 'bancos':
+      // El móvil usa SubpaginaBancos; esto solo cubre llamadas fuera de ese caso.
       return (
         <ConCatalogos catalogos={catalogos}>
-          <SeccionBancos cuentas={cuentas} enSubpagina />
+          <SeccionBancos cuentas={cuentas} />
         </ConCatalogos>
       );
     case 'efectivo':
@@ -248,6 +250,27 @@ function Seccion({ seccion, catalogos }: { seccion: SeccionConfig; catalogos: Re
   }
 }
 
+/** Móvil · Mis bancos: «Añadir» en la fila del título y menos hueco bajo la cabecera. */
+function SubpaginaBancos({ catalogos }: { catalogos: ReturnType<typeof useCatalogos> }) {
+  const t = useT('configuracion');
+  const [anadiendo, setAnadiendo] = useState(false);
+  const listo = !catalogos.cargando && !catalogos.error;
+  const enLimite = bancosAbiertos(catalogos.cuentas).length >= MAX_BANCOS;
+  return (
+    <div className="flex flex-col gap-3">
+      <CabeceraPagina
+        titulo={t(ITEMS.bancos.titulo)}
+        volverA="/configuracion"
+        compacta
+        acciones={listo ? <BotonAnadirBanco enLimite={enLimite} onClick={() => setAnadiendo(true)} /> : undefined}
+      />
+      <ConCatalogos catalogos={catalogos}>
+        <SeccionBancos cuentas={catalogos.cuentas} subpagina={{ anadiendo, onAnadiendo: setAnadiendo }} />
+      </ConCatalogos>
+    </div>
+  );
+}
+
 export default function PaginaConfiguracion() {
   const t = useT('configuracion');
   const { seccion } = useParams();
@@ -257,6 +280,7 @@ export default function PaginaConfiguracion() {
   if (!escritorio) {
     if (seccion === undefined) return <MenuMovil catalogos={catalogos} />;
     if (!esSeccion(seccion)) return <Navigate to="/configuracion" replace />;
+    if (seccion === 'bancos') return <SubpaginaBancos catalogos={catalogos} />;
     return (
       <div className="flex flex-col gap-4">
         <CabeceraPagina titulo={t(ITEMS[seccion].titulo)} volverA="/configuracion" />

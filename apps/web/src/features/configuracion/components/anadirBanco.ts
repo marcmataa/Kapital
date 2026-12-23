@@ -35,6 +35,14 @@ export function yaLoTuviste<T extends CuentaBanco>(cuentas: readonly T[]): T[] {
   return [...porBanco.values()].sort((a, b) => (b.fecha_cierre ?? '').localeCompare(a.fecha_cierre ?? ''));
 }
 
+/** Todas las cuentas cerradas del mismo banco que `cuenta`, del último cierre al primero. */
+export function cerradasDelBanco<T extends CuentaBanco>(cuenta: T, cuentas: readonly T[]): T[] {
+  const clave = claveBanco(cuenta);
+  return bancos(cuentas)
+    .filter((c) => c.fecha_cierre !== null && claveBanco(c) === clave)
+    .sort((a, b) => (b.fecha_cierre ?? '').localeCompare(a.fecha_cierre ?? ''));
+}
+
 /** Estado de una entidad del catálogo: abierta («Ya añadido»), cerrada (la cuenta) o libre. */
 export function estadoEntidad<T extends CuentaBanco>(
   entidad: Entidad,

@@ -23,6 +23,35 @@ interface Props {
 const SELECTOR_FOCO =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+/*
+ * Bloqueo del scroll de la página mientras haya alguna hoja abierta. `overflow: hidden` en el body
+ * no basta en iOS Safari: se fija el body en su posición actual y, al cerrar la última hoja, se
+ * restaura y se vuelve al mismo scroll. Contador por si se abren hojas encadenadas.
+ */
+let bloqueos = 0;
+let guardado: { y: number; estilo: string } | null = null;
+
+export function bloquearScroll(): () => void {
+  if (bloqueos === 0) {
+    const y = window.scrollY;
+    guardado = { y, estilo: document.body.getAttribute('style') ?? '' };
+    Object.assign(document.body.style, { position: 'fixed', top: `-${y}px`, left: '0', right: '0', width: '100%', overflow: 'hidden' });
+  }
+  bloqueos += 1;
+  let liberado = false;
+  return () => {
+    if (liberado) return;
+    liberado = true;
+    bloqueos -= 1;
+    if (bloqueos > 0 || guardado === null) return;
+    const { y, estilo } = guardado;
+    guardado = null;
+    if (estilo === '') document.body.removeAttribute('style');
+    else document.body.setAttribute('style', estilo);
+    if (y !== 0) window.scrollTo(0, y);
+  };
+}
+
 /**
  * Hoja inferior en móvil y modal centrado desde `sm` (solo CSS, sin media queries en JS).
  * Escape y clic fuera cierran; el foco queda atrapado dentro y vuelve al disparador al cerrar.
@@ -40,8 +69,7 @@ export function Sheet({ abierto, onCerrar, titulo, children, pie, lado = 'centro
   useEffect(() => {
     if (!abierto) return;
     const anterior = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const overflowAnterior = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const liberarScroll = bloquearScroll();
 
     // Con foco pedido, el contenido (un formulario que aún carga) puede tardar: se reintenta un momento.
     let espera: number | undefined;
@@ -83,7 +111,7 @@ export function Sheet({ abierto, onCerrar, titulo, children, pie, lado = 'centro
     document.addEventListener('keydown', alPulsar);
     return () => {
       document.removeEventListener('keydown', alPulsar);
-      document.body.style.overflow = overflowAnterior;
+      liberarScroll();
       window.clearTimeout(espera);
       anterior?.focus();
     };

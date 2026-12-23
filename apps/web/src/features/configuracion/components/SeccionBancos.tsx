@@ -4,7 +4,6 @@ import { ChevronRight, Plus } from 'lucide-react';
 import type { Cuenta } from '@/shared/api/catalogos';
 import { useIdioma, useT } from '@/shared/i18n';
 import { MAX_BANCOS } from '@/shared/lib/bancos';
-import { cx } from '@/shared/lib/cx';
 import { aCentimos, desdeCentimos, formatearEuros } from '@/shared/lib/dinero';
 import { formatearFecha } from '@/shared/lib/fechas';
 import { Badge, BankLogo, Button, Card, Sheet } from '@/shared/ui';
@@ -18,8 +17,34 @@ import { SheetBanco } from './SheetBanco';
 
 interface Props {
   cuentas: readonly Cuenta[];
-  /** En la subpágina del móvil la cabecera ya dice «Mis bancos»: el título de la tarjeta sobra. */
-  enSubpagina?: boolean;
+  /**
+   * Subpágina del móvil: la cabecera ya dice «Mis bancos» y lleva el botón «Añadir»
+   * (`BotonAnadirBanco`), así que aquí no se repiten. El alta la controla la página.
+   */
+  subpagina?: { anadiendo: boolean; onAnadiendo: (abierto: boolean) => void };
+}
+
+/** Bancos abiertos (cuentan para el máximo de 5). */
+export const bancosAbiertos = (cuentas: readonly Cuenta[]) =>
+  cuentas.filter((c) => c.tipo === 'banco' && c.fecha_cierre === null);
+
+const ID_LIMITE = 'config-bancos-limite';
+
+/** «Añadir» banco: desactivado en el límite, con la explicación enlazada. */
+export function BotonAnadirBanco({ enLimite, onClick }: { enLimite: boolean; onClick: () => void }) {
+  const t = useT('configuracion');
+  return (
+    <Button
+      tamano="sm"
+      icono={<Plus aria-hidden="true" className="size-4" />}
+      onClick={onClick}
+      disabled={enLimite}
+      aria-describedby={enLimite ? ID_LIMITE : undefined}
+      className="min-h-11"
+    >
+      {t('bancos.anadir')}
+    </Button>
+  );
 }
 
 /** Suma de los saldos de hoy en céntimos enteros (sin float); null si ninguno tiene valor. */
@@ -33,20 +58,21 @@ export function totalBancos(cuentas: readonly Pick<Cuenta, 'valor'>[]): string |
  * «Mis bancos»: total y contador de abiertos (máx. 5), filas que abren el detalle (ajustar,
  * principal, cerrar) y, debajo, los cerrados con «Reabrir» (pide confirmación).
  */
-export function SeccionBancos({ cuentas, enSubpagina = false }: Props) {
+export function SeccionBancos({ cuentas, subpagina }: Props) {
   const t = useT('configuracion');
   const { locale } = useIdioma();
-  const [anadiendo, setAnadiendo] = useState(false);
+  const [anadiendoPropio, setAnadiendoPropio] = useState(false);
+  const anadiendo = subpagina?.anadiendo ?? anadiendoPropio;
+  const setAnadiendo = subpagina?.onAnadiendo ?? setAnadiendoPropio;
   const [gestionando, setGestionando] = useState<string | null>(null);
   const [ajustando, setAjustando] = useState<string | null>(null);
   const [aReabrir, setAReabrir] = useState<Cuenta | null>(null);
   const [errorReabrir, setErrorReabrir] = useState<string | null>(null);
   const [reabrir, estadoReabrir] = useConfigReabrirBancoMutation();
 
-  const bancos = cuentas.filter((c) => c.tipo === 'banco');
-  const abiertos = bancos.filter((c) => c.fecha_cierre === null);
-  const cerrados = bancos
-    .filter((c) => c.fecha_cierre !== null)
+  const abiertos = bancosAbiertos(cuentas);
+  const cerrados = cuentas
+    .filter((c) => c.tipo === 'banco' && c.fecha_cierre !== null)
     .sort((a, b) => (b.fecha_cierre ?? '').localeCompare(a.fecha_cierre ?? ''));
   const enLimite = abiertos.length >= MAX_BANCOS;
   const seleccionado = abiertos.find((c) => c.id === gestionando) ?? null;
@@ -67,21 +93,18 @@ export function SeccionBancos({ cuentas, enSubpagina = false }: Props) {
 
   return (
     <section aria-labelledby="config-bancos" className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="config-bancos" className={cx('text-base font-semibold text-texto', enSubpagina && 'sr-only')}>
+      {subpagina === undefined ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="config-bancos" className="text-base font-semibold text-texto">
+            {t('bancos.titulo')}
+          </h2>
+          <BotonAnadirBanco enLimite={enLimite} onClick={() => setAnadiendo(true)} />
+        </div>
+      ) : (
+        <h2 id="config-bancos" className="sr-only">
           {t('bancos.titulo')}
         </h2>
-        <Button
-          tamano="sm"
-          icono={<Plus aria-hidden="true" className="size-4" />}
-          onClick={() => setAnadiendo(true)}
-          disabled={enLimite}
-          aria-describedby={enLimite ? 'config-bancos-limite' : undefined}
-          className="ml-auto min-h-11"
-        >
-          {t('bancos.anadir')}
-        </Button>
-      </div>
+      )}
 
       <Card className="flex flex-col gap-1">
         <span className="text-sm text-apagado">{t('bancos.total')}</span>
@@ -90,7 +113,7 @@ export function SeccionBancos({ cuentas, enSubpagina = false }: Props) {
         </span>
         <span className="text-sm text-apagado">{t('bancos.contador', { n: abiertos.length, max: MAX_BANCOS })}</span>
         {enLimite && (
-          <p id="config-bancos-limite" className="mt-1 text-sm text-aviso">
+          <p id={ID_LIMITE} className="mt-1 text-sm text-aviso">
             {t('bancos.limite', { max: MAX_BANCOS })}
           </p>
         )}
@@ -138,15 +161,18 @@ export function SeccionBancos({ cuentas, enSubpagina = false }: Props) {
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-texto">{c.nombre}</span>
                   <span className="text-sm text-apagado">
-                    {t('bancos.cerradoEl', { fecha: fechaCorta(c.fecha_cierre ?? c.fecha_inicial) })}
+                    {t('bancos.periodo', {
+                      inicio: fechaCorta(c.fecha_inicial),
+                      cierre: fechaCorta(c.fecha_cierre ?? c.fecha_inicial),
+                    })}
                   </span>
                 </span>
                 <Button
                   variante="fantasma"
                   tamano="sm"
-                  className="min-h-11 text-acento"
+                  className="min-h-11 font-semibold text-acento!"
                   disabled={enLimite}
-                  aria-describedby={enLimite ? 'config-bancos-limite' : undefined}
+                  aria-describedby={enLimite ? ID_LIMITE : undefined}
                   aria-label={t('bancos.reabrirNombre', { nombre: c.nombre })}
                   onClick={() => {
                     setErrorReabrir(null);

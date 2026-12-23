@@ -17,7 +17,7 @@ import { BankLogo, Button, Input, MoneyInput, Sheet, importeParaEditar } from '@
 import { useConfigCrearBancoMutation, useConfigReabrirBancoMutation } from '../api/configuracionApi';
 import { claveError } from '../api/errores';
 import { AlertaError } from './AlertaError';
-import { buscarBancos, entidadesAZ, estadoEntidad, populares, yaLoTuviste } from './anadirBanco';
+import { buscarBancos, cerradasDelBanco, entidadesAZ, estadoEntidad, populares, yaLoTuviste } from './anadirBanco';
 import { CLASE_BOTON, CLASE_BOTONES, CLASE_TIRADOR } from './hoja';
 
 interface Props {
@@ -104,6 +104,8 @@ export function SheetAnadirBanco({ onCerrar, cuentas }: Props) {
   const [saldo, setSaldo] = useState('');
   const [fecha, setFecha] = useState('');
   const [modo, setModo] = useState<'cero' | 'reabrir'>('cero');
+  /** Cuenta cerrada que se reabrirá (si hay varias del mismo banco, la elige el usuario). */
+  const [aReabrirId, setAReabrirId] = useState<string | null>(null);
   const [tocadoNombre, setTocadoNombre] = useState(false);
   const [errorFecha, setErrorFecha] = useState<string | undefined>();
   const [errorSaldo, setErrorSaldo] = useState<string | undefined>();
@@ -115,6 +117,8 @@ export function SheetAnadirBanco({ onCerrar, cuentas }: Props) {
   // Solo las cuentas abiertas ocupan un nombre (la base permite repetir el de una cerrada).
   const nombresOcupados = cuentas.filter((c) => c.fecha_cierre === null).map((c) => c.nombre);
   const fechaCorta = (f: string) => formatearFecha(f, locale, 'corta');
+  const periodo = (c: Cuenta) =>
+    t('bancos.periodo', { inicio: fechaCorta(c.fecha_inicial), cierre: fechaCorta(c.fecha_cierre ?? c.fecha_inicial) });
 
   const irA = (siguiente: Paso) => {
     setErrorEnvio(null);
@@ -125,17 +129,17 @@ export function SheetAnadirBanco({ onCerrar, cuentas }: Props) {
   const elegirEntidad = (entidad: Entidad) => {
     const e = estadoEntidad(entidad, cuentas);
     if (e.tipo === 'cerrada') {
-      setModo('cero');
-      irA({ paso: 'yaTuviste', cuenta: e.cuenta });
+      elegirCerrada(e.cuenta);
     } else if (e.tipo === 'libre') {
       irA({ paso: 'datos', eleccion: { entidad } });
     }
   };
 
-  const elegirCerrada = (cuenta: Cuenta) => {
+  function elegirCerrada(cuenta: Cuenta) {
     setModo('cero');
+    setAReabrirId(cuenta.id);
     irA({ paso: 'yaTuviste', cuenta });
-  };
+  }
 
   const elegirOtro = () => irA({ paso: 'datos', eleccion: { entidad: null, nombre: '', color: COLORES_BANCO[0].valor } });
 
@@ -188,9 +192,10 @@ export function SheetAnadirBanco({ onCerrar, cuentas }: Props) {
       return;
     }
     setErrorEnvio(null);
+    const elegida = cuentas.find((c) => c.id === aReabrirId) ?? cuenta;
     try {
-      await reabrir(cuenta.id).unwrap();
-      toast.success(t('bancos.reabiertoHecho', { nombre: cuenta.nombre }));
+      await reabrir(elegida.id).unwrap();
+      toast.success(t('bancos.reabiertoHecho', { nombre: elegida.nombre }));
       onCerrar();
     } catch (error) {
       setErrorEnvio(t(claveError(error, { '23514': 'bancos.reabrirLimite', '23505': 'bancos.reabrirDuplicado' })));
@@ -202,6 +207,7 @@ export function SheetAnadirBanco({ onCerrar, cuentas }: Props) {
   // ---------------------------------------------------------------- 1C · Ya tuviste este banco
   if (estado.paso === 'yaTuviste') {
     const { cuenta } = estado;
+    const anteriores = cerradasDelBanco(cuenta, cuentas);
     const opciones = [
       { id: 'cero', icono: Plus, titulo: t('yaTuviste.cero'), texto: t('yaTuviste.ceroTexto', { nombre: cuenta.nombre }) },
       { id: 'reabrir', icono: RotateCcw, titulo: t('yaTuviste.reabrir'), texto: t('yaTuviste.reabrirTexto') },
@@ -219,10 +225,13 @@ export function SheetAnadirBanco({ onCerrar, cuentas }: Props) {
         }
         pie={
           <div className={CLASE_BOTONES}>
-            <Button variante="secundario" className={CLASE_BOTON} onClick={() => irA({ paso: 'elegir' })}>
+            <Button key="atras-ya" variante="secundario" className={CLASE_BOTON} onClick={() => irA({ paso: 'elegir' })}>
               {t('anadir.atras')}
             </Button>
+            {/* Keys distintas a las del paso 2: si React reutilizara este botón, pasaría a
+                type=submit en el mismo clic y el paso 2 se enviaría vacío. */}
             <Button
+              key="continuar-ya"
               className={CLASE_BOTON}
               cargando={estadoReabrir.isLoading}
               onClick={() => void continuarYaTuviste(cuenta)}
@@ -265,6 +274,27 @@ export function SheetAnadirBanco({ onCerrar, cuentas }: Props) {
               );
             })}
           </div>
+          {modo === 'reabrir' && anteriores.length > 1 && (
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-2 text-sm font-medium text-apagado">{t('yaTuviste.cual')}</legend>
+              {anteriores.map((c) => (
+                <label
+                  key={c.id}
+                  className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-borde px-3 py-2 text-sm text-texto has-checked:border-acento has-checked:bg-acento-suave"
+                >
+                  <input
+                    type="radio"
+                    name={`${idForm}-reabrir`}
+                    value={c.id}
+                    checked={aReabrirId === c.id}
+                    onChange={() => setAReabrirId(c.id)}
+                    className="size-4 accent-(--color-acento)"
+                  />
+                  {periodo(c)}
+                </label>
+              ))}
+            </fieldset>
+          )}
           <AlertaError mensaje={errorEnvio} />
         </div>
       </Sheet>
@@ -299,10 +329,10 @@ export function SheetAnadirBanco({ onCerrar, cuentas }: Props) {
         }
         pie={
           <div className={CLASE_BOTONES}>
-            <Button variante="secundario" className={CLASE_BOTON} onClick={() => irA({ paso: 'elegir' })}>
+            <Button key="atras-datos" variante="secundario" className={CLASE_BOTON} onClick={() => irA({ paso: 'elegir' })}>
               {t('anadir.atras')}
             </Button>
-            <Button type="submit" form={idForm} className={CLASE_BOTON} cargando={isLoading}>
+            <Button key="guardar-datos" type="submit" form={idForm} className={CLASE_BOTON} cargando={isLoading}>
               {t('anadir.guardar')}
             </Button>
           </div>
