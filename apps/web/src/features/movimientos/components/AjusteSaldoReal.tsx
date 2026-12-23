@@ -90,6 +90,9 @@ export function AjusteSaldoReal({
       : { cuenta: cuentaId, saldoReal: saldoPedido ?? '', tipoSaldo: tipoPedido },
     { skip: saldoPedido === null || saldoPedido !== saldo || cuentaId === '' },
   );
+  // Saldo en Kapital desde el principio, antes de escribir: el mismo cálculo de la base con un
+  // saldo real de 0 devuelve `saldo_app` (la web sigue sin restar nada).
+  const base = useMovimientosCalcularAjusteQuery({ cuenta: cuentaId, saldoReal: '0' }, { skip: cuentaId === '' });
   // currentData: el resultado de ESTOS argumentos (al cambiar deuda ↔ a favor no se enseña el anterior).
   const resultado = saldo !== null && saldoPedido === saldo ? calculo.currentData : undefined;
   const cuadra = resultado?.diferencia === '0.00';
@@ -143,7 +146,17 @@ export function AjusteSaldoReal({
   };
 
 
-  // Bloque con lo que devuelve la base: saldo en Kapital, saldo real y la diferencia (no se resta aquí).
+  // Bloque con lo que devuelve la base: el saldo en Kapital siempre; el saldo real y la diferencia,
+  // al escribir (no se resta aquí).
+  const saldoApp = resultado?.saldo_app ?? base.currentData?.saldo_app;
+  const filaKapital = (
+    <div className="flex items-center justify-between gap-3 px-4 py-3 text-[15px]">
+      <dt className="text-apagado">{t('ajuste.saldoKapital')}</dt>
+      <dd className="text-right font-medium text-texto tabular-nums" aria-busy={saldoApp === undefined ? true : undefined}>
+        {saldoApp === undefined ? '…' : esPasivo ? decirPasivo(saldoApp) : formatearEuros(saldoApp, locale)}
+      </dd>
+    </div>
+  );
   let vistaPrevia;
   if (saldo === null) {
     vistaPrevia = null;
@@ -162,10 +175,6 @@ export function AjusteSaldoReal({
     const valor = (v: string) => (esPasivo ? decirPasivo(v) : formatearEuros(v, locale));
     vistaPrevia = (
       <dl className="flex flex-col divide-y divide-borde">
-        <div className="flex items-center justify-between gap-3 px-4 py-3 text-[15px]">
-          <dt className="text-apagado">{t('ajuste.saldoKapital')}</dt>
-          <dd className="text-right font-medium text-texto tabular-nums">{valor(resultado.saldo_app)}</dd>
-        </div>
         <div className="flex items-center justify-between gap-3 px-4 py-3 text-[15px]">
           <dt className="text-apagado">{t('ajuste.saldoReal')}</dt>
           <dd className="text-right font-medium text-texto tabular-nums">{valor(resultado.saldo_real)}</dd>
@@ -238,8 +247,13 @@ export function AjusteSaldoReal({
         </SelectFila>
       </TarjetaFilas>
 
-      <TarjetaFilas className={cx('overflow-hidden', vistaPrevia === null && 'hidden')}>
-        <div aria-live="polite">{vistaPrevia}</div>
+      <TarjetaFilas className="overflow-hidden">
+        <div>
+          <dl>{filaKapital}</dl>
+          <div aria-live="polite" className={cx(vistaPrevia !== null && 'border-t border-borde')}>
+            {vistaPrevia}
+          </div>
+        </div>
       </TarjetaFilas>
 
       <TarjetaFilas>

@@ -6,6 +6,7 @@ import { useT } from '@/shared/i18n';
 import { Button, Input, Sheet } from '@/shared/ui';
 import { confirmacionValida, eliminarCuenta, type ResultadoEliminar } from '../api/eliminarCuenta';
 import { AlertaError } from './AlertaError';
+import { CLASE_BOTON, CLASE_BOTONES, CLASE_TIRADOR } from './hoja';
 
 type CodigoError = Exclude<ResultadoEliminar, { ok: true }>['codigo'];
 
@@ -49,32 +50,32 @@ export function DialogoEliminarCuenta({ onCerrar }: { onCerrar: () => void }) {
 
   const pie =
     paso === 1 ? (
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button variante="secundario" onClick={onCerrar}>
+      <div className={CLASE_BOTONES}>
+        <Button variante="secundario" className={CLASE_BOTON} onClick={onCerrar}>
           {t('accion.cancelar')}
         </Button>
-        <Button variante="peligro" onClick={() => setPaso(2)}>
+        <Button variante="peligro" className={CLASE_BOTON} onClick={() => setPaso(2)}>
           {t('eliminar.continuar')}
         </Button>
       </div>
     ) : (
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button variante="secundario" onClick={onCerrar}>
+      <div className={CLASE_BOTONES}>
+        <Button variante="secundario" className={CLASE_BOTON} onClick={onCerrar}>
           {t('accion.cancelar')}
         </Button>
         {error === 'reautenticacion_requerida' || error === 'no_autenticado' ? (
-          <Button variante="secundario" cargando={saliendo} onClick={() => void salir()}>
+          <Button variante="secundario" className={CLASE_BOTON} cargando={saliendo} onClick={() => void salir()}>
             {t('eliminar.volverAEntrar')}
           </Button>
         ) : null}
-        <Button variante="peligro" cargando={enviando} disabled={!valido} onClick={() => void eliminar()}>
+        <Button variante="peligro" className={CLASE_BOTON} cargando={enviando} disabled={!valido} onClick={() => void eliminar()}>
           {t('eliminar.definitivo')}
         </Button>
       </div>
     );
 
   return (
-    <Sheet abierto onCerrar={onCerrar} titulo={t('eliminar.titulo')} pie={pie}>
+    <Sheet abierto onCerrar={onCerrar} titulo={t('eliminar.titulo')} pie={pie} className={CLASE_TIRADOR}>
       {paso === 1 ? (
         <div className="flex flex-col gap-3 text-sm text-texto">
           <p>{t('eliminar.aviso')}</p>

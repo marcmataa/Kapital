@@ -860,7 +860,7 @@ describe('Atajo del iPhone', () => {
   it('revocar pide confirmación y solo cambia `revocado`', async () => {
     renderPagina();
     await userEvent.click(await screen.findByRole('button', { name: 'Revocar iPhone' }));
-    const dialogo = screen.getByRole('dialog', { name: 'Revocar token' });
+    const dialogo = screen.getByRole('dialog', { name: 'Revocar iPhone' });
     expect(escrituras('tokens_api')).toHaveLength(0);
     await userEvent.click(within(dialogo).getByRole('button', { name: 'Sí, revocar' }));
     await waitFor(() => expect(escrituras('tokens_api')).toHaveLength(1));

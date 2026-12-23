@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useT } from '@/shared/i18n';
@@ -52,6 +52,28 @@ export function bloquearScroll(): () => void {
   };
 }
 
+/*
+ * Teclado del móvil: en iOS el teclado no encoge la página, solo la zona visible
+ * (`visualViewport`). Mientras lo tapa, la hoja se coloca sobre esa zona y se limita a su alto:
+ * el campo enfocado y los botones del pie siguen a la vista.
+ */
+function suscribirZona(aviso: () => void): () => void {
+  const vv = window.visualViewport;
+  if (!vv) return () => undefined;
+  vv.addEventListener('resize', aviso);
+  vv.addEventListener('scroll', aviso);
+  return () => {
+    vv.removeEventListener('resize', aviso);
+    vv.removeEventListener('scroll', aviso);
+  };
+}
+/** 'arriba|alto' de la zona visible si es menor que la ventana (teclado abierto); si no, ''. */
+function zonaVisible(): string {
+  const vv = window.visualViewport;
+  if (!vv || window.innerHeight - vv.height < 1) return '';
+  return `${Math.round(vv.offsetTop)}|${Math.round(vv.height)}`;
+}
+
 /**
  * Hoja inferior en móvil y modal centrado desde `sm` (solo CSS, sin media queries en JS).
  * Escape y clic fuera cierran; el foco queda atrapado dentro y vuelve al disparador al cerrar.
@@ -61,6 +83,15 @@ export function Sheet({ abierto, onCerrar, titulo, children, pie, lado = 'centro
   const idTitulo = useId();
   const panel = useRef<HTMLDivElement>(null);
   const cerrarRef = useRef(onCerrar);
+  const zona = useSyncExternalStore(suscribirZona, zonaVisible, () => '');
+  const [arriba, alto] = zona === '' ? [null, null] : zona.split('|').map(Number);
+
+  // Al abrirse o cerrarse el teclado, el campo enfocado vuelve a quedar a la vista.
+  useEffect(() => {
+    if (zona === '') return;
+    const activo = document.activeElement;
+    if (activo instanceof HTMLElement && panel.current?.contains(activo)) activo.scrollIntoView({ block: 'nearest' });
+  }, [zona]);
 
   useEffect(() => {
     cerrarRef.current = onCerrar;
@@ -125,6 +156,7 @@ export function Sheet({ abierto, onCerrar, titulo, children, pie, lado = 'centro
         'fixed inset-0 z-(--z-sheet) flex items-end justify-center',
         lado === 'derecha' ? 'sm:items-stretch sm:justify-end' : 'sm:items-center sm:p-6',
       )}
+      style={arriba === null || alto === null ? undefined : { top: arriba, height: alto, bottom: 'auto' }}
     >
       <div className="absolute inset-0 bg-overlay backdrop-blur-sm" aria-hidden="true" onClick={cerrarFuera ? onCerrar : undefined} />
       <div
@@ -133,6 +165,7 @@ export function Sheet({ abierto, onCerrar, titulo, children, pie, lado = 'centro
         aria-modal="true"
         aria-labelledby={idTitulo}
         tabIndex={-1}
+        style={alto === null ? undefined : { maxHeight: alto - 8 }}
         className={cx(
           'relative flex max-h-[92dvh] w-full flex-col border border-borde bg-superficie shadow-tarjeta',
           'rounded-t-3xl pb-[env(safe-area-inset-bottom)] sm:pb-0',

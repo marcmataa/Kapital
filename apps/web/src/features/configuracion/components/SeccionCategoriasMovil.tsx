@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import toast from 'react-hot-toast';
-import { Archive, ArchiveRestore, ArrowDown, ArrowUp, Equal, Lock } from 'lucide-react';
+import { Archive, ArchiveRestore, Equal, Lock } from 'lucide-react';
 import type { Categoria } from '@/shared/api/catalogos';
 import { useNombreCategoria } from '@/shared/hooks/useNombreCategoria';
 import { useT } from '@/shared/i18n';
@@ -31,7 +31,7 @@ const CLASE_ICONO =
  * Móvil (3A): categorías en la propia página, con pestañas Gasto e Ingreso (reglas, sección 8:
  * nunca mezcladas). Tocar una fila la edita; archivar va dentro de la edición. Se ordenan
  * arrastrando el asa; con teclado, flechas arriba y abajo sobre el asa; y con lector de
- * pantalla, «Subir/Bajar una posición» dentro de la edición. Cada cambio se anuncia.
+ * pantalla, las flechas sobre el asa (con su ayuda). Cada cambio se anuncia.
  */
 export function SeccionCategoriasMovil({ categorias, creando, onCreando }: Props) {
   const t = useT('configuracion');
@@ -111,7 +111,26 @@ export function SeccionCategoriasMovil({ categorias, creando, onCreando }: Props
     void mover(i, i + delta);
   };
 
-  const indiceEditando = editando === null ? -1 : activas.findIndex((c) => c.id === editando.id);
+  /** Dentro de la edición, antes de los botones: archivar (o por qué no se puede) y la ayuda. */
+  const accionesEdicion = (c: Categoria) => (
+    <div className="flex flex-col gap-3">
+      {esProtegida(c) ? (
+        <p className="px-1 text-sm text-apagado">{t('categorias.protegida')}</p>
+      ) : (
+        <div className={CLASE_GRUPO_FILAS}>
+          <FilaAccion
+            icono={<Archive className="size-5" />}
+            titulo={t('categorias.archivarAccion')}
+            texto={t('categorias.archivarAyuda')}
+            peligro
+            cargando={estadoActualizar.isLoading}
+            onClick={() => void archivar(c, true)}
+          />
+        </div>
+      )}
+      {c.clave === 'rendimientos' && <p className="px-1 text-sm text-apagado">{t('categorias.ayudaRendimientos')}</p>}
+    </div>
+  );
 
   return (
     <section aria-labelledby="config-categorias-movil" className="flex flex-col gap-3">
@@ -220,8 +239,7 @@ export function SeccionCategoriasMovil({ categorias, creando, onCreando }: Props
           className={CLASE_TIRADOR}
           titulo={editando === null ? t('categorias.formNueva', { tipo: nombreTipo.toLowerCase() }) : t('categorias.formEditar')}
         >
-          <div className="flex flex-col gap-5">
-            <FormCategoria
+          <FormCategoria
               key={editando?.id ?? 'nueva'}
               tipo={tipo}
               ordenNueva={ordenNueva}
@@ -236,46 +254,9 @@ export function SeccionCategoriasMovil({ categorias, creando, onCreando }: Props
                 onCreando(false);
               }}
               onEligiendoIcono={setEligiendoIcono}
+              pieFijo
+              extra={editando !== null && !eligiendoIcono ? accionesEdicion(editando) : undefined}
             />
-            {editando !== null && !eligiendoIcono && (
-              <>
-                <section aria-label={t('categorias.orden')} className="flex flex-col gap-2">
-                  <h3 className="px-1 text-sm text-apagado">{t('categorias.orden')}</h3>
-                  <div className={CLASE_GRUPO_FILAS}>
-                    <FilaAccion
-                      icono={<ArrowUp className="size-5" />}
-                      titulo={t('categorias.subirUna')}
-                      deshabilitada={indiceEditando <= 0}
-                      onClick={() => void mover(indiceEditando, indiceEditando - 1)}
-                    />
-                    <FilaAccion
-                      icono={<ArrowDown className="size-5" />}
-                      titulo={t('categorias.bajarUna')}
-                      deshabilitada={indiceEditando < 0 || indiceEditando >= activas.length - 1}
-                      onClick={() => void mover(indiceEditando, indiceEditando + 1)}
-                    />
-                  </div>
-                </section>
-                {esProtegida(editando) ? (
-                  <p className="px-1 text-sm text-apagado">{t('categorias.protegida')}</p>
-                ) : (
-                  <div className={CLASE_GRUPO_FILAS}>
-                    <FilaAccion
-                      icono={<Archive className="size-5" />}
-                      titulo={t('categorias.archivarAccion')}
-                      texto={t('categorias.archivarAyuda')}
-                      peligro
-                      cargando={estadoActualizar.isLoading}
-                      onClick={() => void archivar(editando, true)}
-                    />
-                  </div>
-                )}
-                {editando.clave === 'rendimientos' && (
-                  <p className="px-1 text-sm text-apagado">{t('categorias.ayudaRendimientos')}</p>
-                )}
-              </>
-            )}
-          </div>
         </Sheet>
       )}
     </section>

@@ -12,7 +12,7 @@ import { useHoyUsuario } from '@/shared/hooks/useHoyUsuario';
 import { AlertaError } from './AlertaError';
 import { DialogoCrearToken } from './DialogoCrearToken';
 import { CLASE_GRUPO_FILAS, FilaAccion } from './FilaAccion';
-import { CLASE_TIRADOR } from './hoja';
+import { CLASE_BOTON, CLASE_BOTONES, CLASE_TIRADOR } from './hoja';
 
 /** Campos del cuerpo de `registrar_movimiento` (nombres de la API, no se traducen). */
 const CAMPOS = [
@@ -56,12 +56,13 @@ function ConfirmarRevocar({ token, onCerrar }: { token: TokenApi; onCerrar: () =
       abierto
       onCerrar={onCerrar}
       titulo={t('atajo.revocarTitulo')}
+      className={CLASE_TIRADOR}
       pie={
-        <div className="flex justify-end gap-2">
-          <Button variante="secundario" onClick={onCerrar}>
+        <div className={CLASE_BOTONES}>
+          <Button variante="secundario" className={CLASE_BOTON} onClick={onCerrar}>
             {t('accion.cancelar')}
           </Button>
-          <Button variante="peligro" cargando={isLoading} onClick={() => void confirmar()}>
+          <Button variante="peligro" className={CLASE_BOTON} cargando={isLoading} onClick={() => void confirmar()}>
             {t('atajo.revocarSi')}
           </Button>
         </div>
@@ -408,7 +409,7 @@ export function SeccionAtajoMovil() {
         </div>
       </section>
 
-      {creando && <DialogoCrearToken onCerrar={() => setCreando(false)} />}
+      {creando && <DialogoCrearToken titulo={t('atajo.conectar')} onCerrar={() => setCreando(false)} />}
       {revocando !== null && <ConfirmarRevocar token={revocando} onCerrar={() => setRevocando(null)} />}
       {guia && <SheetGuiaAtajo onCerrar={() => setGuia(false)} />}
     </section>
