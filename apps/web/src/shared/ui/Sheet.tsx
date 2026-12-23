@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { useZonaVisible } from '@/shared/hooks/useZonaVisible';
 import { useT } from '@/shared/i18n';
 import { cx } from '@/shared/lib/cx';
 
@@ -52,28 +53,6 @@ export function bloquearScroll(): () => void {
   };
 }
 
-/*
- * Teclado del móvil: en iOS el teclado no encoge la página, solo la zona visible
- * (`visualViewport`). Mientras lo tapa, la hoja se coloca sobre esa zona y se limita a su alto:
- * el campo enfocado y los botones del pie siguen a la vista.
- */
-function suscribirZona(aviso: () => void): () => void {
-  const vv = window.visualViewport;
-  if (!vv) return () => undefined;
-  vv.addEventListener('resize', aviso);
-  vv.addEventListener('scroll', aviso);
-  return () => {
-    vv.removeEventListener('resize', aviso);
-    vv.removeEventListener('scroll', aviso);
-  };
-}
-/** 'arriba|alto' de la zona visible si es menor que la ventana (teclado abierto); si no, ''. */
-function zonaVisible(): string {
-  const vv = window.visualViewport;
-  if (!vv || window.innerHeight - vv.height < 1) return '';
-  return `${Math.round(vv.offsetTop)}|${Math.round(vv.height)}`;
-}
-
 /**
  * Hoja inferior en móvil y modal centrado desde `sm` (solo CSS, sin media queries en JS).
  * Escape y clic fuera cierran; el foco queda atrapado dentro y vuelve al disparador al cerrar.
@@ -83,8 +62,12 @@ export function Sheet({ abierto, onCerrar, titulo, children, pie, lado = 'centro
   const idTitulo = useId();
   const panel = useRef<HTMLDivElement>(null);
   const cerrarRef = useRef(onCerrar);
-  const zona = useSyncExternalStore(suscribirZona, zonaVisible, () => '');
-  const [arriba, alto] = zona === '' ? [null, null] : zona.split('|').map(Number);
+  // Teclado del móvil abierto: la hoja se coloca sobre la zona visible y se limita a su alto, así
+  // el campo enfocado y los botones del pie siguen a la vista.
+  const visible = useZonaVisible();
+  const arriba = visible.teclado ? visible.arriba : null;
+  const alto = visible.teclado ? visible.alto : null;
+  const zona = visible.teclado ? `${visible.arriba}|${visible.alto}` : '';
 
   // Al abrirse o cerrarse el teclado, el campo enfocado vuelve a quedar a la vista.
   useEffect(() => {

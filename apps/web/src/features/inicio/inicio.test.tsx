@@ -1063,7 +1063,9 @@ describe('PaginaInicio · objetivos en Inicio (hasta 3)', () => {
     await userEvent.click(disparador);
     const hoja = await screen.findByRole('dialog', { name: 'Elegir categoría' });
     const buscar = within(hoja).getByRole('combobox');
-    await waitFor(() => expect(buscar).toHaveFocus());
+    // Al abrir, el foco entra en la hoja y no en el buscador: en el móvil no se abre el teclado.
+    await waitFor(() => expect(hoja).toHaveFocus());
+    expect(buscar).not.toHaveFocus();
     await userEvent.type(buscar, 'FARMACIA');
     expect(within(hoja).getAllByRole('option').map((o) => o.textContent)).toEqual(['Salud y farmacia']);
     await userEvent.keyboard('{Enter}');

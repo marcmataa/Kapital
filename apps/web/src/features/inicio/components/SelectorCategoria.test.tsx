@@ -131,12 +131,13 @@ describe('SelectorCategoria · popover (escritorio)', () => {
 });
 
 describe('SelectorCategoria · hoja (móvil)', () => {
-  it('hoja con «Elegir categoría», ✕ y foco en el buscador; la ✕ cierra y devuelve el foco', async () => {
+  it('hoja con «Elegir categoría» y ✕; el foco entra en la hoja, NO en el buscador (sin teclado); la ✕ cierra y devuelve el foco', async () => {
     renderConApp(<Probar modo="hoja" />);
     await userEvent.click(screen.getByTestId('disparador-categoria'));
     const hoja = screen.getByRole('dialog', { name: 'Elegir categoría' });
     expect(hoja).toHaveAttribute('aria-modal', 'true');
-    expect(within(hoja).getByRole('combobox')).toHaveFocus();
+    expect(hoja).toHaveFocus();
+    expect(within(hoja).getByRole('combobox')).not.toHaveFocus();
     // Los nombres largos se parten (sin truncar).
     expect(within(hoja).getByRole('option', { name: 'Cuidado personal, peluquería y estética' }).querySelector('span')).not.toHaveClass('truncate');
     await userEvent.click(within(hoja).getByRole('button', { name: 'Cerrar' }));
@@ -166,5 +167,53 @@ describe('SelectorCategoria · hoja (móvil)', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(llegoADocument).toBe(false);
     document.removeEventListener('keydown', espia);
+  });
+});
+
+describe('SelectorCategoria · alto de la hoja (móvil)', () => {
+  const alto = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+  const vv = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+  const pantalla = (h: number, visible?: { height: number; offsetTop: number }) => {
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: h });
+    Object.defineProperty(window, 'visualViewport', {
+      configurable: true,
+      value: visible === undefined ? undefined : { ...visible, addEventListener: () => undefined, removeEventListener: () => undefined },
+    });
+  };
+  const restaurar = () => {
+    if (alto) Object.defineProperty(window, 'innerHeight', alto);
+    if (vv) Object.defineProperty(window, 'visualViewport', vv);
+    else Reflect.deleteProperty(window, 'visualViewport');
+  };
+
+  it('390x740: hasta el 85 % del alto visible, aunque el disparador esté abajo (no hereda el panel de detrás)', async () => {
+    pantalla(740);
+    try {
+      renderConApp(<Probar modo="hoja" />);
+      const disparador = screen.getByTestId('disparador-categoria');
+      // El disparador, muy abajo (como en «Nuevo objetivo» abierto desde abajo).
+      disparador.getBoundingClientRect = () => ({ top: 660, bottom: 704, left: 0, right: 390, width: 390, height: 44, x: 0, y: 660 }) as DOMRect;
+      await userEvent.click(disparador);
+      const hoja = screen.getByRole('dialog', { name: 'Elegir categoría' });
+      expect(hoja.style.maxHeight).toBe(`${Math.round(740 * 0.85)}px`);
+      // Es un máximo: crece con el contenido (sin alto fijo) y la lista solo hace scroll al llegar.
+      expect(hoja.style.height).toBe('');
+      expect(within(hoja).getAllByRole('option')).toHaveLength(OPCIONES.length);
+    } finally {
+      restaurar();
+    }
+  });
+
+  it('con el teclado abierto se mide y se coloca sobre la zona visible', async () => {
+    pantalla(740, { height: 400, offsetTop: 0 });
+    try {
+      renderConApp(<Probar modo="hoja" />);
+      await userEvent.click(screen.getByTestId('disparador-categoria'));
+      const hoja = screen.getByRole('dialog', { name: 'Elegir categoría' });
+      expect(hoja.style.maxHeight).toBe(`${Math.round(400 * 0.85)}px`);
+      expect((hoja.parentElement as HTMLElement).style.height).toBe('400px');
+    } finally {
+      restaurar();
+    }
   });
 });
