@@ -8,3 +8,14 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
   Strict-Transport-Security: max-age=63072000; includeSubDomains
+
+# El SW y el HTML se revalidan siempre (nunca una copia vieja de la caché HTTP).
+# Las rutas de la app sirven index.html con el valor por defecto de Pages (max-age=0, must-revalidate).
+/sw.js
+  Cache-Control: no-cache
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/manifest.webmanifest
+  Cache-Control: no-cache

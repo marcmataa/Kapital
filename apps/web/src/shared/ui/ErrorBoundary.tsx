@@ -2,6 +2,7 @@ import { Component, useContext, type ErrorInfo, type ReactNode } from 'react';
 import { TriangleAlert } from 'lucide-react';
 import { I18nContext } from '@/shared/i18n/contexto';
 import { traducir } from '@/shared/i18n/traducir';
+import { esErrorDeCargaDeModulo, recuperarDeErrorDeCarga, repararYRecargar } from '@/shared/pwa/serviceWorker';
 import { Button } from './Button';
 
 interface Props {
@@ -26,6 +27,8 @@ export class ErrorBoundary extends Component<Props, Estado> {
     // Solo el tipo de error y la pila de componentes: sin datos del usuario.
     const nombre = error instanceof Error ? error.name : typeof error;
     console.error('[ErrorBoundary]', nombre, info.componentStack);
+    // Chunk de otra versión (tras un despliegue): actualiza el SW y recarga una vez.
+    if (esErrorDeCargaDeModulo(error)) void recuperarDeErrorDeCarga();
   }
 
   reintentar = () => this.setState({ error: false });
@@ -51,7 +54,8 @@ export function FallbackError({ onReintentar }: { onReintentar: () => void }) {
         <Button variante="secundario" onClick={onReintentar}>
           {traducir(idioma, 'common', 'accion.reintentar')}
         </Button>
-        <Button onClick={() => window.location.reload()}>{traducir(idioma, 'common', 'error.recargar')}</Button>
+        {/* Repara: borra las cachés de la app, reinstala el SW y recarga. La sesión se conserva. */}
+        <Button onClick={() => void repararYRecargar()}>{traducir(idioma, 'common', 'error.recargar')}</Button>
       </div>
     </div>
   );
