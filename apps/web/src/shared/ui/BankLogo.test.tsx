@@ -21,11 +21,17 @@ describe('BankLogo', () => {
     expect(logo).toHaveStyle({ backgroundColor: '#111111', color: '#ffffff' });
   });
 
-  it('entidad del catálogo sin logo oficial (SIN_LOGO) → iniciales directamente, sin pedir el SVG', () => {
-    renderConApp(<BankLogo entidad="n26" nombre="N26" />);
-    const logo = screen.getByRole('img', { name: 'Logo de N26' });
+  it('entidad del catálogo sin logo oficial (SIN_LOGO) → iniciales sobre gris neutro, sin pedir ningún fichero', () => {
+    renderConApp(<BankLogo entidad="paypal" nombre="PayPal" />);
+    const logo = screen.getByRole('img', { name: 'Logo de PayPal' });
     expect(logo.tagName).toBe('SPAN');
-    expect(logo).toHaveTextContent('N2');
+    expect(logo).toHaveTextContent('PA');
+    expect(logo).toHaveStyle({ backgroundColor: '#6b7280' });
+  });
+
+  it('entidad con icono oficial en PNG (LOGO_PNG) → /bancos/<entidad>.png', () => {
+    renderConApp(<BankLogo entidad="n26" nombre="N26" />);
+    expect(screen.getByRole('img', { name: 'Logo de N26' })).toHaveAttribute('src', '/bancos/n26.png');
   });
 
   it('entidad nueva con logo oficial → su SVG local', () => {

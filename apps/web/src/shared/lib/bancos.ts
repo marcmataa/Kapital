@@ -77,12 +77,17 @@ export const NOMBRE_ENTIDAD: Record<Entidad, string> = {
 export const POPULARES: readonly Entidad[] = ['santander', 'bbva', 'caixabank', 'sabadell', 'ing', 'bankinter', 'revolut', 'n26', 'imagin'];
 
 /**
- * Entidades sin logo oficial en SVG (ver public/bancos/FUENTES.md): `BankLogo` muestra directamente
- * sus iniciales, sin pedir un fichero que no existe.
+ * Entidades con logo en PNG (icono oficial de su web, ≥128 px) en vez de SVG: /bancos/<entidad>.png.
+ * Ver public/bancos/FUENTES.md.
+ */
+export const LOGO_PNG: ReadonlySet<Entidad> = new Set<Entidad>(['n26', 'kutxabank', 'pibank', 'renta4', 'wise']);
+
+/**
+ * Entidades sin logo oficial utilizable (ver public/bancos/FUENTES.md): `BankLogo` muestra directamente
+ * sus iniciales sobre gris neutro, sin pedir un fichero que no existe.
  */
 export const SIN_LOGO: ReadonlySet<Entidad> = new Set<Entidad>([
-  'andbank', 'arquia', 'bunq', 'caja_rural', 'deutsche_bank', 'eurocaja_rural', 'kutxabank',
-  'laboral_kutxa', 'n26', 'paypal', 'pibank', 'renta4', 'wise',
+  'andbank', 'arquia', 'bunq', 'caja_rural', 'deutsche_bank', 'eurocaja_rural', 'laboral_kutxa', 'paypal',
 ]);
 
 export const MAX_BANCOS = 5;

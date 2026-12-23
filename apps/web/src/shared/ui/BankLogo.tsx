@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useT } from '@/shared/i18n';
-import { SIN_LOGO, esEntidad, iniciales } from '@/shared/lib/bancos';
+import { LOGO_PNG, SIN_LOGO, esEntidad, iniciales } from '@/shared/lib/bancos';
 import { cx } from '@/shared/lib/cx';
 
 interface Props {
@@ -16,11 +16,13 @@ interface Props {
 const TAMANOS = { sm: 'size-7 text-[10px]', md: 'size-10 text-xs', lg: 'size-14 text-base' } as const;
 const COLOR_HEX = /^#([0-9a-f]{6})$/i;
 const COLOR_POR_DEFECTO = '#5fd3a0';
+/** Respaldo de los bancos del catálogo sin logo: gris neutro (no un color que parezca de marca). */
+const GRIS_NEUTRO = '#6b7280';
 /**
  * Logos que ya son una baldosa cuadrada con su fondo (BBVA: el logotipo es muy ancho y en la
  * baldosa blanca se veía diminuto). Van a sangre, sin el fondo blanco ni el margen interior.
  */
-const BALDOSA_PROPIA: ReadonlySet<string> = new Set(['bbva']);
+const BALDOSA_PROPIA: ReadonlySet<string> = new Set(['bbva', 'n26', 'pibank', 'renta4', 'wise']);
 
 /** Texto blanco u oscuro según la luminancia del fondo (WCAG). */
 export function colorTextoSobre(fondo: string): '#ffffff' | '#0b1220' {
@@ -53,7 +55,7 @@ export function BankLogo({ entidad, nombre, color, tamano = 'md', className }: P
   if (esEntidad(entidad) && !SIN_LOGO.has(entidad) && !fallo) {
     return (
       <img
-        src={`/bancos/${entidad}.svg`}
+        src={`/bancos/${entidad}.${LOGO_PNG.has(entidad) ? 'png' : 'svg'}`}
         alt={etiqueta}
         className={cx(clases, BALDOSA_PROPIA.has(entidad) ? 'object-cover' : 'bg-white object-contain p-1')}
         loading="lazy"
@@ -64,7 +66,7 @@ export function BankLogo({ entidad, nombre, color, tamano = 'md', className }: P
     );
   }
 
-  const fondo = color && COLOR_HEX.test(color) ? color : COLOR_POR_DEFECTO;
+  const fondo = color && COLOR_HEX.test(color) ? color : esEntidad(entidad) ? GRIS_NEUTRO : COLOR_POR_DEFECTO;
   return (
     <span
       role="img"

@@ -192,6 +192,29 @@ describe('atajo con nombres repetidos', () => {
       { cuenta_id: nueva }, { cuenta_id: nueva },
     ]);
   });
+
+  it('si «desde» o «hacia» solo coincide con un banco cerrado, error claro y no registra nada', async () => {
+    const u = randomUUID();
+    const email = `${u}@test.local`;
+    await db.query(`insert into auth.users (id, email) values ($1, $2)`, [u, email]);
+    const { token } = await una<{ token: string }>(db, `select preparar_usuario($1) as token`, [email]);
+    const [{ ing }] = (await como<{ ing: string }>(u, `select crear_banco('ing', 'ING', null, '0') as ing`)) as [{ ing: string }];
+    await como(u, `update cuentas set fecha_cierre = hoy_usuario() where id = $1`, [ing]);
+    await actuarComo(db, null);
+    const llamar = (args: string) =>
+      conRol(db, 'anon', async () =>
+        (await una<{ r: { ok: boolean; error?: string } }>(db, `select registrar_movimiento(token => $1, ${args}) as r`, [token])).r);
+    const intentos = [
+      `tipo => 'gasto', importe => '5', categoria => 'Ocio', desde => 'ing'`,
+      `tipo => 'ingreso', importe => '7', categoria => 'Otros ingresos', hacia => 'ING'`,
+      `tipo => 'traspaso', importe => '9', desde => 'BBVA', hacia => 'ING'`,
+    ];
+    for (const args of intentos) {
+      const r = await llamar(args);
+      expect(r).toEqual({ ok: false, error: 'La cuenta ING está cerrada: reábrela para cambiar sus datos' });
+    }
+    expect(await todas(db, `select 1 from movimientos where user_id = $1`, [u])).toEqual([]);
+  });
 });
 
 describe('rollback', () => {

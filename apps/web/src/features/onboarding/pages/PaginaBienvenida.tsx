@@ -158,6 +158,7 @@ export default function PaginaBienvenida() {
       contenido = (
         <>
           <SelectorBanco
+            buscador
             excluir={[...entidadesDe(extras.map((x) => x.banco)), ...entidadesConNombreOcupado(ocupados)]}
             nombresOcupados={ocupados}
             valor={principal}
@@ -216,6 +217,7 @@ export default function PaginaBienvenida() {
           {hayHueco ? (
             <>
               <SelectorBanco
+                buscador
                 key={extras.length}
                 excluir={[
                   ...entidadesDe([principal, ...extras.map((x) => x.banco)]),

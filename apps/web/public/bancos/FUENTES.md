@@ -49,12 +49,24 @@ Estos logos vienen de la **web oficial** de cada banco, no de Commons. Se descar
 | `myinvestor.svg` | cdn.myinvestor.es · `/public/assets/Logos/myinvestor_imagotipo.svg` | Imagotipo |
 | `triodos.svg` | triodos.es · `/webfiles/…/static/img/svg/logo-triodos-bank.svg` | Logotipo |
 
-**Sin logo, con iniciales** (lista `SIN_LOGO` en `src/shared/lib/bancos.ts`):
+### Iconos oficiales en PNG (2026-12-23)
+
+Si no había SVG usable, se probó **un solo intento por banco**: el `apple-touch-icon` que enlaza su web o, si no enlaza ninguno, la ruta estándar `/apple-touch-icon.png`. No se eludió ningún bloqueo. Solo se aceptan si son PNG reales de 128 px o más. Se copiaron conservando únicamente los chunks de imagen (`IHDR`, `PLTE`, `tRNS`, `IDAT`, `IEND`): se quitaron los metadatos (texto, gamma, etc.) y los píxeles no se tocaron.
+
+| Fichero | Origen (web oficial) | Tamaño | Cómo se muestra |
+|---|---|---|---|
+| `n26.png` | n26.com · `/_build/logo-256x256.png` | 256 px | Baldosa propia (blanco sobre su verde) |
+| `kutxabank.png` | kutxabank.es · `/apple-touch-icon.png` | 152 px | Sobre la baldosa blanca (la «k» negra con fondo transparente) |
+| `pibank.png` | pibank.es · `/wp-content/themes/pibank/_/img/icons/apple-touch-icon.png` | 180 px | Baldosa propia (amarillo) |
+| `renta4.png` | r4.com · `/content/dam/rentabanco/r4/logos/favicon_banco_192_new.png` | 192 px | Baldosa propia (blanco sobre gris oscuro) |
+| `wise.png` | wise.com · `/public-resources/assets/icons/wise-personal/apple_touch_icon.png` | 180 px | Baldosa propia (verde) |
+
+**Sin logo, con iniciales sobre gris neutro** (lista `SIN_LOGO` en `src/shared/lib/bancos.ts`):
 
 | Banco | Motivo |
 |---|---|
-| Andbank | Su SVG solo envuelve un PNG incrustado (`data:`), que el saneo elimina |
-| Arquia, bunq, Caja Rural, Deutsche Bank, Laboral Kutxa, N26 | Su web no publica el logo en SVG (solo PNG o nada reutilizable) |
-| PayPal, Eurocaja Rural | Su web rechaza la descarga automática (403) |
-| Kutxabank, Pibank, Renta 4 | Solo publican el logo en blanco, que no se ve en la baldosa blanca |
-| Wise | Su logo toma el color de una variable CSS de su web; fuera de ella saldría con un color que no es el suyo |
+| Andbank | Su SVG solo envuelve un PNG incrustado, y su `apple-touch-icon` mide 32 px |
+| Arquia, bunq, Caja Rural, Laboral Kutxa | No publican SVG, y `/apple-touch-icon.png` da 404 |
+| Deutsche Bank | El icono de 180 px que enlaza su web da 404 |
+| PayPal | Su web rechazó la descarga (403) y `/apple-touch-icon.png` da 404 |
+| Eurocaja Rural | Su web rechaza la descarga automática (403), también la del icono |
