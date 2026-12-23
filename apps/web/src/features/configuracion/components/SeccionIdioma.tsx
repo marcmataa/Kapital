@@ -3,11 +3,11 @@ import { useUsuario } from '@/app/auth';
 import { IDIOMAS, useIdioma, useT, type Idioma } from '@/shared/i18n';
 import { Card, SegmentedControl } from '@/shared/ui';
 import { useConfigActualizarIdiomaMutation } from '../api/configuracionApi';
+import { SheetSeleccion } from './SheetSeleccion';
 
-/** Idioma de la interfaz: cambia al momento y se guarda en `perfiles.idioma`. */
-export function SeccionIdioma() {
+/** Cambia el idioma al momento y lo guarda en `perfiles.idioma`; si falla, vuelve al anterior. */
+function useCambiarIdioma() {
   const t = useT('configuracion');
-  const tc = useT('common');
   const usuario = useUsuario();
   const { idioma, setIdioma } = useIdioma();
   const [guardar] = useConfigActualizarIdiomaMutation();
@@ -23,6 +23,14 @@ export function SeccionIdioma() {
       toast.error(t('idioma.error'));
     }
   };
+  return { idioma, cambiar };
+}
+
+/** Idioma de la interfaz (tarjeta del escritorio). */
+export function SeccionIdioma() {
+  const t = useT('configuracion');
+  const tc = useT('common');
+  const { idioma, cambiar } = useCambiarIdioma();
 
   return (
     <Card aria-labelledby="config-idioma" className="flex flex-wrap items-center justify-between gap-4">
@@ -39,5 +47,22 @@ export function SeccionIdioma() {
         onChange={(i) => void cambiar(i)}
       />
     </Card>
+  );
+}
+
+/** Móvil (3C): panel de selección del idioma sobre el menú. */
+export function SheetIdioma({ onCerrar }: { onCerrar: () => void }) {
+  const t = useT('configuracion');
+  const tc = useT('common');
+  const { idioma, cambiar } = useCambiarIdioma();
+  return (
+    <SheetSeleccion
+      titulo={t('idioma.titulo')}
+      subtitulo={t('idioma.descripcion')}
+      opciones={IDIOMAS.map((i) => ({ valor: i, etiqueta: tc(`idioma.${i}`) }))}
+      valor={idioma}
+      onElegir={(i) => void cambiar(i)}
+      onCerrar={onCerrar}
+    />
   );
 }

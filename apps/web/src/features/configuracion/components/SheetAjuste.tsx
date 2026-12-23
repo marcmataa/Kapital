@@ -11,6 +11,8 @@ interface Props {
   /** Todas las cuentas: el formulario deja cambiar a otra que se pueda ajustar. */
   cuentas: readonly Cuenta[];
   onCerrar: () => void;
+  /** Efectivo (2B): sin selector de cuenta y con sus propios textos, sin hablar del banco. */
+  efectivo?: boolean;
 }
 
 /**
@@ -19,7 +21,7 @@ interface Props {
  * diferencia la calcula la base y se enseña antes de guardar; si cuadra, no se crea nada.
  * El título sigue a la cuenta elegida en el formulario (B-01).
  */
-export function SheetAjuste({ cuenta, cuentas, onCerrar }: Props) {
+export function SheetAjuste({ cuenta, cuentas, onCerrar, efectivo = false }: Props) {
   const t = useT('configuracion');
   const nombreCuenta = useNombreCuenta();
   const contenido = useRef<HTMLDivElement>(null);
@@ -31,7 +33,7 @@ export function SheetAjuste({ cuenta, cuentas, onCerrar }: Props) {
     contenido.current?.querySelector<HTMLInputElement>('input[inputmode="decimal"]')?.focus();
   }, []);
   return (
-    <Sheet abierto onCerrar={onCerrar} titulo={t('ajuste.titulo', { nombre: nombreCuenta(actual) })} className={CLASE_TIRADOR}>
+    <Sheet abierto onCerrar={onCerrar} titulo={efectivo ? t('efectivo.ajustarTitulo') : t('ajuste.titulo', { nombre: nombreCuenta(actual) })} className={CLASE_TIRADOR}>
       <div ref={contenido}>
         <AjusteSaldoReal
           cuentas={cuentas}
@@ -39,6 +41,7 @@ export function SheetAjuste({ cuenta, cuentas, onCerrar }: Props) {
           onGuardado={onCerrar}
           onCancelar={onCerrar}
           onCambioCuenta={setElegida}
+          {...(efectivo ? { cuentaFija: true, pregunta: t('efectivo.pregunta'), ayuda: t('efectivo.ayudaAjuste') } : {})}
         />
       </div>
     </Sheet>

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import {
   ChevronRight,
+  Plus,
   Languages,
   Landmark,
   LogOut,
@@ -26,11 +27,14 @@ import { useIdioma, useT, type ClaveDe } from '@/shared/i18n';
 import { formatearEuros } from '@/shared/lib/dinero';
 import { CabeceraPagina, useTema } from '@/shared/layout';
 import { Button, Card, Spinner } from '@/shared/ui';
-import { SeccionApariencia, SeccionCuenta } from '../components/SeccionAparienciaCuenta';
-import { SeccionAtajo } from '../components/SeccionAtajo';
+import type { EstadoVueltaObjetivos } from '@/features/inicio/components/TarjetaObjetivos';
+import { SeccionApariencia, SeccionCuenta, SeccionCuentaMovil, SheetApariencia } from '../components/SeccionAparienciaCuenta';
+import { SeccionAtajo, SeccionAtajoMovil } from '../components/SeccionAtajo';
+import { SeccionCategoriasMovil } from '../components/SeccionCategoriasMovil';
+import { SheetAjuste } from '../components/SheetAjuste';
 import { BotonAnadirBanco, SeccionBancos, bancosAbiertos } from '../components/SeccionBancos';
 import { MAX_BANCOS } from '@/shared/lib/bancos';
-import { SeccionIdioma } from '../components/SeccionIdioma';
+import { SeccionIdioma, SheetIdioma } from '../components/SeccionIdioma';
 import { SeccionResumen, TarjetaCategorias, TarjetaEfectivo, TarjetaObjetivos } from '../components/SeccionResumen';
 import { useEsEscritorio } from '../hooks/useEsEscritorio';
 
@@ -122,6 +126,7 @@ const GRUPOS: readonly { titulo: ClaveDe<'configuracion'>; secciones: readonly S
 ];
 
 const CLASE_TARJETA = 'overflow-hidden rounded-2xl border border-borde bg-superficie';
+const CLASE_FILA_MENU = 'flex min-h-12 items-center gap-3 px-4 py-3 text-texto active:bg-superficie-2';
 
 function MenuMovil({ catalogos }: { catalogos: ReturnType<typeof useCatalogos> }) {
   const t = useT('configuracion');
@@ -134,6 +139,7 @@ function MenuMovil({ catalogos }: { catalogos: ReturnType<typeof useCatalogos> }
   const { idioma, locale } = useIdioma();
   const { tema } = useTema();
   const { cuentas, categorias, objetivos, cargando } = catalogos;
+  const [panel, setPanel] = useState<'efectivo' | 'apariencia' | 'idioma' | null>(null);
   const efectivo = cuentas.find((c) => c.tipo === 'efectivo' && c.fecha_cierre === null) ?? null;
   const NOMBRE_TEMA = { claro: 'tema.claro', oscuro: 'tema.oscuro', sistema: 'tema.sistema' } as const;
   const NOMBRE_IDIOMA = { es: 'idioma.es', en: 'idioma.en', ca: 'idioma.ca' } as const;
@@ -173,19 +179,34 @@ function MenuMovil({ catalogos }: { catalogos: ReturnType<typeof useCatalogos> }
             <ul className={cx(CLASE_TARJETA, 'divide-y divide-borde')}>
               {g.secciones.map((s) => {
                 const { titulo, icono: Icono } = ITEMS[s];
+                const contenido = (
+                  <>
+                    <Icono aria-hidden="true" className="size-5" />
+                    <span className="flex-1 font-medium">{t(titulo)}</span>
+                    {valores[s] !== undefined && valores[s] !== '' && (
+                      <span className="text-sm text-apagado tabular-nums">{valores[s]}</span>
+                    )}
+                    <ChevronRight aria-hidden="true" className="size-4 text-apagado" />
+                  </>
+                );
+                // Efectivo, Apariencia e Idioma abren su panel sobre el menú (2B, 3C).
+                const abre = s === 'efectivo' ? (efectivo !== null ? 'efectivo' : null) : s === 'apariencia' || s === 'idioma' ? s : null;
                 return (
                   <li key={s}>
-                    <Link
-                      to={`/configuracion/${s}`}
-                      className="flex min-h-12 items-center gap-3 px-4 py-3 text-texto active:bg-superficie-2"
-                    >
-                      <Icono aria-hidden="true" className="size-5" />
-                      <span className="flex-1 font-medium">{t(titulo)}</span>
-                      {valores[s] !== undefined && valores[s] !== '' && (
-                        <span className="text-sm text-apagado tabular-nums">{valores[s]}</span>
-                      )}
-                      <ChevronRight aria-hidden="true" className="size-4 text-apagado" />
-                    </Link>
+                    {abre !== null ? (
+                      <button type="button" onClick={() => setPanel(abre)} className={cx(CLASE_FILA_MENU, 'w-full text-left')}>
+                        {contenido}
+                      </button>
+                    ) : s === 'objetivos' ? (
+                      // 3B: la pantalla de /objetivos; «Volver» regresa aquí (navigate(-1) con este estado).
+                      <Link to="/objetivos" state={{ volverA: '/configuracion' } satisfies EstadoVueltaObjetivos} className={CLASE_FILA_MENU}>
+                        {contenido}
+                      </Link>
+                    ) : (
+                      <Link to={`/configuracion/${s}`} className={CLASE_FILA_MENU}>
+                        {contenido}
+                      </Link>
+                    )}
                   </li>
                 );
               })}
@@ -203,17 +224,22 @@ function MenuMovil({ catalogos }: { catalogos: ReturnType<typeof useCatalogos> }
       >
         {t('cuenta.cerrarSesion')}
       </Button>
+      {panel === 'efectivo' && efectivo !== null && (
+        <SheetAjuste cuenta={efectivo} cuentas={cuentas} efectivo onCerrar={() => setPanel(null)} />
+      )}
+      {panel === 'apariencia' && <SheetApariencia onCerrar={() => setPanel(null)} />}
+      {panel === 'idioma' && <SheetIdioma onCerrar={() => setPanel(null)} />}
     </div>
   );
 }
 
 function Seccion({ seccion, catalogos }: { seccion: SeccionConfig; catalogos: ReturnType<typeof useCatalogos> }) {
-  const { cuentas, categorias, objetivos } = catalogos;
+  const { cuentas, categorias } = catalogos;
   switch (seccion) {
     case 'idioma':
       return <SeccionIdioma />;
     case 'atajo':
-      return <SeccionAtajo />;
+      return <SeccionAtajoMovil />;
     case 'apariencia':
       return <SeccionApariencia />;
     case 'bancos':
@@ -230,24 +256,48 @@ function Seccion({ seccion, catalogos }: { seccion: SeccionConfig; catalogos: Re
         </ConCatalogos>
       );
     case 'categorias':
+      // El móvil usa SubpaginaCategorias (con «Añadir» en la cabecera).
       return (
         <ConCatalogos catalogos={catalogos}>
           <TarjetaCategorias categorias={categorias} />
         </ConCatalogos>
       );
     case 'objetivos':
-      return (
-        <ConCatalogos catalogos={catalogos} conObjetivos>
-          <TarjetaObjetivos categorias={categorias} objetivos={objetivos} />
-        </ConCatalogos>
-      );
+      // 3B: la gestión vive en /objetivos (crear, editar y eliminar comprobados allí).
+      return <Navigate to="/objetivos" replace />;
     case 'cuenta':
       return (
         <ConCatalogos catalogos={catalogos}>
-          <SeccionCuenta cuentas={cuentas} categorias={categorias} />
+          <SeccionCuentaMovil cuentas={cuentas} categorias={categorias} />
         </ConCatalogos>
       );
   }
+}
+
+/** Móvil · Categorías (3A): lista en la página, con «Añadir» en la fila del título. */
+function SubpaginaCategorias({ catalogos }: { catalogos: ReturnType<typeof useCatalogos> }) {
+  const t = useT('configuracion');
+  const [creando, setCreando] = useState(false);
+  const listo = !catalogos.cargando && !catalogos.error;
+  return (
+    <div className="flex flex-col gap-3">
+      <CabeceraPagina
+        titulo={t(ITEMS.categorias.titulo)}
+        volverA="/configuracion"
+        compacta
+        acciones={
+          listo ? (
+            <Button tamano="sm" className="min-h-11" icono={<Plus aria-hidden="true" className="size-4" />} onClick={() => setCreando(true)}>
+              {t('categorias.anadir')}
+            </Button>
+          ) : undefined
+        }
+      />
+      <ConCatalogos catalogos={catalogos}>
+        <SeccionCategoriasMovil categorias={catalogos.categorias} creando={creando} onCreando={setCreando} />
+      </ConCatalogos>
+    </div>
+  );
 }
 
 /** Móvil · Mis bancos: «Añadir» en la fila del título y menos hueco bajo la cabecera. */
@@ -277,13 +327,18 @@ export default function PaginaConfiguracion() {
   const escritorio = useEsEscritorio();
   const catalogos = useCatalogos();
 
+  // 3B: /configuracion/objetivos lleva a /objetivos (sin estado: «Volver» irá a Inicio).
+  if (seccion === 'objetivos') return <Navigate to="/objetivos" replace />;
+
   if (!escritorio) {
     if (seccion === undefined) return <MenuMovil catalogos={catalogos} />;
     if (!esSeccion(seccion)) return <Navigate to="/configuracion" replace />;
     if (seccion === 'bancos') return <SubpaginaBancos catalogos={catalogos} />;
+    if (seccion === 'categorias') return <SubpaginaCategorias catalogos={catalogos} />;
     return (
-      <div className="flex flex-col gap-4">
-        <CabeceraPagina titulo={t(ITEMS[seccion].titulo)} volverA="/configuracion" />
+      // Reglas comunes: menos hueco bajo la cabecera de las subpáginas.
+      <div className="flex flex-col gap-3">
+        <CabeceraPagina titulo={t(ITEMS[seccion].titulo)} volverA="/configuracion" compacta />
         <Seccion seccion={seccion} catalogos={catalogos} />
       </div>
     );

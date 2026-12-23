@@ -105,9 +105,19 @@ vi.mock('@/features/inicio/components/FormObjetivo', () => ({
 }));
 // El ajuste por saldo real es el de movimientos (tiene sus propios tests): aquí, qué cuenta recibe.
 vi.mock('@/features/movimientos/components/AjusteSaldoReal', () => ({
-  AjusteSaldoReal: (p: { cuentaInicial: string; onGuardado: () => void; onCambioCuenta?: (id: string) => void }) => (
+  AjusteSaldoReal: (p: {
+    cuentaInicial: string;
+    onGuardado: () => void;
+    onCambioCuenta?: (id: string) => void;
+    cuentaFija?: boolean;
+    pregunta?: string;
+    ayuda?: string;
+  }) => (
     <div>
       <p>Ajuste por saldo real de {p.cuentaInicial}</p>
+      {p.cuentaFija === true && <p>Cuenta fija</p>}
+      {p.pregunta !== undefined && <p>{p.pregunta}</p>}
+      {p.ayuda !== undefined && <p>{p.ayuda}</p>}
       <button type="button" onClick={() => p.onCambioCuenta?.('efectivo')}>
         Cambiar a efectivo
       </button>
@@ -125,6 +135,7 @@ const { leerSaldo, leerFechaInicial } = await import('./components/SheetAnadirBa
 const { totalBancos } = await import('./components/SeccionBancos');
 const { celdaCsv, COLUMNAS_EXPORTAR, generarCsv } = await import('./api/exportar');
 const { confirmacionValida } = await import('./api/eliminarCuenta');
+const { default: PaginaObjetivosInicio } = await import('@/features/inicio/pages/PaginaObjetivos');
 
 /* ------------------------------------------------------------------ Datos inventados */
 
@@ -1123,8 +1134,11 @@ describe('Configuración en el móvil', () => {
     const nav = await screen.findByRole('navigation', { name: 'Configuración' });
     const enlaces = within(nav).getAllByRole('link');
     expect(enlaces[0]).toHaveAttribute('href', '/configuracion/cuenta');
+    // Filas: enlaces a su pantalla o botones que abren un panel (Efectivo, Apariencia, Idioma).
     const filas = (grupo: string) =>
-      within(within(nav).getByRole('region', { name: grupo })).getAllByRole('link').map((a) => a.querySelector('span')?.textContent);
+      within(within(nav).getByRole('region', { name: grupo }))
+        .getAllByRole('listitem')
+        .map((li) => li.querySelector('a, button')?.querySelector('span')?.textContent);
     expect(filas('Tu dinero')).toEqual(['Mis bancos', 'Efectivo', 'Categorías', 'Objetivos']);
     expect(filas('Aplicación')).toEqual(['Apariencia', 'Idioma', 'Atajo del iPhone']);
     expect(enlaces[1]).toHaveAttribute('href', '/configuracion/bancos');
@@ -1144,10 +1158,84 @@ describe('Configuración en el móvil', () => {
     expect(await screen.findByRole('navigation', { name: 'Configuración' })).toBeInTheDocument();
   });
 
-  it('la pantalla «Cuenta» trae exportar y eliminar cuenta', async () => {
+  it('la pantalla «Cuenta» trae exportar y eliminar cuenta, en sus bloques (2C)', async () => {
     montar('/configuracion/cuenta');
-    expect(await screen.findByRole('button', { name: 'Exportar movimientos (CSV)' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Eliminar cuenta' })).toBeInTheDocument();
+    const datos = await screen.findByRole('region', { name: 'Tus datos' });
+    expect(within(datos).getByRole('button', { name: /^Exportar movimientos/ })).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Sesión' })).getByRole('button', { name: 'Cerrar sesión' })).toBeInTheDocument();
+    const peligro = screen.getByRole('region', { name: 'Zona de peligro' });
+    await userEvent.click(within(peligro).getByRole('button', { name: /^Eliminar cuenta/ }));
+    // La misma doble confirmación de siempre.
+    expect(screen.getByRole('dialog', { name: 'Eliminar cuenta' })).toBeInTheDocument();
+  });
+
+  it('Objetivos (3B): la fila abre /objetivos y «Volver» regresa a Configuración', async () => {
+    renderConApp(
+      <Routes>
+        <Route path="/" element={<h1>Inicio</h1>} />
+        <Route path="/configuracion" element={<PaginaConfiguracion />} />
+        <Route path="/configuracion/:seccion" element={<PaginaConfiguracion />} />
+        <Route path="/objetivos" element={<PaginaObjetivosInicio />} />
+      </Routes>,
+      { sesion: sesionFalsa(USER), ruta: '/configuracion' },
+    );
+    const nav = await screen.findByRole('navigation', { name: 'Configuración' });
+    const fila = within(nav).getByRole('link', { name: /Objetivos/ });
+    expect(fila).toHaveAttribute('href', '/objetivos');
+    await userEvent.click(fila);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Objetivos' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Volver' }));
+    expect(await screen.findByRole('navigation', { name: 'Configuración' })).toBeInTheDocument();
+  });
+
+  it('/configuracion/objetivos redirige a /objetivos; en acceso directo «Volver» lleva a Inicio', async () => {
+    renderConApp(
+      <Routes>
+        <Route path="/" element={<h1>Inicio</h1>} />
+        <Route path="/configuracion/:seccion" element={<PaginaConfiguracion />} />
+        <Route path="/objetivos" element={<PaginaObjetivosInicio />} />
+      </Routes>,
+      { sesion: sesionFalsa(USER), ruta: '/configuracion/objetivos' },
+    );
+    expect(await screen.findByRole('heading', { level: 1, name: 'Objetivos' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Volver' }));
+    expect(await screen.findByRole('heading', { name: 'Inicio' })).toBeInTheDocument();
+  });
+
+  it('Efectivo (2B): la fila abre el ajuste directamente, sin selector de cuenta ni mención al banco', async () => {
+    montar('/configuracion');
+    const nav = await screen.findByRole('navigation', { name: 'Configuración' });
+    await userEvent.click(await within(nav).findByRole('button', { name: /Efectivo/ }));
+    const hoja = screen.getByRole('dialog', { name: 'Ajustar efectivo' });
+    expect(within(hoja).getByText('Ajuste por saldo real de efectivo')).toBeInTheDocument();
+    expect(within(hoja).getByText('Cuenta fija')).toBeInTheDocument();
+    expect(within(hoja).getByText('¿Cuánto efectivo tienes ahora?')).toBeInTheDocument();
+    expect(within(hoja).getByText('No cuenta como ingreso ni como gasto.')).toBeInTheDocument();
+    expect(hoja).not.toHaveTextContent(/banco/i);
+  });
+
+  it('Apariencia (3C): panel de selección sobre el menú, con su aviso', async () => {
+    montar('/configuracion');
+    const nav = await screen.findByRole('navigation', { name: 'Configuración' });
+    await userEvent.click(within(nav).getByRole('button', { name: /Apariencia/ }));
+    const hoja = screen.getByRole('dialog', { name: /Apariencia/ });
+    expect(hoja).toHaveTextContent('Solo en este dispositivo.');
+    await userEvent.click(within(hoja).getByRole('radio', { name: 'Claro' }));
+    expect(within(hoja).getByRole('radio', { name: 'Claro' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('Categorías (3A): pestañas, tocar edita y el asa reordena con las flechas (y lo anuncia)', async () => {
+    montar('/configuracion/categorias');
+    expect(await screen.findByRole('radio', { name: /^Gasto · \d+$/ })).toBeInTheDocument();
+    const lista = screen.getByRole('list', { name: 'Gasto' });
+    const asas = within(lista).getAllByRole('button', { name: /^Mover / });
+    const segunda = asas[1] as HTMLElement;
+    segunda.focus();
+    await userEvent.keyboard('{ArrowUp}');
+    await waitFor(() => expect(escrituras('categorias').length).toBeGreaterThan(0));
+    expect(screen.getByRole('status')).toHaveTextContent(/posición 1 de/);
+    await userEvent.click(within(lista).getAllByRole('button', { name: /^Editar / })[0] as HTMLElement);
+    expect(screen.getByRole('dialog', { name: 'Editar categoría' })).toBeInTheDocument();
   });
 
   it('una sección desconocida vuelve a la lista', async () => {

@@ -1373,6 +1373,22 @@ describe('TarjetaObjetivos · editar y eliminar', () => {
     await waitFor(() => expect(pedidasProgreso()).toBeGreaterThan(antes));
   });
 
+  it('/objetivos también crea: «Añadir objetivo» → alta → insert', async () => {
+    escenario({ progreso: [], objetivos: [] });
+    pintarObjetivos();
+    await userEvent.click(await screen.findByRole('button', { name: 'Añadir objetivo' }));
+    const dialogo = await screen.findByRole('dialog', { name: 'Nuevo objetivo' });
+    await userEvent.type(within(dialogo).getByLabelText('Ahorro al mes'), '150');
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Guardar' }));
+    await waitFor(() =>
+      expect(sb.llamadas.find((l) => l.origen === 'objetivos' && l.insert)?.insert).toEqual({
+        tipo: 'ahorro_mensual',
+        categoria_id: null,
+        importe: '150.00',
+      }),
+    );
+  });
+
   it('si falla al eliminar lo dice dentro del diálogo, que sigue abierto', async () => {
     conObjetivos({ updateError: { code: '42501', message: 'permission denied' } });
     pintarObjetivos();

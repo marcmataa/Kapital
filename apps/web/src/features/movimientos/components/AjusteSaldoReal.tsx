@@ -19,6 +19,12 @@ interface Props {
   onCancelar: () => void;
   /** Avisa al cambiar de cuenta en el selector (la hoja de Configuración actualiza su título). */
   onCambioCuenta?: (id: string) => void;
+  /** Sin selector de cuenta: se ajusta solo `cuentaInicial` (el efectivo desde Configuración). */
+  cuentaFija?: boolean;
+  /** Pregunta del saldo en vez de «¿Cuánto tienes ahora en {cuenta}?». */
+  pregunta?: string;
+  /** Ayuda bajo el saldo en vez de la general (que habla del banco). */
+  ayuda?: string;
 }
 
 const ESPERA_CALCULO_MS = 350;
@@ -34,7 +40,16 @@ export function cuentaAjustable(c: Cuenta | undefined): c is Cuenta {
  * (`calcular_ajuste`) y crea el ajuste (`crear_ajuste`). La web no resta importes: solo muestra
  * lo que devuelve SQL antes de guardar. Si la diferencia es 0, no hay nada que guardar.
  */
-export function AjusteSaldoReal({ cuentas, cuentaInicial, onGuardado, onCancelar, onCambioCuenta }: Props) {
+export function AjusteSaldoReal({
+  cuentas,
+  cuentaInicial,
+  onGuardado,
+  onCancelar,
+  onCambioCuenta,
+  cuentaFija = false,
+  pregunta,
+  ayuda,
+}: Props) {
   const t = useT('movimientos');
   const { locale } = useIdioma();
   const nombreCuenta = useNombreCuenta();
@@ -186,10 +201,10 @@ export function AjusteSaldoReal({ cuentas, cuentaInicial, onGuardado, onCancelar
         label={
           esPasivo
             ? t(tipoSaldo === 'deuda' ? 'ajuste.preguntaDeuda' : 'ajuste.preguntaAFavor', { cuenta: nombreCuenta(cuenta) })
-            : t('ajuste.pregunta', { cuenta: cuenta ? nombreCuenta(cuenta) : '' })
+            : (pregunta ?? t('ajuste.pregunta', { cuenta: cuenta ? nombreCuenta(cuenta) : '' }))
         }
         grande={{}}
-        ayuda={t('form.avisoAjuste')}
+        ayuda={ayuda ?? t('form.avisoAjuste')}
         value={texto}
         onChange={(v) => {
           setTexto(v);
@@ -202,7 +217,7 @@ export function AjusteSaldoReal({ cuentas, cuentaInicial, onGuardado, onCancelar
         className="[&>p]:text-sm"
       />
 
-      <TarjetaFilas>
+      <TarjetaFilas className={cx(cuentaFija && 'hidden')}>
         <SelectFila
           icono={Landmark}
           etiqueta={t('form.cuentaAjuste')}

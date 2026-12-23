@@ -1,11 +1,10 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import toast from 'react-hot-toast';
-import { ChevronRight, Lock, Pencil, Star } from 'lucide-react';
+import { Lock, Pencil, Star } from 'lucide-react';
 import type { Cuenta } from '@/shared/api/catalogos';
 import { useNombreCuenta } from '@/shared/hooks/useNombreCuenta';
 import { useIdioma, useT } from '@/shared/i18n';
 import { compararImportes, formatearEuros } from '@/shared/lib/dinero';
-import { cx } from '@/shared/lib/cx';
 import { formatearFecha } from '@/shared/lib/fechas';
 import { BankLogo, Button, Select, Sheet } from '@/shared/ui';
 import {
@@ -16,6 +15,7 @@ import {
 import { claveError } from '../api/errores';
 import { useHoyUsuario } from '@/shared/hooks/useHoyUsuario';
 import { AlertaError } from './AlertaError';
+import { FilaAccion } from './FilaAccion';
 import { CLASE_TIRADOR } from './hoja';
 
 interface Props {
@@ -36,45 +36,6 @@ export function valeCero(valor: string | null): boolean {
 
 /** Valor absoluto de un importe en texto ('-20.00' → '20.00'), sin pasar por float. */
 const sinSigno = (importe: string) => importe.replace(/^-/, '');
-
-function Accion({
-  icono,
-  titulo,
-  texto,
-  peligro = false,
-  deshabilitada = false,
-  describedBy,
-  onClick,
-}: {
-  icono: ReactNode;
-  titulo: string;
-  texto: string;
-  peligro?: boolean;
-  deshabilitada?: boolean;
-  describedBy?: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={deshabilitada}
-      aria-describedby={describedBy}
-      className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-superficie-2 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent"
-    >
-      <span aria-hidden="true" className={cx('size-5 shrink-0', peligro ? 'text-negativo' : 'text-texto')}>
-        {icono}
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className={cx('font-semibold', peligro ? 'text-negativo' : 'text-texto')}>{titulo}</span>
-        <span id={describedBy} className="text-sm text-apagado">
-          {texto}
-        </span>
-      </span>
-      {!deshabilitada && <ChevronRight aria-hidden="true" className="size-4 text-apagado" />}
-    </button>
-  );
-}
 
 /**
  * Detalle de un banco abierto: ajustar saldo, hacerlo principal y cerrarlo. Con saldo, el cierre
@@ -194,7 +155,7 @@ export function SheetBanco({ cuenta, abiertos, cuentas, onAjustar, onCerrar }: P
         ) : (
           <>
             <div className="divide-y divide-borde overflow-hidden rounded-2xl border border-borde">
-              <Accion
+              <FilaAccion
                 icono={<Pencil className="size-5" />}
                 titulo={t('bancos.ajustarSaldo')}
                 texto={t('bancos.ajustarSaldoAyuda')}
@@ -209,7 +170,7 @@ export function SheetBanco({ cuenta, abiertos, cuentas, onAjustar, onCerrar }: P
                   </span>
                 </div>
               ) : (
-                <Accion
+                <FilaAccion
                   icono={<Star className="size-5" />}
                   titulo={t('bancos.hacerPrincipal')}
                   texto={t('bancos.hacerPrincipalAyuda')}
@@ -219,7 +180,7 @@ export function SheetBanco({ cuenta, abiertos, cuentas, onAjustar, onCerrar }: P
               )}
             </div>
             <div className="overflow-hidden rounded-2xl border border-borde">
-              <Accion
+              <FilaAccion
                 icono={<Lock className="size-5" />}
                 titulo={t('bancos.cerrar')}
                 texto={textoCierre}
