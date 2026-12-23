@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import toast from 'react-hot-toast';
 import { Archive, ArchiveRestore, ArrowDown, ArrowUp, Equal, Lock } from 'lucide-react';
 import type { Categoria } from '@/shared/api/catalogos';
@@ -13,6 +13,7 @@ import { deTipo, esProtegida, moverA } from './categorias';
 import { CLASE_GRUPO_FILAS, FilaAccion } from './FilaAccion';
 import { FormCategoria } from './FormCategoria';
 import { CLASE_TIRADOR } from './hoja';
+import { useArrastre } from './useArrastre';
 
 type Tipo = Categoria['tipo'];
 
@@ -21,15 +22,6 @@ interface Props {
   /** «Añadir» vive en la cabecera de la página: el alta la controla ella. */
   creando: boolean;
   onCreando: (abierto: boolean) => void;
-}
-
-/** Arrastre en curso: fila que se mueve, dónde caería y cuánto se ha desplazado el dedo. */
-interface Arrastre {
-  id: string;
-  desde: number;
-  hasta: number;
-  dy: number;
-  alto: number;
 }
 
 const CLASE_ICONO =
@@ -49,12 +41,10 @@ export function SeccionCategoriasMovil({ categorias, creando, onCreando }: Props
   const [eligiendoIcono, setEligiendoIcono] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [anuncio, setAnuncio] = useState('');
-  const [arrastre, setArrastre] = useState<Arrastre | null>(null);
   // Orden mostrado mientras la base guarda el nuevo (sin saltos hasta que llega la lista nueva).
   const [ordenLocal, setOrdenLocal] = useState<{ base: readonly Categoria[]; ids: readonly string[] } | null>(null);
   const enfocar = useRef<string | null>(null);
   const lista = useRef<HTMLUListElement>(null);
-  const inicio = useRef<{ y: number; filas: DOMRect[] } | null>(null);
   const [actualizar, estadoActualizar] = useConfigActualizarCategoriaMutation();
   const [reordenarCategorias] = useConfigReordenarCategoriasMutation();
 
@@ -109,46 +99,8 @@ export function SeccionCategoriasMovil({ categorias, creando, onCreando }: Props
   };
 
   // ---------------------------------------------------------------- Arrastre con el asa
-  const empezar = (e: PointerEvent<HTMLButtonElement>, c: Categoria, i: number) => {
-    if (e.button !== 0 || lista.current === null) return;
-    const filas = Array.from(lista.current.children, (li) => li.getBoundingClientRect());
-    inicio.current = { y: e.clientY, filas };
-    e.currentTarget.setPointerCapture(e.pointerId);
-    setArrastre({ id: c.id, desde: i, hasta: i, dy: 0, alto: filas[i]?.height ?? 0 });
-  };
-  const moverDedo = (e: PointerEvent<HTMLButtonElement>) => {
-    if (arrastre === null || inicio.current === null) return;
-    const dy = e.clientY - inicio.current.y;
-    const origen = inicio.current.filas[arrastre.desde];
-    if (origen === undefined) return;
-    const centro = origen.top + origen.height / 2 + dy;
-    // Cae en la fila cuyo centro queda más cerca del centro de la que se arrastra.
-    let hasta = arrastre.desde;
-    let mejor = Infinity;
-    inicio.current.filas.forEach((r, j) => {
-      const d = Math.abs(r.top + r.height / 2 - centro);
-      if (d < mejor) {
-        mejor = d;
-        hasta = j;
-      }
-    });
-    setArrastre({ ...arrastre, dy, hasta });
-  };
-  const soltar = () => {
-    const a = arrastre;
-    setArrastre(null);
-    inicio.current = null;
-    if (a !== null && a.hasta !== a.desde) void mover(a.desde, a.hasta);
-  };
-  /** Desplazamiento de cada fila mientras se arrastra (las de en medio dejan hueco). */
-  const desplazamiento = (i: number): number => {
-    if (arrastre === null) return 0;
-    const { desde, hasta, dy, alto } = arrastre;
-    if (i === desde) return dy;
-    if (desde < hasta && i > desde && i <= hasta) return -alto;
-    if (desde > hasta && i >= hasta && i < desde) return alto;
-    return 0;
-  };
+  // La fila no sale de la lista y la página se desplaza sola cerca de la cabecera o la barra.
+  const { arrastre, desplazamiento, asa } = useArrastre(lista, (desde, hasta) => void mover(desde, hasta));
 
   const teclas = (e: KeyboardEvent<HTMLButtonElement>, c: Categoria, i: number) => {
     const delta = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
@@ -215,10 +167,7 @@ export function SeccionCategoriasMovil({ categorias, creando, onCreando }: Props
                   aria-label={t('categorias.mover', { nombre: nombreCategoria(c) })}
                   aria-describedby="config-categorias-mover-ayuda"
                   className={cx(CLASE_ICONO, 'mr-1 cursor-grab touch-none active:cursor-grabbing')}
-                  onPointerDown={(e) => empezar(e, c, i)}
-                  onPointerMove={moverDedo}
-                  onPointerUp={soltar}
-                  onPointerCancel={soltar}
+                  {...asa(c.id, i)}
                   onKeyDown={(e) => teclas(e, c, i)}
                 >
                   <Equal aria-hidden="true" className="size-5" />

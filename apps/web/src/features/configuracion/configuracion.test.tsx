@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Route, Routes } from 'react-router';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Categoria } from '@/shared/api/catalogos';
@@ -1236,6 +1236,104 @@ describe('Configuración en el móvil', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/posición 1 de/);
     await userEvent.click(within(lista).getAllByRole('button', { name: /^Editar / })[0] as HTMLElement);
     expect(screen.getByRole('dialog', { name: 'Editar categoría' })).toBeInTheDocument();
+  });
+
+  describe('Categorías (3A): arrastre con límites y desplazamiento automático', () => {
+    // jsdom no maqueta: cada fila mide ALTO y la lista empieza en `top` (coordenadas de la página).
+    const ALTO = 50;
+    let sy = 0;
+    let cola: FrameRequestCallback[] = [];
+    beforeEach(() => {
+      sy = 0;
+      cola = [];
+      const scrollY = Object.getOwnPropertyDescriptor(window, 'scrollY');
+      Object.defineProperty(window, 'scrollY', { configurable: true, get: () => sy });
+      const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(((_x: number, y: number) => {
+        sy += y;
+      }) as typeof window.scrollBy);
+      const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => cola.push(cb));
+      const caf = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
+      return () => {
+        scrollBy.mockRestore();
+        raf.mockRestore();
+        caf.mockRestore();
+        if (scrollY) Object.defineProperty(window, 'scrollY', scrollY);
+        else Reflect.deleteProperty(window, 'scrollY');
+      };
+    });
+
+    const preparar = async (top: number) => {
+      montar('/configuracion/categorias');
+      const lista = await screen.findByRole('list', { name: 'Gasto' });
+      const filas = within(lista).getAllByRole('listitem');
+      const rect = (y: number, alto: number) =>
+        ({ top: y - sy, bottom: y + alto - sy, height: alto, left: 0, right: 300, width: 300, x: 0, y: y - sy }) as DOMRect;
+      filas.forEach((li, i) => {
+        li.getBoundingClientRect = () => rect(top + i * ALTO, ALTO);
+      });
+      lista.getBoundingClientRect = () => rect(top, filas.length * ALTO);
+      const asas = within(lista).getAllByRole('button', { name: /^Mover / });
+      return { filas, asas, n: filas.length };
+    };
+    const vaciarFotogramas = () => {
+      for (let i = 0; i < 500 && cola.length > 0; i++) {
+        const cb = cola.shift() as FrameRequestCallback;
+        act(() => cb(0));
+      }
+    };
+
+    it('tope superior: arrastrada muy arriba, no pasa de la primera fila y cae en la posición 1', async () => {
+      const { filas, asas, n } = await preparar(300);
+      const asa = asas[1] as HTMLElement;
+      fireEvent.pointerDown(asa, { button: 0, clientY: 375, pointerId: 1 });
+      fireEvent.pointerMove(asa, { clientY: -900, pointerId: 1 });
+      expect(filas[1]).toHaveStyle({ transform: `translateY(-${ALTO}px)` });
+      expect(window.scrollBy).not.toHaveBeenCalled(); // La lista ya empieza a la vista.
+      fireEvent.pointerUp(asa, { clientY: -900, pointerId: 1 });
+      await waitFor(() => expect(escrituras('categorias').length).toBeGreaterThan(0));
+      expect(screen.getByRole('status')).toHaveTextContent(`posición 1 de ${n}`);
+    });
+
+    it('tope inferior: arrastrada muy abajo, no pasa de la última fila y cae al final', async () => {
+      const { filas, asas, n } = await preparar(100);
+      const asa = asas[0] as HTMLElement;
+      fireEvent.pointerDown(asa, { button: 0, clientY: 125, pointerId: 1 });
+      fireEvent.pointerMove(asa, { clientY: 5000, pointerId: 1 });
+      expect(filas[0]).toHaveStyle({ transform: `translateY(${(n - 1) * ALTO}px)` });
+      fireEvent.pointerUp(asa, { clientY: 5000, pointerId: 1 });
+      await waitFor(() => expect(escrituras('categorias').length).toBeGreaterThan(0));
+      expect(screen.getByRole('status')).toHaveTextContent(`posición ${n} de ${n}`);
+    });
+
+    it('cerca de la barra inferior la página baja sola y se detiene al final de la lista', async () => {
+      const top = window.innerHeight - 60;
+      const { filas, asas, n } = await preparar(top);
+      const asa = asas[0] as HTMLElement;
+      fireEvent.pointerDown(asa, { button: 0, clientY: top + 25, pointerId: 1 });
+      fireEvent.pointerMove(asa, { clientY: window.innerHeight - 5, pointerId: 1 });
+      vaciarFotogramas();
+      expect(window.scrollBy).toHaveBeenCalled();
+      // Se para justo cuando el final de la lista llega al borde visible: ni un píxel más.
+      expect(sy).toBe(top + n * ALTO - window.innerHeight);
+      expect(cola).toHaveLength(0);
+      // El desplazamiento cuenta para la posición, siempre dentro de la lista.
+      expect(filas[0]).toHaveStyle({ transform: `translateY(${(n - 1) * ALTO}px)` });
+      fireEvent.pointerUp(asa, { pointerId: 1 });
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(`posición ${n} de ${n}`));
+    });
+
+    it('si se cancela el gesto, la fila vuelve a su sitio y no se guarda nada', async () => {
+      const { filas, asas } = await preparar(100);
+      const asa = asas[0] as HTMLElement;
+      fireEvent.pointerDown(asa, { button: 0, clientY: 125, pointerId: 1 });
+      fireEvent.pointerMove(asa, { clientY: 400, pointerId: 1 });
+      expect(filas[0]?.style.transform).not.toBe('');
+      fireEvent.pointerCancel(asa, { pointerId: 1 });
+      expect(filas[0]?.style.transform).toBe('');
+      await new Promise((r) => setTimeout(r, 20));
+      expect(escrituras('categorias')).toHaveLength(0);
+      expect(screen.getByRole('status')).not.toHaveTextContent(/posición/);
+    });
   });
 
   it('una sección desconocida vuelve a la lista', async () => {
