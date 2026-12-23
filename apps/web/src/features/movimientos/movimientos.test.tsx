@@ -1031,11 +1031,14 @@ describe('Formulario', () => {
 
     const saldo = screen.getByLabelText('¿Cuánto tienes ahora en Banco Dos?');
     expect(saldo).toHaveFocus();
+    // Saldo en Kapital desde el principio, antes de escribir; la diferencia, al escribir.
+    expect(await screen.findByText(conTexto('100,00 €'))).toBeInTheDocument();
+    expect(screen.queryByText('Se creará un ajuste de')).not.toBeInTheDocument();
     await userEvent.type(saldo, '103,12');
     expect(await screen.findByText(conTexto('+3,12 €'))).toBeInTheDocument();
     expect(screen.getByText('Se creará un ajuste de')).toBeInTheDocument();
     expect(screen.getByText(conTexto('100,00 €'))).toBeInTheDocument(); // saldo en Kapital (de la base)
-    const calculo = db().llamadas.find((l) => l.tabla === 'rpc:calcular_ajuste');
+    const calculo = db().llamadas.findLast((l) => l.tabla === 'rpc:calcular_ajuste');
     expect(paso(calculo, 'rpc')?.[1]).toEqual({ p_cuenta: ID.ing, p_saldo_real: '103.12' });
 
     await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
@@ -1066,7 +1069,7 @@ describe('Formulario', () => {
     await userEvent.type(await screen.findByLabelText('¿Cuánto tienes ahora en Banco Uno?'), '-20');
     expect(await screen.findByText('El saldo cuadra: no hace falta ningún ajuste.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled();
-    const calculo = db().llamadas.find((l) => l.tabla === 'rpc:calcular_ajuste');
+    const calculo = db().llamadas.findLast((l) => l.tabla === 'rpc:calcular_ajuste');
     expect(paso(calculo, 'rpc')?.[1]).toEqual({ p_cuenta: ID.caixa, p_saldo_real: '-20.00' });
   });
 
@@ -1119,7 +1122,7 @@ describe('Formulario', () => {
       await userEvent.type(saldo, '52,51');
       expect(await screen.findByText('El saldo cuadra: no hace falta ningún ajuste.')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled();
-      const calculo = db().llamadas.find((l) => l.tabla === 'rpc:calcular_ajuste');
+      const calculo = db().llamadas.findLast((l) => l.tabla === 'rpc:calcular_ajuste');
       expect(paso(calculo, 'rpc')?.[1]).toEqual({ p_cuenta: TARJETA, p_saldo_real: '52.51', p_tipo_saldo: 'deuda' });
       expect(db().llamadas.some((l) => l.tabla === 'rpc:crear_ajuste')).toBe(false);
     });
@@ -1167,7 +1170,7 @@ describe('Formulario', () => {
       renderRuta(`/movimientos/nuevo?tipo=ajuste&cuenta=${TARJETA}`);
       await userEvent.type(await screen.findByLabelText('¿Cuánto debes ahora en Tarjeta?'), '-52,51');
       expect(await screen.findByText('El saldo cuadra: no hace falta ningún ajuste.')).toBeInTheDocument();
-      const calculo = db().llamadas.find((l) => l.tabla === 'rpc:calcular_ajuste');
+      const calculo = db().llamadas.findLast((l) => l.tabla === 'rpc:calcular_ajuste');
       expect(paso(calculo, 'rpc')?.[1]).toEqual({ p_cuenta: TARJETA, p_saldo_real: '52.51', p_tipo_saldo: 'deuda' });
     });
   });

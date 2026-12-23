@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Keyb
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Search, Tag, X } from 'lucide-react';
 import { useT } from '@/shared/i18n';
+import { useZonaVisible } from '@/shared/hooks/useZonaVisible';
 import { cx } from '@/shared/lib/cx';
 import { iconoCategoria, normalizarTexto } from '../lib/iconosObjetivo';
 
@@ -142,6 +143,8 @@ export function SelectorCategoria({ etiqueta, opciones, valor, onChange, onBlur,
       onTecla={alPulsar}
       idActiva={idActiva}
       separadores={abierto === 'hoja'}
+      // En la hoja del móvil el buscador no coge el foco solo: no se abre el teclado al entrar.
+      enfocarBusqueda={abierto === 'popover'}
       etiquetaBusqueda={t('selectorCategoria.buscar')}
       sinResultados={t('selectorCategoria.sinResultados')}
     />
@@ -186,7 +189,7 @@ export function SelectorCategoria({ etiqueta, opciones, valor, onChange, onBlur,
         </p>
       )}
       {abierto === 'hoja' && (
-        <HojaCategorias titulo={t('selectorCategoria.titulo')} cerrar={tc('accion.cerrar')} onCerrar={cerrar} ancla={disparador}>
+        <HojaCategorias titulo={t('selectorCategoria.titulo')} cerrar={tc('accion.cerrar')} onCerrar={cerrar}>
           {panel}
         </HojaCategorias>
       )}
@@ -207,6 +210,8 @@ interface PanelProps {
   onTecla: (e: KeyboardEvent) => void;
   idActiva: string | undefined;
   separadores: boolean;
+  /** Enfocar el buscador al abrir (escritorio). En el móvil no, para no abrir el teclado. */
+  enfocarBusqueda: boolean;
   etiquetaBusqueda: string;
   sinResultados: string;
 }
@@ -225,6 +230,7 @@ function PanelLista({
   onTecla,
   idActiva,
   separadores,
+  enfocarBusqueda,
   etiquetaBusqueda,
   sinResultados,
 }: PanelProps) {
@@ -235,8 +241,8 @@ function PanelLista({
   const puntero = useRef<{ x: number; y: number } | null>(null);
   const entrada = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    entrada.current?.focus();
-  }, []);
+    if (enfocarBusqueda) entrada.current?.focus();
+  }, [enfocarBusqueda]);
   // La opción activa siempre a la vista al moverse con el teclado.
   useEffect(() => {
     lista.current?.querySelector<HTMLElement>('[data-activa=true]')?.scrollIntoView?.({ block: 'nearest' });
@@ -367,8 +373,8 @@ function Popover({ ancla, onCerrar, children }: { ancla: RefObject<HTMLButtonEle
   );
 }
 
-/** La hoja nunca baja de este alto (cabecera, buscador y ~3 filas). */
-const ALTO_MINIMO_HOJA = 240;
+/** La hoja crece con su contenido hasta esta parte del alto visible; a partir de ahí, scroll. */
+export const PROPORCION_ALTO_HOJA = 0.85;
 
 const SELECTOR_FOCO =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -382,28 +388,28 @@ function HojaCategorias({
   titulo,
   cerrar,
   onCerrar,
-  ancla,
   children,
 }: {
   titulo: string;
   cerrar: string;
   onCerrar: () => void;
-  ancla: RefObject<HTMLButtonElement | null>;
   children: ReactNode;
 }) {
-  // Alto: hasta el 65 % de la pantalla, sin tapar el disparador (el diálogo «Nuevo objetivo», con
-  // su título y el campo, sigue viéndose arriba, atenuado) y nunca menos de un mínimo usable.
-  const [alto] = useState(() => {
-    const abajo = ancla.current?.getBoundingClientRect().bottom ?? 0;
-    const libre = window.innerHeight - abajo - 8;
-    return Math.round(Math.max(Math.min(window.innerHeight * 0.65, libre), ALTO_MINIMO_HOJA));
-  });
+  // Alto según la pantalla, no según el panel de detrás: crece con el contenido hasta el 85 % del
+  // alto visible (con el teclado abierto, el de la zona que queda a la vista) y solo entonces hace
+  // scroll la lista. Con el teclado, la hoja se apoya en el borde de esa zona.
+  const visible = useZonaVisible();
+  const alto = Math.round(visible.alto * PROPORCION_ALTO_HOJA);
   const idTitulo = useId();
   const panel = useRef<HTMLDivElement>(null);
   const cerrarRef = useRef(onCerrar);
   useEffect(() => {
     cerrarRef.current = onCerrar;
   }, [onCerrar]);
+  // El foco entra en la hoja (no en el buscador: no se abre el teclado).
+  useEffect(() => {
+    panel.current?.focus();
+  }, []);
   // Escape y Tab, con un listener nativo en el panel: el evento no llega a document, donde la
   // Sheet del diálogo de detrás también escucha (cerraría el alta o le robaría el foco).
   useEffect(() => {
@@ -434,7 +440,10 @@ function HojaCategorias({
     return () => el.removeEventListener('keydown', atrapar);
   }, []);
   return createPortal(
-    <div className="fixed inset-0 z-[calc(var(--z-sheet)+1)] flex items-end justify-center">
+    <div
+      className="fixed inset-0 z-[calc(var(--z-sheet)+1)] flex items-end justify-center"
+      style={visible.teclado ? { top: visible.arriba, height: visible.alto, bottom: 'auto' } : undefined}
+    >
       <div className="absolute inset-0 bg-overlay" aria-hidden="true" onClick={onCerrar} />
       <div
         ref={panel}
@@ -442,8 +451,9 @@ function HojaCategorias({
         aria-modal="true"
         aria-labelledby={idTitulo}
         data-testid="hoja-categoria"
-        style={{ maxHeight: alto }}
-        className="relative flex w-full flex-col gap-3 rounded-t-3xl border border-borde bg-superficie px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-tarjeta"
+        tabIndex={-1}
+        style={alto > 0 ? { maxHeight: alto } : undefined}
+        className="relative flex w-full flex-col gap-3 rounded-t-3xl border border-borde bg-superficie px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-tarjeta focus:outline-none"
       >
         <span aria-hidden="true" className="mx-auto h-1 w-10 rounded-full bg-borde-fuerte" />
         <header className="relative flex min-h-11 items-center justify-center">

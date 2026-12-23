@@ -1063,7 +1063,9 @@ describe('PaginaInicio · objetivos en Inicio (hasta 3)', () => {
     await userEvent.click(disparador);
     const hoja = await screen.findByRole('dialog', { name: 'Elegir categoría' });
     const buscar = within(hoja).getByRole('combobox');
-    await waitFor(() => expect(buscar).toHaveFocus());
+    // Al abrir, el foco entra en la hoja y no en el buscador: en el móvil no se abre el teclado.
+    await waitFor(() => expect(hoja).toHaveFocus());
+    expect(buscar).not.toHaveFocus();
     await userEvent.type(buscar, 'FARMACIA');
     expect(within(hoja).getAllByRole('option').map((o) => o.textContent)).toEqual(['Salud y farmacia']);
     await userEvent.keyboard('{Enter}');
@@ -1371,6 +1373,22 @@ describe('TarjetaObjetivos · editar y eliminar', () => {
     expect(escrituras()[0]).toMatchObject({ delete: true, filtros: [['id', 'o1']] });
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await waitFor(() => expect(pedidasProgreso()).toBeGreaterThan(antes));
+  });
+
+  it('/objetivos también crea: «Añadir objetivo» → alta → insert', async () => {
+    escenario({ progreso: [], objetivos: [] });
+    pintarObjetivos();
+    await userEvent.click(await screen.findByRole('button', { name: 'Añadir objetivo' }));
+    const dialogo = await screen.findByRole('dialog', { name: 'Nuevo objetivo' });
+    await userEvent.type(within(dialogo).getByLabelText('Ahorro al mes'), '150');
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Guardar' }));
+    await waitFor(() =>
+      expect(sb.llamadas.find((l) => l.origen === 'objetivos' && l.insert)?.insert).toEqual({
+        tipo: 'ahorro_mensual',
+        categoria_id: null,
+        importe: '150.00',
+      }),
+    );
   });
 
   it('si falla al eliminar lo dice dentro del diálogo, que sigue abierto', async () => {

@@ -10,7 +10,7 @@ import { aceptadosDelMes } from '@/features/analisis/lib/analisisMes';
 import { mesEnFrase } from '@/features/analisis/lib/formato';
 import { rutaDeMes } from '@/features/analisis/lib/meses';
 import { useLocale } from '@/features/analisis/hooks/useLocale';
-import { Button, Card, Sheet } from '@/shared/ui';
+import { Button, CLASE_BOTON, CLASE_BOTONES, CLASE_TIRADOR, Card, Sheet } from '@/shared/ui';
 import { useInicioProgresoObjetivosQuery, type ProgresoObjetivo } from '../api/inicioApi';
 import { useTextosObjetivo } from '../hooks/useTextosObjetivo';
 import { restauracionScroll } from '../hooks/useVueltaAObjetivos';
@@ -74,11 +74,9 @@ function FormularioDialogo(props: { objetivo?: Parameters<typeof FormObjetivo>[0
 }
 
 /**
- * En móvil el diálogo del alta y de la edición va ARRIBA (no como hoja inferior, como Borrar): así
- * el selector de categoría abre su hoja abajo y el formulario sigue viéndose encima, atenuado (como
- * en la referencia), y el teclado no lo tapa. Desde sm, el modal centrado de siempre.
+ * En móvil, el alta y la edición se abren desde abajo como el resto de paneles (misma asa y
+ * botones apilados); con el teclado abierto, la hoja se ajusta a la zona visible (`Sheet`).
  */
-const CLASE_DIALOGO_FORMULARIO = 'max-sm:self-start max-sm:rounded-t-none max-sm:rounded-b-3xl max-sm:pt-[env(safe-area-inset-top)]';
 
 /** Título del diálogo: icono de etiqueta en acento y «Nuevo objetivo» / «Editar objetivo». */
 function TituloDialogo({ texto }: { texto: string }) {
@@ -347,7 +345,7 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
         abierto={formAbierto}
         onCerrar={cerrarAlta}
         titulo={<TituloDialogo texto={t('form.titulo')} />}
-        className={CLASE_DIALOGO_FORMULARIO}
+        className={CLASE_TIRADOR}
       >
         {formAbierto && <FormularioDialogo onHecho={cerrarAlta} onCancelar={cerrarAlta} />}
       </Sheet>
@@ -356,7 +354,7 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
         abierto={editando !== null}
         onCerrar={() => setEditando(null)}
         titulo={<TituloDialogo texto={t('form.tituloEditar')} />}
-        className={CLASE_DIALOGO_FORMULARIO}
+        className={CLASE_TIRADOR}
       >
         {/* Al abrir el objetivo: su progreso, estado y la frase de detalle (en Inicio no se ven en la fila). */}
         {editando !== null && (
@@ -391,7 +389,7 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
             <Button
               variante="fantasma"
               anchoCompleto
-              className="text-negativo"
+              className="font-semibold text-negativo! hover:bg-negativo-suave"
               onClick={() => {
                 const o = editando;
                 setEditando(null);
@@ -404,7 +402,12 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
         )}
       </Sheet>
 
-      <Sheet abierto={eliminando !== null} onCerrar={() => setEliminando(null)} titulo={t('objetivos.eliminarTitulo')}>
+      <Sheet
+        abierto={eliminando !== null}
+        onCerrar={() => setEliminando(null)}
+        titulo={t('objetivos.eliminarTitulo')}
+        className={CLASE_TIRADOR}
+      >
         {eliminando !== null && (
           <div className="flex flex-col gap-4">
             <p className="text-sm text-texto">{t('objetivos.eliminarConfirmar', { objetivo: nombre(eliminando) })}</p>
@@ -413,14 +416,13 @@ export function TarjetaObjetivos({ hoy, limite }: Props) {
                 {errorEliminar}
               </p>
             )}
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button variante="secundario" anchoCompleto className="sm:w-auto" onClick={() => setEliminando(null)}>
+            <div className={CLASE_BOTONES}>
+              <Button variante="secundario" className={CLASE_BOTON} onClick={() => setEliminando(null)}>
                 {tc('accion.cancelar')}
               </Button>
               <Button
                 variante="peligro"
-                anchoCompleto
-                className="sm:w-auto"
+                className={CLASE_BOTON}
                 cargando={estadoEliminar.isLoading}
                 onClick={() => void eliminar(eliminando)}
               >

@@ -117,7 +117,7 @@ describe('máximo 5 bancos abiertos', () => {
   });
 
   it('entidad solo admite el catálogo y color solo #rrggbb', async () => {
-    await expect(db.query(`insert into cuentas (user_id, nombre, entidad) values ($1, 'N26', 'n26')`, [u]))
+    await expect(db.query(`insert into cuentas (user_id, nombre, entidad) values ($1, 'Banco Inventado', 'banco_inventado')`, [u]))
       .rejects.toThrow(/check/);
     await expect(db.query(`insert into cuentas (user_id, nombre, color) values ($1, 'Rara', 'red;}')`, [u]))
       .rejects.toThrow(/check/);
@@ -179,7 +179,7 @@ describe('completar_onboarding', () => {
     ['más de 5 bancos', 'es', seisBancos, '0', /entre 1 y 5/],
     ['bancos que no son un array', 'es', bancoBbva, '0', /entre 1 y 5/],
     ['un banco que no es un objeto', 'es', ['bbva'], '0', /debe ser un objeto/],
-    ['entidad fuera del catálogo', 'es', [{ ...bancoBbva, entidad: 'n26' }], '0', /no reconocido/],
+    ['entidad fuera del catálogo', 'es', [{ ...bancoBbva, entidad: 'banco_inventado' }], '0', /no reconocido/],
     ['banco propio sin nombre', 'es', [{ entidad: null, nombre: '  ', color: null, saldo: '1' }], '0', /nombre del banco/],
     ['saldo con letras', 'es', [{ ...bancoBbva, saldo: 'mil' }], '0', /Saldo no válido/],
     ['saldo vacío', 'es', [{ ...bancoBbva, saldo: '' }], '0', /Saldo no válido/],
@@ -230,7 +230,7 @@ describe('crear_banco', () => {
   it('valida saldo y entidad, y respeta el límite de 5 bancos', async () => {
     await expect(crearBanco('bbva', null, null, '')).rejects.toThrow(/Saldo no válido/);
     await expect(crearBanco('bbva', null, null, null)).rejects.toThrow(/Saldo no válido/);
-    await expect(crearBanco('n26', null, null, '1')).rejects.toThrow(/no reconocido/);
+    await expect(crearBanco('banco_inventado', null, null, '1')).rejects.toThrow(/no reconocido/);
     for (const e of ['bbva', 'ing', 'revolut', 'openbank', 'unicaja']) await crearBanco(e, null, null, '0');
     await expect(crearBanco('bankinter', null, null, '0')).rejects.toThrow(/5 bancos abiertos/);
   });

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type Ref } from 'react';
 import { Check, Plus, Search } from 'lucide-react';
 import { useT } from '@/shared/i18n';
 import { ENTIDADES, NOMBRE_ENTIDAD, type Entidad } from '@/shared/lib/bancos';
@@ -81,7 +81,6 @@ const clasesTarjeta = (activa: boolean) =>
  */
 export function SelectorBanco({ excluir = [], nombresOcupados = [], valor, onCambio, buscador = false }: PropsSelectorBanco) {
   const t = useT('onboarding');
-  const idColor = useId();
   const [otroAbierto, setOtroAbierto] = useState(valor !== null && valor.entidad === null);
   const [nombre, setNombre] = useState(valor !== null && valor.entidad === null ? valor.nombre : '');
   const [color, setColor] = useState<string>(
@@ -93,7 +92,6 @@ export function SelectorBanco({ excluir = [], nombresOcupados = [], valor, onCam
   const [busqueda, setBusqueda] = useState('');
   const refNombre = useRef<HTMLInputElement>(null);
   const enfocarNombre = useRef(false);
-  const refColores = useRef<(HTMLButtonElement | null)[]>([]);
 
   useEffect(() => {
     if (otroAbierto && enfocarNombre.current) {
@@ -137,18 +135,6 @@ export function SelectorBanco({ excluir = [], nombresOcupados = [], valor, onCam
   const cambiarColor = (c: string) => {
     setColor(c);
     emitirOtro(nombre, c);
-  };
-
-  const moverColor = (e: KeyboardEvent<HTMLButtonElement>, indice: number) => {
-    const delta =
-      e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
-    if (delta === 0) return;
-    e.preventDefault();
-    const siguiente = (indice + delta + COLORES_BANCO.length) % COLORES_BANCO.length;
-    const opcion = COLORES_BANCO[siguiente];
-    if (!opcion) return;
-    cambiarColor(opcion.valor);
-    refColores.current[siguiente]?.focus();
   };
 
   const mensajeNombre =
@@ -210,57 +196,98 @@ export function SelectorBanco({ excluir = [], nombresOcupados = [], valor, onCam
       </div>
 
       {otroAbierto && (
-        <fieldset className="flex flex-col gap-4 rounded-2xl border border-borde bg-superficie p-4">
-          <legend className="sr-only">{t('selector.otroTitulo')}</legend>
-          <div className="flex items-end gap-3">
-            <BankLogo entidad={null} nombre={nombre.trim() === '' ? '?' : nombre} color={color} className="mb-0.5" />
-            <Input
-              ref={refNombre}
-              className="flex-1"
-              label={t('selector.nombre')}
-              value={nombre}
-              maxLength={60}
-              autoComplete="off"
-              onChange={(e) => cambiarNombre(e.target.value)}
-              onBlur={() => setTocado(true)}
-              error={mensajeNombre}
-            />
-          </div>
-          <div className="flex flex-col gap-2">
-            <span id={idColor} className="text-sm font-medium text-texto">
-              {t('selector.color')}
-            </span>
-            <div role="radiogroup" aria-labelledby={idColor} className="flex flex-wrap gap-2">
-              {COLORES_BANCO.map((opcion, i) => {
-                const activo = opcion.valor === color;
-                return (
-                  <button
-                    key={opcion.id}
-                    ref={(el) => {
-                      refColores.current[i] = el;
-                    }}
-                    type="button"
-                    role="radio"
-                    aria-checked={activo}
-                    aria-label={t(`color.${opcion.id}`)}
-                    tabIndex={activo ? 0 : -1}
-                    onClick={() => cambiarColor(opcion.valor)}
-                    onKeyDown={(e) => moverColor(e, i)}
-                    className={cx(
-                      'inline-flex size-9 items-center justify-center rounded-full border-2 text-white transition-transform',
-                      'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento',
-                      activo ? 'scale-110 border-texto' : 'border-transparent',
-                    )}
-                    style={{ backgroundColor: opcion.valor }}
-                  >
-                    {activo && <Check aria-hidden="true" className="size-4" />}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </fieldset>
+        <CamposOtroBanco
+          refNombre={refNombre}
+          nombre={nombre}
+          color={color}
+          error={mensajeNombre}
+          onNombre={cambiarNombre}
+          onColor={cambiarColor}
+          onBlurNombre={() => setTocado(true)}
+        />
       )}
     </div>
+  );
+}
+
+interface PropsCamposOtro {
+  refNombre?: Ref<HTMLInputElement>;
+  nombre: string;
+  color: string;
+  error?: string | undefined;
+  onNombre: (nombre: string) => void;
+  onColor: (color: string) => void;
+  onBlurNombre?: () => void;
+}
+
+/** Nombre y color de un banco «Otro» (lo usan este selector y el alta de Configuración). */
+export function CamposOtroBanco({ refNombre, nombre, color, error, onNombre, onColor, onBlurNombre }: PropsCamposOtro) {
+  const t = useT('onboarding');
+  const idColor = useId();
+  const refColores = useRef<(HTMLButtonElement | null)[]>([]);
+
+  const moverColor = (e: KeyboardEvent<HTMLButtonElement>, indice: number) => {
+    const delta =
+      e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+    if (delta === 0) return;
+    e.preventDefault();
+    const siguiente = (indice + delta + COLORES_BANCO.length) % COLORES_BANCO.length;
+    const opcion = COLORES_BANCO[siguiente];
+    if (!opcion) return;
+    onColor(opcion.valor);
+    refColores.current[siguiente]?.focus();
+  };
+
+  return (
+    <fieldset className="flex flex-col gap-4 rounded-2xl border border-borde bg-superficie p-4">
+      <legend className="sr-only">{t('selector.otroTitulo')}</legend>
+      <div className="flex items-end gap-3">
+        <BankLogo entidad={null} nombre={nombre.trim() === '' ? '?' : nombre} color={color} className="mb-0.5" />
+        <Input
+          {...(refNombre ? { ref: refNombre } : {})}
+          className="flex-1"
+          label={t('selector.nombre')}
+          value={nombre}
+          maxLength={60}
+          autoComplete="off"
+          onChange={(e) => onNombre(e.target.value)}
+          onBlur={() => onBlurNombre?.()}
+          error={error}
+        />
+      </div>
+      <div className="flex flex-col gap-2">
+        <span id={idColor} className="text-sm font-medium text-texto">
+          {t('selector.color')}
+        </span>
+        <div role="radiogroup" aria-labelledby={idColor} className="flex flex-wrap gap-2">
+          {COLORES_BANCO.map((opcion, i) => {
+            const activo = opcion.valor === color;
+            return (
+              <button
+                key={opcion.id}
+                ref={(el) => {
+                  refColores.current[i] = el;
+                }}
+                type="button"
+                role="radio"
+                aria-checked={activo}
+                aria-label={t(`color.${opcion.id}`)}
+                tabIndex={activo ? 0 : -1}
+                onClick={() => onColor(opcion.valor)}
+                onKeyDown={(e) => moverColor(e, i)}
+                className={cx(
+                  'inline-flex size-9 items-center justify-center rounded-full border-2 text-white transition-transform',
+                  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento',
+                  activo ? 'scale-110 border-texto' : 'border-transparent',
+                )}
+                style={{ backgroundColor: opcion.valor }}
+              >
+                {activo && <Check aria-hidden="true" className="size-4" />}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </fieldset>
   );
 }

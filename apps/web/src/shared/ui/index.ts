@@ -19,3 +19,4 @@ export { Select, type SelectProps } from './Select';
 export { Sheet } from './Sheet';
 export { PantallaCarga, Spinner } from './Spinner';
 export { StatCard, type Tendencia, type TonoStat, type VariacionStat } from './StatCard';
+export { CLASE_BOTON, CLASE_BOTONES, CLASE_PIE_FIJO, CLASE_TIRADOR } from './hoja';

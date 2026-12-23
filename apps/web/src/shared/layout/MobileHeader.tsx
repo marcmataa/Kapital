@@ -19,6 +19,7 @@ export function MobileHeader({ className }: { className?: string }) {
   const enConfiguracion = pathname === '/configuracion' || pathname.startsWith('/configuracion/');
   return (
     <header
+      data-barra-fija="arriba"
       className={cx(
         'fixed inset-x-0 top-0 z-(--z-nav) border-b border-borde bg-nav',
         'pt-[env(safe-area-inset-top)] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]',

@@ -1,21 +1,31 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
 import toast from 'react-hot-toast';
+import { Lock, Pencil, Star } from 'lucide-react';
 import type { Cuenta } from '@/shared/api/catalogos';
+import { useNombreCuenta } from '@/shared/hooks/useNombreCuenta';
 import { useIdioma, useT } from '@/shared/i18n';
 import { compararImportes, formatearEuros } from '@/shared/lib/dinero';
 import { formatearFecha } from '@/shared/lib/fechas';
-import { Badge, BankLogo, Button, Sheet, clasesBoton } from '@/shared/ui';
-import { useConfigCerrarBancoMutation, useConfigHacerPrincipalMutation } from '../api/configuracionApi';
+import { BankLogo, Button, Select, Sheet } from '@/shared/ui';
+import {
+  useConfigCerrarBancoConTraspasoMutation,
+  useConfigCerrarBancoMutation,
+  useConfigHacerPrincipalMutation,
+} from '../api/configuracionApi';
 import { claveError } from '../api/errores';
 import { useHoyUsuario } from '@/shared/hooks/useHoyUsuario';
 import { AlertaError } from './AlertaError';
-import { rutaAjuste } from './rutas';
+import { FilaAccion } from './FilaAccion';
+import { CLASE_TIRADOR } from './hoja';
 
 interface Props {
   cuenta: Cuenta;
   /** Número de bancos abiertos (incluido este). */
   abiertos: number;
+  /** Todas las cuentas: las abiertas (salvo esta) pueden recibir el saldo al cerrar. */
+  cuentas: readonly Cuenta[];
+  /** Abre el ajuste por saldo real de esta cuenta. */
+  onAjustar: () => void;
   onCerrar: () => void;
 }
 
@@ -24,21 +34,34 @@ export function valeCero(valor: string | null): boolean {
   return valor !== null && compararImportes(valor, '0') === 0;
 }
 
-/** Detalle de un banco abierto: hacerlo principal o cerrarlo (solo con saldo 0). */
-export function SheetBanco({ cuenta, abiertos, onCerrar }: Props) {
+/** Valor absoluto de un importe en texto ('-20.00' → '20.00'), sin pasar por float. */
+const sinSigno = (importe: string) => importe.replace(/^-/, '');
+
+/**
+ * Detalle de un banco abierto: ajustar saldo, hacerlo principal y cerrarlo. Con saldo, el cierre
+ * traspasa lo que queda a otra cuenta y cierra en una sola operación (`cerrar_banco`).
+ */
+export function SheetBanco({ cuenta, abiertos, cuentas, onAjustar, onCerrar }: Props) {
   const t = useT('configuracion');
   const { locale } = useIdioma();
+  const nombreDe = useNombreCuenta();
   const { hoy } = useHoyUsuario();
-  const [confirmando, setConfirmando] = useState(false);
+  const [cerrando, setCerrando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hacerPrincipal, estadoPrincipal] = useConfigHacerPrincipalMutation();
   const [cerrar, estadoCierre] = useConfigCerrarBancoMutation();
+  const [cerrarConTraspaso, estadoTraspaso] = useConfigCerrarBancoConTraspasoMutation();
+
+  const destinos = cuentas.filter((c) => c.fecha_cierre === null && c.id !== cuenta.id && c.tipo !== 'pasivo');
+  const [destino, setDestino] = useState(destinos[0]?.id ?? '');
 
   const esPrincipal = cuenta.es_principal;
   const cero = valeCero(cuenta.valor);
   // El principal solo se cierra si es el único banco abierto (si no, el atajo se queda sin principal).
   const bloqueadoPorPrincipal = esPrincipal && abiertos > 1;
-  const sePuedeCerrar = cero && !bloqueadoPorPrincipal;
+  const sinDestino = !cero && destinos.length === 0;
+  const importe = cuenta.valor === null ? '' : formatearEuros(sinSigno(cuenta.valor), locale);
+  const idCierre = `cierre-${cuenta.id}`;
 
   const marcarPrincipal = async () => {
     setError(null);
@@ -54,90 +77,124 @@ export function SheetBanco({ cuenta, abiertos, onCerrar }: Props) {
   const confirmarCierre = async () => {
     setError(null);
     try {
-      await cerrar({ id: cuenta.id, fecha: hoy }).unwrap();
+      if (cero) {
+        await cerrar({ id: cuenta.id, fecha: hoy }).unwrap();
+      } else {
+        await cerrarConTraspaso({
+          id: cuenta.id,
+          destino,
+          concepto: t('bancos.conceptoCierre', { nombre: cuenta.nombre }),
+        }).unwrap();
+      }
       toast.success(t('bancos.cerradoHecho', { nombre: cuenta.nombre }));
       onCerrar();
     } catch (e) {
-      setError(t(claveError(e, { '23514': 'bancos.cerrarError' })));
+      setError(t(claveError(e, { '23514': 'bancos.cerrarError', '22023': 'bancos.cerrarError' })));
     }
   };
 
+  const textoCierre = bloqueadoPorPrincipal
+    ? t('bancos.cerrarPrincipal')
+    : cero
+      ? t('bancos.cerrarAyuda')
+      : sinDestino
+        ? t('bancos.cerrarSinDestino')
+        : t('bancos.cerrarQuedan', { importe });
+
   return (
-    <Sheet abierto onCerrar={onCerrar} titulo={cuenta.nombre}>
+    <Sheet abierto onCerrar={onCerrar} titulo={cuenta.nombre} className={CLASE_TIRADOR}>
       <div className="flex flex-col gap-5">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-col items-center gap-1 text-center">
           <BankLogo entidad={cuenta.entidad} nombre={cuenta.nombre} color={cuenta.color} tamano="lg" />
-          <div className="min-w-0 flex-1">
-            <p className="text-sm text-apagado">{t('bancos.valorHoy')}</p>
-            <p className="text-2xl font-semibold text-texto tabular-nums">
-              {cuenta.valor === null ? t('bancos.sinValor') : formatearEuros(cuenta.valor, locale)}
-            </p>
-            <p className="text-sm text-apagado">
-              {t('bancos.desde', { fecha: formatearFecha(cuenta.fecha_inicial, locale, 'corta') })}
-            </p>
-          </div>
+          <p className="sr-only">{t('bancos.valorHoy')}</p>
+          <p className="mt-2 text-3xl font-bold text-texto tabular-nums">
+            {cuenta.valor === null ? t('bancos.sinValor') : formatearEuros(cuenta.valor, locale)}
+          </p>
+          <p className="text-sm text-apagado">
+            {t('bancos.desdeEl', { fecha: formatearFecha(cuenta.fecha_inicial, locale, 'corta') })}
+          </p>
         </div>
 
-        <section className="flex flex-col gap-2 border-t border-borde pt-4">
-          {esPrincipal ? (
-            <p className="flex items-center gap-2 text-sm text-texto">
-              <Badge tono="acento">{t('bancos.principal')}</Badge>
-              {t('bancos.esPrincipal')}
-            </p>
-          ) : (
-            <>
-              <Button
-                variante="secundario"
-                onClick={() => void marcarPrincipal()}
-                cargando={estadoPrincipal.isLoading}
-                className="self-start"
-              >
-                {t('bancos.hacerPrincipal')}
-              </Button>
-              <p className="text-xs text-apagado">{t('bancos.hacerPrincipalAyuda')}</p>
-            </>
-          )}
-        </section>
-
-        <section className="flex flex-col gap-2 border-t border-borde pt-4">
-          {confirmando ? (
-            <>
+        {cerrando ? (
+          <section aria-label={t('bancos.cerrar')} className="flex flex-col gap-3">
+            {cero ? (
               <p className="text-sm text-texto">{t('bancos.cerrarConfirmar', { nombre: cuenta.nombre })}</p>
-              <div className="flex flex-wrap gap-2">
-                <Button variante="peligro" onClick={() => void confirmarCierre()} cargando={estadoCierre.isLoading}>
-                  {t('bancos.cerrarSi')}
-                </Button>
-                <Button variante="secundario" onClick={() => setConfirmando(false)}>
-                  {t('accion.cancelar')}
-                </Button>
-              </div>
-            </>
-          ) : (
-            <>
+            ) : (
+              <>
+                <Select label={t('bancos.cerrarDestino')} value={destino} onChange={(e) => setDestino(e.target.value)}>
+                  {destinos.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {nombreDe(c)}
+                    </option>
+                  ))}
+                </Select>
+                <p className="text-sm text-texto">
+                  {t('bancos.cerrarTraspasoConfirmar', {
+                    importe,
+                    destino: nombreDe(destinos.find((c) => c.id === destino) ?? { nombre: '' }),
+                    nombre: cuenta.nombre,
+                  })}
+                </p>
+              </>
+            )}
+            <div className="flex flex-col gap-2">
               <Button
-                variante="secundario"
-                className="self-start"
-                disabled={!sePuedeCerrar}
-                aria-describedby={`cierre-${cuenta.id}`}
-                onClick={() => setConfirmando(true)}
+                variante="peligro"
+                className="w-full"
+                onClick={() => void confirmarCierre()}
+                cargando={estadoCierre.isLoading || estadoTraspaso.isLoading}
+                disabled={!cero && destino === ''}
               >
-                {t('bancos.cerrar')}
+                {cero ? t('bancos.cerrarSi') : t('bancos.cerrarTraspasoSi')}
               </Button>
-              <p id={`cierre-${cuenta.id}`} className="text-xs text-apagado">
-                {bloqueadoPorPrincipal
-                  ? t('bancos.cerrarPrincipal')
-                  : cero
-                    ? t('bancos.cerrarAyuda')
-                    : t('bancos.cerrarNoCero')}
-              </p>
-              {!cero && (
-                <Link to={rutaAjuste(cuenta.id)} className={clasesBoton('fantasma', 'sm') + ' self-start text-enlace'}>
-                  {t('bancos.hacerAjuste')}
-                </Link>
+              <Button variante="secundario" className="w-full" onClick={() => setCerrando(false)}>
+                {t('accion.cancelar')}
+              </Button>
+            </div>
+          </section>
+        ) : (
+          <>
+            <div className="divide-y divide-borde overflow-hidden rounded-2xl border border-borde">
+              <FilaAccion
+                icono={<Pencil className="size-5" />}
+                titulo={t('bancos.ajustarSaldo')}
+                texto={t('bancos.ajustarSaldoAyuda')}
+                onClick={onAjustar}
+              />
+              {esPrincipal ? (
+                <div className="flex min-h-14 items-center gap-3 px-4 py-3">
+                  <Star aria-hidden="true" className="size-5 shrink-0 text-acento" />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="font-semibold text-texto">{t('bancos.principal')}</span>
+                    <span className="text-sm text-apagado">{t('bancos.esPrincipal')}</span>
+                  </span>
+                </div>
+              ) : (
+                <FilaAccion
+                  icono={<Star className="size-5" />}
+                  titulo={t('bancos.hacerPrincipal')}
+                  texto={t('bancos.hacerPrincipalAyuda')}
+                  deshabilitada={estadoPrincipal.isLoading}
+                  onClick={() => void marcarPrincipal()}
+                />
               )}
-            </>
-          )}
-        </section>
+            </div>
+            <div className="overflow-hidden rounded-2xl border border-borde">
+              <FilaAccion
+                icono={<Lock className="size-5" />}
+                titulo={t('bancos.cerrar')}
+                texto={textoCierre}
+                peligro
+                deshabilitada={bloqueadoPorPrincipal || sinDestino}
+                describedBy={idCierre}
+                onClick={() => {
+                  setError(null);
+                  setCerrando(true);
+                }}
+              />
+            </div>
+          </>
+        )}
 
         <AlertaError mensaje={error} />
       </div>

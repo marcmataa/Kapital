@@ -36,6 +36,7 @@ export function BottomNav({ className }: { className?: string }) {
 
   return (
     <nav
+      data-barra-fija="abajo"
       aria-label={t('nav.principal')}
       className={cx(
         'fixed inset-x-0 bottom-0 z-(--z-nav) border-t border-borde bg-nav/95 backdrop-blur',

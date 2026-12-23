@@ -8,9 +8,12 @@ import { Button, Input, Sheet } from '@/shared/ui';
 import { claveError } from '../api/errores';
 import { crearToken } from '../api/tokens';
 import { AlertaError } from './AlertaError';
+import { CLASE_BOTON, CLASE_BOTONES, CLASE_TIRADOR } from './hoja';
 
 interface Props {
   onCerrar: () => void;
+  /** Título del panel de alta (móvil: «Conectar un iPhone»); por defecto, «Crear token». */
+  titulo?: string;
 }
 
 /**
@@ -18,7 +21,7 @@ interface Props {
  * borra al cerrarlo y el componente se desmonta (quien lo usa lo monta solo mientras está
  * abierto). No pasa por la caché de RTK Query ni se registra en ningún log.
  */
-export function DialogoCrearToken({ onCerrar }: Props) {
+export function DialogoCrearToken({ onCerrar, titulo }: Props) {
   const t = useT('configuracion');
   const dispatch = useDispatch<AppDispatch>();
   const idForm = useId();
@@ -64,9 +67,12 @@ export function DialogoCrearToken({ onCerrar }: Props) {
         abierto
         onCerrar={cerrar}
         titulo={t('atajo.tokenTitulo')}
+        className={CLASE_TIRADOR}
         pie={
-          <div className="flex justify-end">
-            <Button onClick={cerrar}>{t('atajo.hecho')}</Button>
+          <div className={CLASE_BOTONES}>
+            <Button className={CLASE_BOTON} onClick={cerrar}>
+              {t('atajo.hecho')}
+            </Button>
           </div>
         }
       >
@@ -102,13 +108,14 @@ export function DialogoCrearToken({ onCerrar }: Props) {
     <Sheet
       abierto
       onCerrar={cerrar}
-      titulo={t('atajo.crear')}
+      titulo={titulo ?? t('atajo.crear')}
+      className={CLASE_TIRADOR}
       pie={
-        <div className="flex justify-end gap-2">
-          <Button variante="secundario" onClick={cerrar}>
+        <div className={CLASE_BOTONES}>
+          <Button variante="secundario" className={CLASE_BOTON} onClick={cerrar}>
             {t('accion.cancelar')}
           </Button>
-          <Button type="submit" form={idForm} cargando={cargando}>
+          <Button type="submit" form={idForm} className={CLASE_BOTON} cargando={cargando}>
             {t('atajo.generar')}
           </Button>
         </div>

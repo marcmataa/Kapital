@@ -80,6 +80,7 @@ export default {
   'categoria.deporte': 'Esport',
   'categoria.ropa': 'Roba',
   'cuenta.efectivo': 'Efectiu',
+  'cuenta.cerrada': '{nombre} (tancat {fecha})',
   'ahorro.sinIngresos': 'Sense ingressos aquest mes: l’estalvi no es pot calcular.',
   'ahorro.fueraDeRango': 'Encara no hi ha prou ingressos aquest mes per calcular l’estalvi.',
   'ahorro.fueraDeRangoCerrado': 'Els ingressos del mes no van ser suficients per calcular l’estalvi.',

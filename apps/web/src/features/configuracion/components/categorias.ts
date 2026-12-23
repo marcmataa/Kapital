@@ -23,8 +23,15 @@ export function deTipo(categorias: readonly Categoria[], tipo: Categoria['tipo']
  * Vacío si no se puede mover.
  */
 export function reordenar(lista: readonly Categoria[], indice: number, delta: -1 | 1): { id: string; orden: number }[] {
-  const destino = indice + delta;
-  if (indice < 0 || destino < 0 || destino >= lista.length) return [];
+  return moverA(lista, indice, indice + delta);
+}
+
+/**
+ * Como `reordenar`, pero a cualquier posición (`destino`): la usa el arrastre. Vacío si no se
+ * puede mover o si se suelta en el mismo sitio.
+ */
+export function moverA(lista: readonly Categoria[], indice: number, destino: number): { id: string; orden: number }[] {
+  if (indice < 0 || indice >= lista.length || destino < 0 || destino >= lista.length || destino === indice) return [];
   const huecos = lista.map((c) => c.orden);
   const distintos = new Set(huecos).size === huecos.length;
   const nueva = [...lista];

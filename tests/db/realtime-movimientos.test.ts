@@ -48,6 +48,6 @@ describe('realtime de movimientos', () => {
   });
 
   it('está registrada en orden (justo antes de 20261212000001_filtro_varios_tipos)', () => {
-    expect(MIGRACIONES.at(-2)).toBe(MIGRACION_REALTIME_MOVIMIENTOS);
+    expect(MIGRACIONES.at(-5)).toBe(MIGRACION_REALTIME_MOVIMIENTOS);
   });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { ArrowLeft, Check } from 'lucide-react';
 import type { Categoria } from '@/shared/api/catalogos';
 import { useNombreCategoria } from '@/shared/hooks/useNombreCategoria';
@@ -22,6 +22,7 @@ import { claveError } from '../api/errores';
 import { COLORES_CATEGORIA, NOMBRE_MAXIMO, esquemaCategoria } from '../schemas/categoria';
 import { AlertaError } from './AlertaError';
 import { esProtegida } from './categorias';
+import { CLASE_BOTON, CLASE_BOTONES, CLASE_PIE_FIJO } from './hoja';
 
 interface Props {
   tipo: Categoria['tipo'];
@@ -33,6 +34,10 @@ interface Props {
   onCancelar: () => void;
   /** Avisa al diálogo cuando se abre o cierra la lista de iconos (para ocultar su «Volver a la lista»). */
   onEligiendoIcono?: (eligiendo: boolean) => void;
+  /** Contenido tras los campos y antes de los botones (en el móvil, «Archivar»). */
+  extra?: ReactNode;
+  /** Móvil: botones apilados (Guardar arriba) y fijos abajo, siempre visibles al desplazar. */
+  pieFijo?: boolean;
 }
 
 type Errores = Partial<Record<'nombre', string>>;
@@ -172,7 +177,7 @@ function SelectorIcono({
 }
 
 /** Alta o edición de una categoría: nombre, color (muestras accesibles) e icono del catálogo. */
-export function FormCategoria({ tipo, categoria, ordenNueva, onHecho, onCancelar, onEligiendoIcono }: Props) {
+export function FormCategoria({ tipo, categoria, ordenNueva, onHecho, onCancelar, onEligiendoIcono, extra, pieFijo = false }: Props) {
   const t = useT('configuracion');
   const nombreCategoria = useNombreCategoria();
   const idColor = useId();
@@ -342,11 +347,20 @@ export function FormCategoria({ tipo, categoria, ordenNueva, onHecho, onCancelar
 
       <AlertaError mensaje={errorEnvio} />
 
-      <div className="flex justify-end gap-2">
-        <Button variante="secundario" onClick={onCancelar}>
+      {extra}
+
+      <div
+        {...(pieFijo ? { 'data-pie-formulario': '' } : {})}
+        className={pieFijo ? cx(CLASE_PIE_FIJO, CLASE_BOTONES) : 'flex justify-end gap-2'}
+      >
+        <Button variante="secundario" className={pieFijo ? CLASE_BOTON : undefined} onClick={onCancelar}>
           {t('accion.cancelar')}
         </Button>
-        <Button type="submit" cargando={estadoCrear.isLoading || estadoActualizar.isLoading}>
+        <Button
+          type="submit"
+          className={pieFijo ? CLASE_BOTON : undefined}
+          cargando={estadoCrear.isLoading || estadoActualizar.isLoading}
+        >
           {t('accion.guardar')}
         </Button>
       </div>

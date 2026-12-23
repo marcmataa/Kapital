@@ -1,6 +1,8 @@
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { iniciales } from '@/shared/lib/bancos';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { ENTIDADES, LOGO_PNG, iniciales } from '@/shared/lib/bancos';
 import { renderConApp } from '@/test/render';
 import { BankLogo, colorTextoSobre } from './BankLogo';
 
@@ -19,6 +21,39 @@ describe('BankLogo', () => {
     expect(logo.tagName).toBe('SPAN');
     expect(logo).toHaveTextContent('TR');
     expect(logo).toHaveStyle({ backgroundColor: '#111111', color: '#ffffff' });
+  });
+
+  it('las 33 entidades del catálogo tienen su logo en public/bancos', () => {
+    expect(ENTIDADES).toHaveLength(33);
+    const sinFichero = ENTIDADES.filter(
+      (e) => !existsSync(resolve(import.meta.dirname, '../../../public/bancos', `${e}.${LOGO_PNG.has(e) ? 'png' : 'svg'}`)),
+    );
+    expect(sinFichero).toEqual([]);
+  });
+
+  it('PayPal → su PNG, a sangre como baldosa propia', () => {
+    renderConApp(<BankLogo entidad="paypal" nombre="PayPal" />);
+    const logo = screen.getByRole('img', { name: 'Logo de PayPal' });
+    expect(logo).toHaveAttribute('src', '/bancos/paypal.png');
+    expect(logo).toHaveClass('object-cover');
+  });
+
+  it('si el logo de una entidad del catálogo no carga → iniciales sobre gris neutro', () => {
+    renderConApp(<BankLogo entidad="paypal" nombre="PayPal" />);
+    fireEvent.error(screen.getByRole('img', { name: 'Logo de PayPal' }));
+    const logo = screen.getByRole('img', { name: 'Logo de PayPal' });
+    expect(logo.tagName).toBe('SPAN');
+    expect(logo).toHaveStyle({ backgroundColor: '#6b7280' });
+  });
+
+  it('entidad con icono oficial en PNG (LOGO_PNG) → /bancos/<entidad>.png', () => {
+    renderConApp(<BankLogo entidad="n26" nombre="N26" />);
+    expect(screen.getByRole('img', { name: 'Logo de N26' })).toHaveAttribute('src', '/bancos/n26.png');
+  });
+
+  it('entidad nueva con logo oficial → su SVG local', () => {
+    renderConApp(<BankLogo entidad="ibercaja" nombre="Ibercaja" />);
+    expect(screen.getByRole('img', { name: 'Logo de Ibercaja' })).toHaveAttribute('src', '/bancos/ibercaja.svg');
   });
 
   it('banco «Otro» (entidad null) → iniciales con su color', () => {

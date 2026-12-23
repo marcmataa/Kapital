@@ -19,6 +19,12 @@ interface Props {
   onCancelar: () => void;
   /** Avisa al cambiar de cuenta en el selector (la hoja de Configuración actualiza su título). */
   onCambioCuenta?: (id: string) => void;
+  /** Sin selector de cuenta: se ajusta solo `cuentaInicial` (el efectivo desde Configuración). */
+  cuentaFija?: boolean;
+  /** Pregunta del saldo en vez de «¿Cuánto tienes ahora en {cuenta}?». */
+  pregunta?: string;
+  /** Ayuda bajo el saldo en vez de la general (que habla del banco). */
+  ayuda?: string;
 }
 
 const ESPERA_CALCULO_MS = 350;
@@ -34,7 +40,16 @@ export function cuentaAjustable(c: Cuenta | undefined): c is Cuenta {
  * (`calcular_ajuste`) y crea el ajuste (`crear_ajuste`). La web no resta importes: solo muestra
  * lo que devuelve SQL antes de guardar. Si la diferencia es 0, no hay nada que guardar.
  */
-export function AjusteSaldoReal({ cuentas, cuentaInicial, onGuardado, onCancelar, onCambioCuenta }: Props) {
+export function AjusteSaldoReal({
+  cuentas,
+  cuentaInicial,
+  onGuardado,
+  onCancelar,
+  onCambioCuenta,
+  cuentaFija = false,
+  pregunta,
+  ayuda,
+}: Props) {
   const t = useT('movimientos');
   const { locale } = useIdioma();
   const nombreCuenta = useNombreCuenta();
@@ -75,6 +90,9 @@ export function AjusteSaldoReal({ cuentas, cuentaInicial, onGuardado, onCancelar
       : { cuenta: cuentaId, saldoReal: saldoPedido ?? '', tipoSaldo: tipoPedido },
     { skip: saldoPedido === null || saldoPedido !== saldo || cuentaId === '' },
   );
+  // Saldo en Kapital desde el principio, antes de escribir: el mismo cálculo de la base con un
+  // saldo real de 0 devuelve `saldo_app` (la web sigue sin restar nada).
+  const base = useMovimientosCalcularAjusteQuery({ cuenta: cuentaId, saldoReal: '0' }, { skip: cuentaId === '' });
   // currentData: el resultado de ESTOS argumentos (al cambiar deuda ↔ a favor no se enseña el anterior).
   const resultado = saldo !== null && saldoPedido === saldo ? calculo.currentData : undefined;
   const cuadra = resultado?.diferencia === '0.00';
@@ -128,7 +146,17 @@ export function AjusteSaldoReal({ cuentas, cuentaInicial, onGuardado, onCancelar
   };
 
 
-  // Bloque con lo que devuelve la base: saldo en Kapital, saldo real y la diferencia (no se resta aquí).
+  // Bloque con lo que devuelve la base: el saldo en Kapital siempre; el saldo real y la diferencia,
+  // al escribir (no se resta aquí).
+  const saldoApp = resultado?.saldo_app ?? base.currentData?.saldo_app;
+  const filaKapital = (
+    <div className="flex items-center justify-between gap-3 px-4 py-3 text-[15px]">
+      <dt className="text-apagado">{t('ajuste.saldoKapital')}</dt>
+      <dd className="text-right font-medium text-texto tabular-nums" aria-busy={saldoApp === undefined ? true : undefined}>
+        {saldoApp === undefined ? '…' : esPasivo ? decirPasivo(saldoApp) : formatearEuros(saldoApp, locale)}
+      </dd>
+    </div>
+  );
   let vistaPrevia;
   if (saldo === null) {
     vistaPrevia = null;
@@ -147,10 +175,6 @@ export function AjusteSaldoReal({ cuentas, cuentaInicial, onGuardado, onCancelar
     const valor = (v: string) => (esPasivo ? decirPasivo(v) : formatearEuros(v, locale));
     vistaPrevia = (
       <dl className="flex flex-col divide-y divide-borde">
-        <div className="flex items-center justify-between gap-3 px-4 py-3 text-[15px]">
-          <dt className="text-apagado">{t('ajuste.saldoKapital')}</dt>
-          <dd className="text-right font-medium text-texto tabular-nums">{valor(resultado.saldo_app)}</dd>
-        </div>
         <div className="flex items-center justify-between gap-3 px-4 py-3 text-[15px]">
           <dt className="text-apagado">{t('ajuste.saldoReal')}</dt>
           <dd className="text-right font-medium text-texto tabular-nums">{valor(resultado.saldo_real)}</dd>
@@ -186,10 +210,10 @@ export function AjusteSaldoReal({ cuentas, cuentaInicial, onGuardado, onCancelar
         label={
           esPasivo
             ? t(tipoSaldo === 'deuda' ? 'ajuste.preguntaDeuda' : 'ajuste.preguntaAFavor', { cuenta: nombreCuenta(cuenta) })
-            : t('ajuste.pregunta', { cuenta: cuenta ? nombreCuenta(cuenta) : '' })
+            : (pregunta ?? t('ajuste.pregunta', { cuenta: cuenta ? nombreCuenta(cuenta) : '' }))
         }
         grande={{}}
-        ayuda={t('form.avisoAjuste')}
+        ayuda={ayuda ?? t('form.avisoAjuste')}
         value={texto}
         onChange={(v) => {
           setTexto(v);
@@ -202,7 +226,7 @@ export function AjusteSaldoReal({ cuentas, cuentaInicial, onGuardado, onCancelar
         className="[&>p]:text-sm"
       />
 
-      <TarjetaFilas>
+      <TarjetaFilas className={cx(cuentaFija && 'hidden')}>
         <SelectFila
           icono={Landmark}
           etiqueta={t('form.cuentaAjuste')}
@@ -223,8 +247,13 @@ export function AjusteSaldoReal({ cuentas, cuentaInicial, onGuardado, onCancelar
         </SelectFila>
       </TarjetaFilas>
 
-      <TarjetaFilas className={cx('overflow-hidden', vistaPrevia === null && 'hidden')}>
-        <div aria-live="polite">{vistaPrevia}</div>
+      <TarjetaFilas className="overflow-hidden">
+        <div>
+          <dl>{filaKapital}</dl>
+          <div aria-live="polite" className={cx(vistaPrevia !== null && 'border-t border-borde')}>
+            {vistaPrevia}
+          </div>
+        </div>
       </TarjetaFilas>
 
       <TarjetaFilas>

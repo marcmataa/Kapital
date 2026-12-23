@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import toast from 'react-hot-toast';
-import { Download, LogOut, Trash2 } from 'lucide-react';
+import { Download, LogOut, Moon, Smartphone, Sun, Trash2 } from 'lucide-react';
 import { useUsuario } from '@/app/auth';
 import type { Categoria, Cuenta } from '@/shared/api/catalogos';
 import { useCerrarSesion } from '@/shared/hooks/useCerrarSesion';
@@ -9,9 +9,12 @@ import { useNombreCategoria } from '@/shared/hooks/useNombreCategoria';
 import { useNombreUsuario } from '@/shared/hooks/useNombreUsuario';
 import { useT } from '@/shared/i18n';
 import { useTema, type Tema } from '@/shared/layout';
+import { cx } from '@/shared/lib/cx';
 import { Button, Card, SegmentedControl } from '@/shared/ui';
 import { descargarTexto, generarCsv, leerMovimientosExportar } from '../api/exportar';
 import { DialogoEliminarCuenta } from './DialogoEliminarCuenta';
+import { CLASE_GRUPO_FILAS, FilaAccion } from './FilaAccion';
+import { SheetSeleccion } from './SheetSeleccion';
 
 /** Apariencia: tema de este dispositivo. */
 export function SeccionApariencia() {
@@ -40,8 +43,28 @@ export function SeccionApariencia() {
   );
 }
 
+/** Móvil (3C): panel de selección del tema sobre el menú. */
+export function SheetApariencia({ onCerrar }: { onCerrar: () => void }) {
+  const t = useT('configuracion');
+  const { tema, setTema } = useTema();
+  return (
+    <SheetSeleccion<Tema>
+      titulo={t('apariencia.titulo')}
+      subtitulo={t('apariencia.ayuda')}
+      opciones={[
+        { valor: 'oscuro', etiqueta: t('apariencia.oscuro'), icono: <Moon className="size-5" /> },
+        { valor: 'claro', etiqueta: t('apariencia.claro'), icono: <Sun className="size-5" /> },
+        { valor: 'sistema', etiqueta: t('apariencia.sistema'), ayuda: t('apariencia.sistemaAyuda'), icono: <Smartphone className="size-5" /> },
+      ]}
+      valor={tema}
+      onElegir={setTema}
+      onCerrar={onCerrar}
+    />
+  );
+}
+
 /** Exportar movimientos a CSV (en el cliente; importes como texto exacto de la base). */
-function ExportarCsv({ cuentas, categorias }: { cuentas: readonly Cuenta[]; categorias: readonly Categoria[] }) {
+function useExportarCsv(cuentas: readonly Cuenta[], categorias: readonly Categoria[]) {
   const t = useT('configuracion');
   const { hoy } = useHoyUsuario();
   const nombreCategoria = useNombreCategoria();
@@ -77,7 +100,12 @@ function ExportarCsv({ cuentas, categorias }: { cuentas: readonly Cuenta[]; cate
       setExportando(false);
     }
   };
+  return { exportar, exportando };
+}
 
+function ExportarCsv({ cuentas, categorias }: { cuentas: readonly Cuenta[]; categorias: readonly Categoria[] }) {
+  const t = useT('configuracion');
+  const { exportar, exportando } = useExportarCsv(cuentas, categorias);
   return (
     <div className="flex flex-col gap-2 border-t border-borde pt-3">
       <h3 className="text-sm font-semibold text-texto">{t('exportar.titulo')}</h3>
@@ -148,5 +176,79 @@ export function SeccionCuenta({ cuentas, categorias, conCerrarSesion = true }: P
       </div>
       {eliminando && <DialogoEliminarCuenta onCerrar={() => setEliminando(false)} />}
     </Card>
+  );
+}
+
+/**
+ * Móvil (2C): Cuenta en tres bloques (Tus datos, Sesión y Zona de peligro). Las confirmaciones
+ * son las de siempre: eliminar abre el mismo diálogo de doble confirmación.
+ */
+export function SeccionCuentaMovil({ cuentas, categorias }: Omit<PropsCuenta, 'conCerrarSesion'>) {
+  const t = useT('configuracion');
+  const usuario = useUsuario();
+  const { completo } = useNombreUsuario();
+  const { salir, saliendo } = useCerrarSesion();
+  const { exportar, exportando } = useExportarCsv(cuentas, categorias);
+  const [eliminando, setEliminando] = useState(false);
+  const proveedor = usuario.app_metadata.provider === 'google' ? t('cuenta.google') : t('cuenta.email');
+  const email = usuario.email ?? '';
+  const inicial = (completo ?? email).trim().charAt(0).toLocaleUpperCase();
+  const bloque = (id: string, titulo: string, fila: ReactNode, peligro = false) => (
+    <section aria-labelledby={id} className="flex flex-col gap-2">
+      <h2 id={id} className={cx('px-1 text-sm', peligro ? 'text-negativo' : 'text-apagado')}>
+        {titulo}
+      </h2>
+      <div className={CLASE_GRUPO_FILAS}>{fila}</div>
+    </section>
+  );
+
+  return (
+    <div className="flex flex-col gap-5">
+      <h2 className="sr-only">{t('cuenta.titulo')}</h2>
+      <div className="flex flex-col items-center gap-1 text-center">
+        <span
+          aria-hidden="true"
+          className="mb-2 flex size-16 items-center justify-center rounded-full border-2 border-acento text-2xl font-semibold text-acento"
+        >
+          {inicial}
+        </span>
+        {completo !== null && <p className="text-lg font-semibold break-words text-texto">{completo}</p>}
+        <p className="text-sm break-all text-apagado">{t('cuenta.resumen', { email, proveedor })}</p>
+      </div>
+      {bloque(
+        'cuenta-datos',
+        t('cuenta.tusDatos'),
+        <FilaAccion
+          icono={<Download className="size-5" />}
+          titulo={t('exportar.fila')}
+          texto={t('exportar.filaAyuda')}
+          cargando={exportando}
+          onClick={() => void exportar()}
+        />,
+      )}
+      {bloque(
+        'cuenta-sesion',
+        t('cuenta.sesion'),
+        <FilaAccion
+          icono={<LogOut className="size-5" />}
+          titulo={t('cuenta.cerrarSesion')}
+          cargando={saliendo}
+          onClick={() => void salir()}
+        />,
+      )}
+      {bloque(
+        'cuenta-peligro',
+        t('cuenta.zonaPeligro'),
+        <FilaAccion
+          icono={<Trash2 className="size-5" />}
+          titulo={t('eliminar.titulo')}
+          texto={t('eliminar.filaAyuda')}
+          peligro
+          onClick={() => setEliminando(true)}
+        />,
+        true,
+      )}
+      {eliminando && <DialogoEliminarCuenta onCerrar={() => setEliminando(false)} />}
+    </div>
   );
 }

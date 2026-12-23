@@ -43,7 +43,7 @@ function Nombres({ filas }: { filas: { id?: string; nombre: string }[] }) {
   return (
     <ul>
       {filas.map((f) => (
-        <li key={f.nombre}>{nombreDe(f)}</li>
+        <li key={f.id ?? f.nombre}>{nombreDe(f)}</li>
       ))}
     </ul>
   );
@@ -81,5 +81,34 @@ describe('useNombreCuentaCatalogo', () => {
     pintar('ca', [{ id: 'c-efectivo', nombre: 'Efectivo' }, { nombre: 'Trade Republic' }]);
     expect(await screen.findByText('Efectiu')).toBeInTheDocument();
     expect(screen.getByText('Trade Republic')).toBeInTheDocument();
+  });
+});
+
+/* Un banco cerrado y otro abierto con el mismo nombre (cerraste CaixaBank y lo volviste a añadir). */
+describe('nombres repetidos', () => {
+  beforeEach(() => {
+    reiniciar();
+    estado.responder = (ll) =>
+      ll.nombre === 'cuentas'
+        ? {
+            data: [
+              { id: 'c-nuevo', nombre: 'BBVA', clave: null, tipo: 'banco', fecha_cierre: null },
+              { id: 'c-viejo', nombre: 'BBVA', clave: null, tipo: 'banco', fecha_cierre: '2026-10-28' },
+              { id: 'c-ing', nombre: 'ING', clave: null, tipo: 'banco', fecha_cierre: '2026-09-01' },
+            ],
+            error: null,
+          }
+        : { data: [], error: null };
+  });
+
+  it('la cerrada se distingue con su fecha de cierre; la abierta y las cerradas sin repetir, tal cual', async () => {
+    render(
+      <Proveedores idioma="es">
+        <Nombres filas={[{ id: 'c-viejo', nombre: 'BBVA' }, { id: 'c-nuevo', nombre: 'BBVA' }, { id: 'c-ing', nombre: 'ING' }]} />
+      </Proveedores>,
+    );
+    expect(await screen.findByText('BBVA (cerrado 28/10/2026)')).toBeInTheDocument();
+    expect(screen.getByText('BBVA')).toBeInTheDocument();
+    expect(screen.getByText('ING')).toBeInTheDocument();
   });
 });
